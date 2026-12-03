@@ -1,16 +1,20 @@
 """Focused project management service coverage."""
 
 from datetime import date
+from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from app.core.dependencies import require_permission_codes
+from app.core.dependencies import get_current_user, require_permission_codes
 from app.database.base import Base
+from app.database.session import get_db
+from app.main import app
 from app.models.hrms import (
     EmployeeEmploymentDetails,
     Permission,
@@ -202,7 +206,181 @@ def test_project_crud_and_rbac_gate(db):
     assert project_service.project_details(db, project.id)["project"].id == project.id
     assert project.id in {item.id for item in project_service.list_projects(db)}
 
-    dependency = require_permission_codes("projects.view")
-    with pytest.raises(HTTPException) as error:
-        dependency(actor, db)
-    assert error.value.status_code == 403
+    for permission_code in ("projects.view", "projects.manage"):
+        dependency = require_permission_codes(permission_code)
+        with pytest.raises(HTTPException) as error:
+            dependency(actor, db)
+        assert error.value.status_code == 403
+
+    def override_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_current_user] = lambda: actor
+    try:
+        client = TestClient(app)
+        path = "/api/v1/projects/00000000-0000-0000-0000-000000000001"
+        assert client.delete(path).status_code == 403
+        assert (
+            client.delete(
+                f"{path}/members/00000000-0000-0000-0000-000000000002"
+            ).status_code
+            == 403
+        )
+        assert (
+            client.delete(
+                f"{path}/managers/00000000-0000-0000-0000-000000000002"
+            ).status_code
+            == 403
+        )
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_delete_releases_all_active_members_and_managers_with_history(db):
+    actor = user(db, "owner")
+    manager1 = employee(db, actor, "manager1")
+    manager2 = employee(db, actor, "manager2")
+    member1 = employee(db, actor, "member1")
+    member2 = employee(db, actor, "member2")
+    project = create(
+        db,
+        actor,
+        "Delete me",
+        manager_employee_ids=[manager1.id, manager2.id],
+        employee_ids=[member1.id, member2.id],
+    )
+    target = create(db, actor, "Next project")
+
+    project_service.delete_project(db, actor, project.id)
+
+    assert db.get(Project, project.id).status == "DELETED"
+    assert project_service.list_projects(db)
+    assert all(
+        not item.is_active and item.released_at is not None
+        for item in db.scalars(
+            select(ProjectMember).where(ProjectMember.project_id == project.id)
+        ).all()
+    )
+    assert all(
+        not item.is_active
+        for item in db.scalars(
+            select(ProjectManager).where(ProjectManager.project_id == project.id)
+        ).all()
+    )
+    release_history = list(
+        db.scalars(
+            select(ProjectAssignmentHistory).where(
+                ProjectAssignmentHistory.project_id == project.id,
+                ProjectAssignmentHistory.action == "RELEASED",
+            )
+        ).all()
+    )
+    assert {item.employee_id for item in release_history} == {member1.id, member2.id}
+    assert all(item.reason == "Project deleted" for item in release_history)
+    assert project_service.add_members(db, actor, target.id, [member1.id, member2.id])
+    assert project_service.add_managers(
+        db, actor, target.id, [manager1.id, manager2.id]
+    )
+    assert db.get(EmployeeEmploymentDetails, manager1.id) is not None
+    assert db.get(EmployeeEmploymentDetails, member1.id) is not None
+
+
+def test_individual_member_detach_preserves_employee_and_allows_reassignment(db):
+    actor = user(db, "owner")
+    member = employee(db, actor, "member")
+    first = create(db, actor, "First", employee_ids=[member.id])
+    second = create(db, actor, "Second")
+
+    project_service.release_member(db, actor, first.id, member.id, "work completed")
+    assignment = db.scalar(
+        select(ProjectMember).where(
+            ProjectMember.project_id == first.id,
+            ProjectMember.employee_id == member.id,
+        )
+    )
+    history = db.scalar(
+        select(ProjectAssignmentHistory).where(
+            ProjectAssignmentHistory.employee_id == member.id,
+            ProjectAssignmentHistory.action == "RELEASED",
+        )
+    )
+    assert assignment.is_active is False
+    assert assignment.released_at is not None
+    assert history.reason == "work completed"
+    assert history.created_at is not None
+    assert db.get(EmployeeEmploymentDetails, member.id) is not None
+    project_service.add_members(db, actor, second.id, [member.id])
+
+
+def test_individual_manager_detach_preserves_employee_and_can_manage_another(db):
+    actor = user(db, "owner")
+    manager = employee(db, actor, "manager")
+    first = create(db, actor, "First", manager_employee_ids=[manager.id])
+    second = create(db, actor, "Second")
+
+    project_service.deactivate_manager(db, first.id, manager.id)
+    assignment = db.scalar(
+        select(ProjectManager).where(
+            ProjectManager.project_id == first.id,
+            ProjectManager.manager_employee_id == manager.id,
+        )
+    )
+    assert assignment.is_active is False
+    assert db.get(EmployeeEmploymentDetails, manager.id) is not None
+    assert project_service.add_managers(db, actor, second.id, [manager.id])
+
+
+def test_invalid_detach_returns_not_found(db):
+    actor = user(db, "owner")
+    project = create(db, actor, "Project")
+    employee_id = employee(db, actor, "employee").id
+
+    with pytest.raises(HTTPException) as missing_project:
+        project_service.delete_project(db, actor, uuid4())
+    assert missing_project.value.status_code == 404
+    with pytest.raises(HTTPException) as missing_member:
+        project_service.release_member(db, actor, project.id, employee_id)
+    assert missing_member.value.status_code == 404
+    with pytest.raises(HTTPException) as missing_manager:
+        project_service.deactivate_manager(db, project.id, employee_id)
+    assert missing_manager.value.status_code == 404
+
+
+def test_delete_project_rolls_back_every_change_on_failure(db, monkeypatch):
+    actor = user(db, "owner")
+    manager = employee(db, actor, "manager")
+    member = employee(db, actor, "member")
+    project = create(
+        db,
+        actor,
+        "Rollback",
+        manager_employee_ids=[manager.id],
+        employee_ids=[member.id],
+    )
+
+    def fail_commit():
+        db.flush()
+        raise RuntimeError("simulated commit failure")
+
+    monkeypatch.setattr(db, "commit", fail_commit)
+    with pytest.raises(RuntimeError, match="simulated commit failure"):
+        project_service.delete_project(db, actor, project.id)
+
+    assert db.get(Project, project.id).status == "ACTIVE"
+    assert db.scalar(
+        select(ProjectMember).where(ProjectMember.employee_id == member.id)
+    ).is_active
+    assert db.scalar(
+        select(ProjectManager).where(ProjectManager.manager_employee_id == manager.id)
+    ).is_active
+    assert (
+        db.scalar(
+            select(ProjectAssignmentHistory).where(
+                ProjectAssignmentHistory.employee_id == member.id,
+                ProjectAssignmentHistory.action == "RELEASED",
+            )
+        )
+        is None
+    )

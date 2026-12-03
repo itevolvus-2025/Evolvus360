@@ -54,6 +54,19 @@ export const API_ENDPOINTS = {
     delete: (id: string | number) => `${BASE_URL}/roles/${id}`,
   },
 
+  /** Project management endpoints */
+  projects: {
+    list: `${BASE_URL}/projects`,
+    detail: (id: string) => `${BASE_URL}/projects/${id}`,
+    delete: (id: string) => `${BASE_URL}/projects/${id}`,
+    managers: (id: string) => `${BASE_URL}/projects/${id}/managers`,
+    manager: (id: string, employeeId: string) =>
+      `${BASE_URL}/projects/${id}/managers/${employeeId}`,
+    members: (id: string) => `${BASE_URL}/projects/${id}/members`,
+    member: (id: string, employeeId: string) =>
+      `${BASE_URL}/projects/${id}/members/${employeeId}`,
+  },
+
   /** Master Data endpoints */
   masterData: {
     departments: `${BASE_URL}/master-data/departments`,

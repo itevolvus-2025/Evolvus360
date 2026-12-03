@@ -43,7 +43,16 @@ def _employee_name(employee: EmployeeEmploymentDetails) -> str:
 
 def _project(db: Session, project_id: UUID) -> Project:
     project = db.get(Project, project_id)
-    if project is None:
+    if project is None or project.status == "DELETED":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
+    return project
+
+
+def _lock_project(db: Session, project_id: UUID) -> Project:
+    project = db.scalar(
+        select(Project).where(Project.id == project_id).with_for_update()
+    )
+    if project is None or project.status == "DELETED":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
     return project
 
@@ -62,7 +71,7 @@ def _manager_names(db: Session, project_id: UUID) -> list[str]:
     return [_employee_name(row) for row in rows]
 
 
-def _conflicts(db: Session, project_id: UUID, employee_ids: list[UUID]) -> list[dict]:
+def _conflicts(db: Session, employee_ids: list[UUID]) -> list[dict]:
     conflicts = []
     for employee_id in dict.fromkeys(employee_ids):
         employee = _employee(db, employee_id)
@@ -77,16 +86,18 @@ def _conflicts(db: Session, project_id: UUID, employee_ids: list[UUID]) -> list[
         project = db.get(Project, assignment.project_id)
         if project is None:
             continue
-        names = _manager_names(db, project.id)
+        manager_names = _manager_names(db, project.id)
         employee_name = _employee_name(employee)
-        manager_text = ", ".join(names) if names else "no assigned manager"
+        manager_text = (
+            ", ".join(manager_names) if manager_names else "no assigned manager"
+        )
         conflicts.append(
             {
                 "employee_id": employee_id,
                 "employee_name": employee_name,
                 "existing_project_id": project.id,
                 "existing_project_name": project.project_name,
-                "manager_names": names,
+                "manager_names": manager_names,
                 "message": (
                     f"{employee_name} is already assigned to {project.project_name} "
                     f"under manager {manager_text}. Please contact {manager_text} "
@@ -141,10 +152,11 @@ def _assign_members(
     employee_ids: list[UUID],
     reason: str | None = None,
 ) -> None:
+    project = _lock_project(db, project.id)
     ids = list(dict.fromkeys(employee_ids))
     for employee_id in ids:
         _employee(db, employee_id)
-    _raise_conflicts(_conflicts(db, project.id, ids))
+    _raise_conflicts(_conflicts(db, ids))
     try:
         for employee_id in ids:
             db.add(
@@ -168,6 +180,7 @@ def _assign_members(
 
 
 def _add_managers(db: Session, project: Project, actor: User, ids: list[UUID]) -> None:
+    project = _lock_project(db, project.id)
     unique_ids = list(dict.fromkeys(ids))
     for employee_id in unique_ids:
         _employee(db, employee_id)
@@ -184,16 +197,20 @@ def _add_managers(db: Session, project: Project, actor: User, ids: list[UUID]) -
         if unique_ids
         else set()
     )
-    for employee_id in unique_ids:
-        if employee_id not in existing:
-            db.add(
-                ProjectManager(
-                    project_id=project.id,
-                    manager_employee_id=employee_id,
-                    assigned_by_user_id=actor.id,
+    try:
+        for employee_id in unique_ids:
+            if employee_id not in existing:
+                db.add(
+                    ProjectManager(
+                        project_id=project.id,
+                        manager_employee_id=employee_id,
+                        assigned_by_user_id=actor.id,
+                    )
                 )
-            )
-    db.commit()
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
 
 
 def create_project(db: Session, actor: User, payload) -> Project:
@@ -209,7 +226,7 @@ def create_project(db: Session, actor: User, payload) -> Project:
             _employee(db, employee_id)
         for employee_id in dict.fromkeys(payload.employee_ids):
             _employee(db, employee_id)
-        _raise_conflicts(_conflicts(db, project.id, payload.employee_ids))
+        _raise_conflicts(_conflicts(db, payload.employee_ids))
         db.add(project)
         db.flush()
         for employee_id in dict.fromkeys(payload.manager_employee_ids):
@@ -247,7 +264,7 @@ def create_project(db: Session, actor: User, payload) -> Project:
 
 
 def update_project(db: Session, project_id: UUID, payload) -> Project:
-    project = _project(db, project_id)
+    project = _lock_project(db, project_id)
     changes = payload.model_dump(exclude_unset=True)
     if "project_name" in changes and changes["project_name"] is not None:
         changes["project_name"] = changes["project_name"].strip()
@@ -280,7 +297,7 @@ def list_projects(
     page: int = 1,
     page_size: int = 20,
 ) -> list[Project]:
-    stmt = select(Project)
+    stmt = select(Project).where(Project.status != "DELETED")
     if search and search.strip():
         pattern = f"%{search.strip()}%"
         stmt = stmt.where(
@@ -313,16 +330,15 @@ def add_managers(
     return list_managers(db, project_id)
 
 
-def list_managers(
+def _manager_rows(
     db: Session,
     project_id: UUID,
     *,
-    search: str | None = None,
-    is_active: bool | None = True,
-    page: int = 1,
-    page_size: int = 20,
-) -> list[dict]:
-    _project(db, project_id)
+    search: str | None,
+    is_active: bool | None,
+    page: int,
+    page_size: int,
+) -> list[tuple[ProjectManager, EmployeeEmploymentDetails]]:
     stmt = (
         select(ProjectManager, EmployeeEmploymentDetails)
         .join(
@@ -340,19 +356,38 @@ def list_managers(
             | EmployeeEmploymentDetails.last_name.ilike(pattern)
         )
     offset = (max(page, 1) - 1) * max(page_size, 1)
-    rows = db.execute(stmt.offset(offset).limit(page_size)).all()
+    return list(db.execute(stmt.offset(offset).limit(page_size)).all())
+
+
+def list_managers(
+    db: Session,
+    project_id: UUID,
+    *,
+    search: str | None = None,
+    is_active: bool | None = True,
+    page: int = 1,
+    page_size: int = 20,
+) -> list[dict]:
+    _project(db, project_id)
     return [
         {
             "employee_id": assignment.manager_employee_id,
             "name": _employee_name(employee),
             "assigned_at": assignment.assigned_at,
         }
-        for assignment, employee in rows
+        for assignment, employee in _manager_rows(
+            db,
+            project_id,
+            search=search,
+            is_active=is_active,
+            page=page,
+            page_size=page_size,
+        )
     ]
 
 
 def deactivate_manager(db: Session, project_id: UUID, employee_id: UUID) -> None:
-    _project(db, project_id)
+    _lock_project(db, project_id)
     assignment = db.scalar(
         select(ProjectManager).where(
             ProjectManager.project_id == project_id,
@@ -365,7 +400,11 @@ def deactivate_manager(db: Session, project_id: UUID, employee_id: UUID) -> None
             status.HTTP_404_NOT_FOUND, "Active manager assignment not found"
         )
     assignment.is_active = False
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def add_members(
@@ -380,16 +419,15 @@ def add_members(
     return list_members(db, project_id)
 
 
-def list_members(
+def _member_rows(
     db: Session,
     project_id: UUID,
     *,
-    search: str | None = None,
-    is_active: bool | None = True,
-    page: int = 1,
-    page_size: int = 20,
-) -> list[dict]:
-    _project(db, project_id)
+    search: str | None,
+    is_active: bool | None,
+    page: int,
+    page_size: int,
+) -> list[tuple[ProjectMember, EmployeeEmploymentDetails]]:
     stmt = (
         select(ProjectMember, EmployeeEmploymentDetails)
         .join(
@@ -407,14 +445,33 @@ def list_members(
             | EmployeeEmploymentDetails.last_name.ilike(pattern)
         )
     offset = (max(page, 1) - 1) * max(page_size, 1)
-    rows = db.execute(stmt.offset(offset).limit(page_size)).all()
+    return list(db.execute(stmt.offset(offset).limit(page_size)).all())
+
+
+def list_members(
+    db: Session,
+    project_id: UUID,
+    *,
+    search: str | None = None,
+    is_active: bool | None = True,
+    page: int = 1,
+    page_size: int = 20,
+) -> list[dict]:
+    _project(db, project_id)
     return [
         {
             "employee_id": assignment.employee_id,
             "name": _employee_name(employee),
             "assigned_at": assignment.assigned_at,
         }
-        for assignment, employee in rows
+        for assignment, employee in _member_rows(
+            db,
+            project_id,
+            search=search,
+            is_active=is_active,
+            page=page,
+            page_size=page_size,
+        )
     ]
 
 
@@ -425,7 +482,7 @@ def release_member(
     employee_id: UUID,
     reason: str | None = None,
 ) -> None:
-    _project(db, project_id)
+    _lock_project(db, project_id)
     assignment = db.scalar(
         select(ProjectMember).where(
             ProjectMember.project_id == project_id,
@@ -437,18 +494,77 @@ def release_member(
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, "Active project assignment not found"
         )
+    released_at = datetime.now(UTC)
     assignment.is_active = False
-    assignment.released_at = datetime.now(UTC)
+    assignment.released_at = released_at
     db.add(
         ProjectAssignmentHistory(
             project_id=project_id,
             employee_id=employee_id,
             action="RELEASED",
+            previous_project_id=project_id,
             performed_by_user_id=actor.id,
             reason=reason,
+            created_at=released_at,
         )
     )
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
+def delete_project(db: Session, actor: User, project_id: UUID) -> None:
+    """Release all teams and soft-delete the project atomically.
+
+    Assignment history keeps a restrictive FK to projects, so retain the row
+    with the established DELETED status instead of deleting its audit target.
+    """
+    project = _lock_project(db, project_id)
+    now = datetime.now(UTC)
+    try:
+        members = list(
+            db.scalars(
+                select(ProjectMember)
+                .where(
+                    ProjectMember.project_id == project_id,
+                    ProjectMember.is_active.is_(True),
+                )
+                .with_for_update()
+            ).all()
+        )
+        managers = list(
+            db.scalars(
+                select(ProjectManager)
+                .where(
+                    ProjectManager.project_id == project_id,
+                    ProjectManager.is_active.is_(True),
+                )
+                .with_for_update()
+            ).all()
+        )
+        for member in members:
+            member.is_active = False
+            member.released_at = now
+            db.add(
+                ProjectAssignmentHistory(
+                    project_id=project_id,
+                    employee_id=member.employee_id,
+                    action="RELEASED",
+                    previous_project_id=project_id,
+                    performed_by_user_id=actor.id,
+                    reason="Project deleted",
+                    created_at=now,
+                )
+            )
+        for manager in managers:
+            manager.is_active = False
+        project.status = "DELETED"
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def current_project(db: Session, employee_id: UUID) -> dict | None:
@@ -457,7 +573,9 @@ def current_project(db: Session, employee_id: UUID) -> dict | None:
         select(Project, ProjectMember)
         .join(ProjectMember, ProjectMember.project_id == Project.id)
         .where(
-            ProjectMember.employee_id == employee_id, ProjectMember.is_active.is_(True)
+            ProjectMember.employee_id == employee_id,
+            ProjectMember.is_active.is_(True),
+            Project.status != "DELETED",
         )
     ).first()
     if row is None:

@@ -74,7 +74,7 @@
           <div class="project-title-area">
             <span class="project-code">{{ project.code }}</span>
             <h3 class="project-name">{{ project.name }}</h3>
-            <span class="client-name">Client: {{ project.client }}</span>
+            <span class="client-name">{{ project.client }}</span>
           </div>
           <span
             class="status-pill"
@@ -85,6 +85,14 @@
           >
             {{ project.status }}
           </span>
+          <button
+            type="button"
+            class="project-delete-button"
+            [disabled]="deletingProjectIds().has(project.id)"
+            (click)="deleteProject(project)"
+          >
+            {{ deletingProjectIds().has(project.id) ? 'Deleting…' : 'Delete project' }}
+          </button>
         </div>
 
         <div class="card-progress">
@@ -103,7 +111,7 @@
 
         <div class="card-meta-grid">
           <div class="meta-item">
-            <span class="meta-label">Team Lead</span>
+            <span class="meta-label">Managers</span>
             <span class="meta-val">{{ project.lead }}</span>
           </div>
           <div class="meta-item">
@@ -114,17 +122,50 @@
             <span class="meta-label">Due Date</span>
             <span class="meta-val">{{ project.dueDate }}</span>
           </div>
-          <div class="meta-item">
-            <span class="meta-label">Budget</span>
-            <span class="meta-val">{{ project.budget }}</span>
+        </div>
+
+        <div class="project-assignment-list">
+          <div class="assignment-group">
+            <h4>Managers</h4>
+            @for (manager of project.managers; track manager.employee_id) {
+              <div class="assignment-row">
+                <span>{{ manager.name }}</span>
+                <button
+                  type="button"
+                  [disabled]="isDetaching(project.id, manager.employee_id)"
+                  (click)="detachManager(project, manager)"
+                >
+                  {{ isDetaching(project.id, manager.employee_id) ? 'Detaching…' : 'Detach' }}
+                </button>
+              </div>
+            } @empty {
+              <span class="no-assignments">No active managers</span>
+            }
+          </div>
+          <div class="assignment-group">
+            <h4>Members</h4>
+            @for (member of project.members; track member.employee_id) {
+              <div class="assignment-row">
+                <span>{{ member.name }}</span>
+                <button
+                  type="button"
+                  [disabled]="isDetaching(project.id, member.employee_id)"
+                  (click)="detachMember(project, member)"
+                >
+                  {{ isDetaching(project.id, member.employee_id) ? 'Releasing…' : 'Detach' }}
+                </button>
+              </div>
+            } @empty {
+              <span class="no-assignments">No active members</span>
+            }
           </div>
         </div>
       </div>
     } @empty {
       <div class="empty-state">
         <app-icon name="folder" [size]="40" color="#94A3B8" />
-        <h4 class="empty-title">No projects match criteria</h4>
-        <p class="empty-desc">Try clearing your filters or search keywords.</p>
+        <h4 class="empty-title">{{ isLoading() ? 'Loading projects…' : 'No projects match criteria' }}</h4>
+        <p class="empty-desc">{{ isLoading() ? 'Fetching projects and team assignments.' : 'Try clearing your filters or search keywords.' }}</p>
       </div>
     }
   </section>

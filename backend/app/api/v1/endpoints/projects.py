@@ -83,6 +83,12 @@ def update_project_status(
     )
 
 
+@router.delete("/projects/{project_id}")
+def delete_project(project_id: UUID, db: Db, actor: Writer):
+    project_service.delete_project(db, actor, project_id)
+    return success_response("Project deleted successfully", None)
+
+
 @router.post("/projects/{project_id}/managers", status_code=status.HTTP_201_CREATED)
 def add_managers(project_id: UUID, payload: ManagerBatch, db: Db, actor: Writer):
     return success_response(
@@ -155,8 +161,14 @@ def list_members(
 
 
 @router.delete("/projects/{project_id}/members/{employee_id}")
-def delete_member(project_id: UUID, employee_id: UUID, db: Db, actor: Writer):
-    project_service.release_member(db, actor, project_id, employee_id)
+def delete_member(
+    project_id: UUID,
+    employee_id: UUID,
+    db: Db,
+    actor: Writer,
+    reason: str | None = None,
+):
+    project_service.release_member(db, actor, project_id, employee_id, reason)
     return success_response("Project member released successfully", None)
 
 
