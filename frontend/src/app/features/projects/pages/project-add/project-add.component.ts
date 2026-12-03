@@ -1,12 +1,19 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  HostListener,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { ApiRequestError } from '../../../../core/services/api.service';
 import { NotificationService } from '../../../../core/services/notification.service';
-import { DropdownComponent, DropdownOption } from '../../../../shared/ui/dropdown/dropdown.component';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
 import {
   EmployeeOption,
@@ -16,7 +23,7 @@ import {
 @Component({
   selector: 'app-project-add',
   standalone: true,
-  imports: [CommonModule, FormsModule, DropdownComponent, IconComponent],
+  imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './project-add.component.html',
   styleUrl: './project-add.component.scss',
 })
@@ -25,12 +32,16 @@ export class ProjectAddComponent {
   private readonly router = inject(Router);
   private readonly toast = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly hostEl = inject(ElementRef<HTMLElement>);
 
   readonly employees = signal<EmployeeOption[]>([]);
 
   readonly projectName = signal('');
   readonly projectDescription = signal('');
-  readonly projectManager = signal('');
+  readonly selectedManagerIds = signal<string[]>([]);
+  readonly managerSearchInput = signal('');
+  readonly managerMenuOpen = signal(false);
+
   readonly selectedWorkTypes = signal<string[]>([]);
   readonly workTypeInput = signal('');
   readonly workTypeMenuOpen = signal(false);
@@ -41,12 +52,23 @@ export class ProjectAddComponent {
   readonly saving = signal(false);
   readonly errorMessage = signal('');
 
-  readonly managerOptions = computed<DropdownOption[]>(() =>
-    this.employees().map((emp) => ({
-      label: emp.employee_code ? `${emp.name} (${emp.employee_code})` : emp.name,
-      value: emp.employee_id,
-    }))
-  );
+  readonly filteredManagers = computed(() => {
+    const query = this.managerSearchInput().trim().toLowerCase();
+    return this.employees().filter(
+      (emp) =>
+        !query ||
+        emp.name.toLowerCase().includes(query) ||
+        emp.employee_code.toLowerCase().includes(query) ||
+        (emp.designation ?? '').toLowerCase().includes(query)
+    );
+  });
+
+  readonly selectedManagersList = computed(() => {
+    const map = new Map(this.employees().map((e) => [e.employee_id, e]));
+    return this.selectedManagerIds()
+      .map((id) => map.get(id))
+      .filter((e): e is EmployeeOption => !!e);
+  });
 
   readonly filteredWorkTypeSuggestions = computed(() => {
     const query = this.workTypeInput().trim().toLowerCase();
@@ -70,8 +92,38 @@ export class ProjectAddComponent {
       });
   }
 
-  onManagerChange(val: string | number | null): void {
-    this.projectManager.set(val ? String(val) : '');
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    const managerBox = this.hostEl.nativeElement.querySelector('.manager-multi-field');
+    if (managerBox && !managerBox.contains(target)) {
+      this.managerMenuOpen.set(false);
+    }
+  }
+
+  openManagerMenu(): void {
+    this.managerMenuOpen.set(true);
+  }
+
+  toggleManagerMenu(): void {
+    this.managerMenuOpen.update((v) => !v);
+  }
+
+  isManagerSelected(employeeId: string): boolean {
+    return this.selectedManagerIds().includes(employeeId);
+  }
+
+  toggleManagerSelection(employeeId: string): void {
+    this.selectedManagerIds.update((list) =>
+      list.includes(employeeId)
+        ? list.filter((id) => id !== employeeId)
+        : [...list, employeeId]
+    );
+  }
+
+  removeManager(employeeId: string): void {
+    this.selectedManagerIds.update((list) => list.filter((id) => id !== employeeId));
   }
 
   toggleWorkTypeMenu(): void {
@@ -120,11 +172,11 @@ export class ProjectAddComponent {
 
     const name = this.projectName().trim();
     const description = this.projectDescription().trim();
-    const managerId = this.projectManager().trim();
+    const managerIds = this.selectedManagerIds();
     const startDate = this.startDate().trim();
     const endDate = this.endDate().trim();
 
-    if (!name || !description || !managerId || !startDate) {
+    if (!name || !description || managerIds.length === 0 || !startDate) {
       this.errorMessage.set('Please fill all mandatory fields marked with *.');
       return;
     }
@@ -141,7 +193,7 @@ export class ProjectAddComponent {
         description,
         start_date: startDate,
         end_date: endDate || null,
-        manager_employee_ids: [managerId],
+        manager_employee_ids: managerIds,
         employee_ids: [],
       })
       .pipe(takeUntilDestroyed(this.destroyRef))

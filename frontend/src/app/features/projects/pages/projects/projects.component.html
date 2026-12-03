@@ -33,40 +33,50 @@
       (searchQueryChange)="onSearchChange($event)"
       [showToolbar]="true"
       [showPagination]="true"
-      [pageSize]="pageSize"
+      [pageSize]="pageSize()"
       [currentPage]="currentPage()"
-      [totalItems]="filteredProjects().length"
+      [totalItems]="totalItems()"
       itemLabel="projects"
-      (pageChange)="currentPage.set($event)"
+      (pageChange)="onPageChange($event)"
     >
-      <!-- Toolbar Right: Filter Button -->
-      <div table-actions class="filter-dropdown-wrapper">
-        <app-button
-          variant="outline"
+      <!-- Toolbar Right: Page Size + Filter Button -->
+      <div table-actions class="toolbar-actions-group">
+        <app-dropdown
+          [options]="pageSizeOptions"
+          [value]="pageSize()"
+          (valueChange)="onPageSizeChange($event)"
           size="sm"
-          (click)="toggleFilterMenu($event)"
-        >
-          <app-icon name="filter-lines" [size]="14" color="#2563EB" />
-          <span>{{ statusFilter() === 'All' ? 'Filter' : statusFilter() }}</span>
-        </app-button>
+          width="112px"
+        ></app-dropdown>
 
-        @if (showFilterMenu()) {
-          <div class="filter-popover" (click)="$event.stopPropagation()" role="menu">
-            @for (opt of statusOptions; track opt) {
-              <button
-                type="button"
-                class="filter-popover-item"
-                [class.selected]="statusFilter() === opt"
-                (click)="setStatusFilter(opt)"
-              >
-                <span>{{ opt }}</span>
-                @if (statusFilter() === opt) {
-                  <app-icon name="check" [size]="13" color="#2563EB" />
-                }
-              </button>
-            }
-          </div>
-        }
+        <div class="filter-dropdown-wrapper">
+          <app-button
+            variant="outline"
+            size="sm"
+            (click)="toggleFilterMenu($event)"
+          >
+            <app-icon name="filter-lines" [size]="14" color="#2563EB" />
+            <span>{{ statusFilter() === 'All' ? 'Filter' : statusFilter() }}</span>
+          </app-button>
+
+          @if (showFilterMenu()) {
+            <div class="filter-popover" (click)="$event.stopPropagation()" role="menu">
+              @for (opt of statusOptions; track opt) {
+                <button
+                  type="button"
+                  class="filter-popover-item"
+                  [class.selected]="statusFilter() === opt"
+                  (click)="setStatusFilter(opt)"
+                >
+                  <span>{{ opt }}</span>
+                  @if (statusFilter() === opt) {
+                    <app-icon name="check" [size]="13" color="#2563EB" />
+                  }
+                </button>
+              }
+            </div>
+          }
+        </div>
       </div>
 
       <thead>
@@ -87,7 +97,7 @@
             </td>
           </tr>
         } @else {
-          @for (project of paginatedProjects(); track project.id) {
+          @for (project of projects(); track project.id) {
             <tr>
               <!-- Project Name -->
               <td class="cell-project-name">{{ project.name }}</td>
@@ -227,7 +237,7 @@
             class="assign-search-input"
             placeholder="Search employee..."
             [value]="employeeSearchQuery()"
-            (input)="employeeSearchQuery.set($any($event.target).value)"
+            (input)="onEmployeeSearchInput($any($event.target).value)"
           />
         </div>
 
@@ -252,7 +262,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (emp of filteredDirectoryEmployees(); track emp.employee_id) {
+              @for (emp of employees(); track emp.employee_id) {
                 <tr
                   class="assign-row"
                   [class.selected]="isEmployeeSelected(emp.employee_id)"

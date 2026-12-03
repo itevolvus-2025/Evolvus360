@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.auth import ApiResponse
+
 
 class ProjectInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -80,3 +82,16 @@ class ProjectOut(BaseModel):
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class ProjectSummary(BaseModel):
+    total: int
+    active: int
+    completed: int
+
+
+class ProjectListResponse(ApiResponse[list[ProjectOut]]):
+    page: int
+    size: int
+    total: int
+    summary: ProjectSummary | None = None

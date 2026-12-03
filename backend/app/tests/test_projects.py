@@ -206,3 +206,71 @@ def test_project_crud_and_rbac_gate(db):
     with pytest.raises(HTTPException) as error:
         dependency(actor, db)
     assert error.value.status_code == 403
+
+    hr_role = Role(
+        role_code="HR",
+        role_name="HR",
+        permissions=["Project"],
+        is_active=True,
+        is_deleted=False,
+    )
+    view_perm = Permission(
+        permission_code="projects.view",
+        permission_name="View projects",
+        module_name="projects",
+        is_active=True,
+        is_deleted=False,
+    )
+    manage_perm = Permission(
+        permission_code="projects.manage",
+        permission_name="Manage projects",
+        module_name="projects",
+        is_active=True,
+        is_deleted=False,
+    )
+    db.add_all([hr_role, view_perm, manage_perm])
+    db.flush()
+    db.add_all(
+        [
+            UserRole(user_id=actor.id, role_id=hr_role.id),
+            RolePermission(role_id=hr_role.id, permission_id=view_perm.id),
+            RolePermission(role_id=hr_role.id, permission_id=manage_perm.id),
+        ]
+    )
+    db.flush()
+
+    assert require_permission_codes("projects.view")(actor, db).id == actor.id
+    assert require_permission_codes("projects.manage")(actor, db).id == actor.id
+
+
+def test_list_projects_paginated_search_filter_and_summary(db):
+    actor = user(db, "actor")
+    mgr = employee(db, actor, "Alice")
+    alpha = create(db, actor, "Alpha Portal", manager_employee_ids=[mgr.id])
+    beta = create(db, actor, "Beta Pipeline")
+    gamma = create(db, actor, "Gamma Analytics")
+    project_service.set_status(db, gamma.id, "COMPLETED")
+
+    rows, total, summary = project_service.list_projects_paginated(
+        db, search="Alice", page=1, page_size=10
+    )
+    assert [row.id for row in rows] == [alpha.id]
+    assert total == 1
+    assert summary == {"total": 3, "active": 2, "completed": 1}
+
+    comp_rows, comp_total, _ = project_service.list_projects_paginated(
+        db, status_filter="COMPLETED", page=1, page_size=10
+    )
+    assert [row.id for row in comp_rows] == [gamma.id]
+    assert comp_total == 1
+
+    page1, all_total, _ = project_service.list_projects_paginated(
+        db, page=1, page_size=2
+    )
+    page2, _, _ = project_service.list_projects_paginated(
+        db, page=2, page_size=2
+    )
+    assert all_total == 3
+    assert len(page1) == 2
+    assert len(page2) == 1
+    assert {row.id for row in page1 + page2} == {alpha.id, beta.id, gamma.id}

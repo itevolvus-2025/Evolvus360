@@ -121,7 +121,8 @@
         "Role Management",
         "Dashboard",
         "User Management",
-        "Approval"
+        "Approval",
+        "Project"
       ],
       "is_active": true,
       "is_deleted": false
@@ -147,7 +148,8 @@
         "Role Management",
         "User Management",
         "Dashboard",
-        "Approval"
+        "Approval",
+        "Project"
       ],
       "is_active": true,
       "is_deleted": false
@@ -381,6 +383,22 @@
       "is_deleted": false
     },
     {
+      "permission_code": "projects.manage",
+      "permission_name": "Manage projects",
+      "module_name": "projects",
+      "description": "Create projects and manage project teams",
+      "is_active": true,
+      "is_deleted": false
+    },
+    {
+      "permission_code": "projects.view",
+      "permission_name": "View projects",
+      "module_name": "projects",
+      "description": "View projects, managers, and members",
+      "is_active": true,
+      "is_deleted": false
+    },
+    {
       "permission_code": "reports.view",
       "permission_name": "View reports",
       "module_name": "reports",
@@ -584,6 +602,14 @@
     },
     {
       "role_code": "HR",
+      "permission_code": "projects.manage"
+    },
+    {
+      "role_code": "HR",
+      "permission_code": "projects.view"
+    },
+    {
+      "role_code": "HR",
       "permission_code": "roles.assign"
     },
     {
@@ -753,6 +779,14 @@
     {
       "role_code": "SUPER_ADMIN",
       "permission_code": "permissions.manage"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "permission_code": "projects.manage"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "permission_code": "projects.view"
     },
     {
       "role_code": "SUPER_ADMIN",

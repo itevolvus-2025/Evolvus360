@@ -121,6 +121,30 @@ export interface EnrichedProjectView {
   timelineDisplay: string;
 }
 
+export interface ProjectSummaryCounts {
+  total: number;
+  active: number;
+  completed: number;
+}
+
+export interface PaginatedProjectsResult {
+  items: EnrichedProjectView[];
+  total: number;
+  page: number;
+  size: number;
+  summary: ProjectSummaryCounts;
+}
+
+interface RawPaginatedProjectResponse {
+  statusCode: number;
+  message: string;
+  data: ProjectRecord[] | null;
+  total?: number;
+  page?: number;
+  size?: number;
+  summary?: ProjectSummaryCounts | null;
+}
+
 const UI_META_STORAGE_KEY = 'hrms_project_ui_meta_v1';
 
 const AVATAR_PALETTES = [
@@ -159,34 +183,60 @@ export class ProjectManagementService {
       .pipe(map((r) => r.data ?? []));
   }
 
-  getProjectsWithDetails(query: ProjectListQuery = {}): Observable<EnrichedProjectView[]> {
-    return this.getProjects({ ...query, page: 1, page_size: query.page_size ?? 100 }).pipe(
-      switchMap((projects) => {
-        if (projects.length === 0) {
-          return of([]);
-        }
-        return forkJoin(
-          projects.map((proj) =>
-            this.getProjectById(proj.id).pipe(
-              map((details) => ({
-                project: details.project ?? proj,
-                managers: (details.managers ?? []).filter((m) => m.is_active !== false),
-                members: (details.members ?? []).filter((m) => m.is_active !== false),
-                timelineDisplay: this.formatTimeline(proj.start_date, proj.end_date),
-              })),
-              catchError(() =>
-                of({
-                  project: proj,
-                  managers: [],
-                  members: [],
+  getProjectsWithDetails(query: ProjectListQuery = {}): Observable<PaginatedProjectsResult> {
+    const page = query.page ?? 1;
+    const pageSize = query.page_size ?? 10;
+    return this.api
+      .get<ProjectRecord[]>(API_ENDPOINTS.projects.list, this.params({ ...query, page, page_size: pageSize }))
+      .pipe(
+        switchMap((resp) => {
+          const raw = resp as unknown as RawPaginatedProjectResponse;
+          const projects = raw.data ?? [];
+          const total = typeof raw.total === 'number' ? raw.total : projects.length;
+          const summary: ProjectSummaryCounts = raw.summary ?? {
+            total,
+            active: projects.filter((p) => p.status === 'ACTIVE').length,
+            completed: projects.filter((p) => p.status === 'COMPLETED').length,
+          };
+          if (projects.length === 0) {
+            return of({
+              items: [],
+              total,
+              page,
+              size: pageSize,
+              summary,
+            });
+          }
+          return forkJoin(
+            projects.map((proj) =>
+              this.getProjectById(proj.id).pipe(
+                map((details) => ({
+                  project: details.project ?? proj,
+                  managers: (details.managers ?? []).filter((m) => m.is_active !== false),
+                  members: (details.members ?? []).filter((m) => m.is_active !== false),
                   timelineDisplay: this.formatTimeline(proj.start_date, proj.end_date),
-                })
+                })),
+                catchError(() =>
+                  of({
+                    project: proj,
+                    managers: [],
+                    members: [],
+                    timelineDisplay: this.formatTimeline(proj.start_date, proj.end_date),
+                  })
+                )
               )
             )
-          )
-        );
-      })
-    );
+          ).pipe(
+            map((items) => ({
+              items,
+              total,
+              page,
+              size: pageSize,
+              summary,
+            }))
+          );
+        })
+      );
   }
 
   getProjectById(id: string): Observable<ProjectDetails> {

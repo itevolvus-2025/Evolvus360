@@ -93,6 +93,12 @@
   width: 100%;
 }
 
+.toolbar-actions-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .filter-dropdown-wrapper {
   position: relative;
 }

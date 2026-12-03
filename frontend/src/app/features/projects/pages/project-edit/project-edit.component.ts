@@ -2,6 +2,8 @@ import { CommonModule } from '@angular/common';
 import {
   Component,
   DestroyRef,
+  ElementRef,
+  HostListener,
   OnInit,
   computed,
   inject,
@@ -52,6 +54,7 @@ export class ProjectEditComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly hostEl = inject(ElementRef<HTMLElement>);
 
   readonly activeTab = signal<'details' | 'allocation'>('details');
   readonly projectId = signal('');
@@ -65,8 +68,11 @@ export class ProjectEditComponent implements OnInit {
   // Project Details state
   readonly projectName = signal('');
   readonly projectDescription = signal('');
-  readonly projectManagerId = signal('');
-  readonly initialManagerId = signal('');
+  readonly selectedManagerIds = signal<string[]>([]);
+  readonly initialManagerIds = signal<string[]>([]);
+  readonly managerSearchInput = signal('');
+  readonly managerMenuOpen = signal(false);
+
   readonly projectStatus = signal<ProjectStatus>('ACTIVE');
   readonly initialStatus = signal<ProjectStatus>('ACTIVE');
   readonly selectedWorkTypes = signal<string[]>([]);
@@ -98,12 +104,29 @@ export class ProjectEditComponent implements OnInit {
   readonly deleteTarget = signal<AllocationRowView | null>(null);
   readonly deleteSaving = signal(false);
 
-  readonly managerOptions = computed<DropdownOption[]>(() =>
-    this.employees().map((emp) => ({
-      label: emp.employee_code ? `${emp.name} (${emp.employee_code})` : emp.name,
-      value: emp.employee_id,
-    }))
-  );
+  readonly filteredManagers = computed(() => {
+    const query = this.managerSearchInput().trim().toLowerCase();
+    return this.employees().filter(
+      (emp) =>
+        !query ||
+        emp.name.toLowerCase().includes(query) ||
+        emp.employee_code.toLowerCase().includes(query) ||
+        (emp.designation ?? '').toLowerCase().includes(query)
+    );
+  });
+
+  readonly selectedManagersList = computed(() => {
+    const empMap = new Map(this.employees().map((e) => [e.employee_id, e]));
+    const mgrMap = new Map(this.currentManagers().map((m) => [m.employee_id, m]));
+    return this.selectedManagerIds().map((id) => {
+      const emp = empMap.get(id);
+      if (emp) {
+        return { employee_id: id, name: emp.name };
+      }
+      const existingMgr = mgrMap.get(id);
+      return { employee_id: id, name: existingMgr?.name ?? id };
+    });
+  });
 
   readonly employeeOptions = computed<DropdownOption[]>(() =>
     this.employees().map((emp) => ({
@@ -199,6 +222,16 @@ export class ProjectEditComponent implements OnInit {
     this.loadInitialData(id);
   }
 
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    const managerBox = this.hostEl.nativeElement.querySelector('.manager-multi-field');
+    if (managerBox && !managerBox.contains(target)) {
+      this.managerMenuOpen.set(false);
+    }
+  }
+
   private loadInitialData(id: string): void {
     this.loading.set(true);
     this.errorMessage.set('');
@@ -250,9 +283,9 @@ export class ProjectEditComponent implements OnInit {
     this.projectStatus.set(status);
     this.initialStatus.set(status);
 
-    const firstMgrId = activeManagers[0]?.employee_id ?? '';
-    this.projectManagerId.set(firstMgrId);
-    this.initialManagerId.set(firstMgrId);
+    const mgrIds = activeManagers.map((m) => m.employee_id);
+    this.selectedManagerIds.set([...mgrIds]);
+    this.initialManagerIds.set([...mgrIds]);
 
     this.selectedWorkTypes.set([...(uiMeta.workTypes ?? [])]);
   }
@@ -261,8 +294,28 @@ export class ProjectEditComponent implements OnInit {
     this.activeTab.set(tab);
   }
 
-  onManagerChange(val: string | number | null): void {
-    this.projectManagerId.set(val ? String(val) : '');
+  openManagerMenu(): void {
+    this.managerMenuOpen.set(true);
+  }
+
+  toggleManagerMenu(): void {
+    this.managerMenuOpen.update((v) => !v);
+  }
+
+  isManagerSelected(employeeId: string): boolean {
+    return this.selectedManagerIds().includes(employeeId);
+  }
+
+  toggleManagerSelection(employeeId: string): void {
+    this.selectedManagerIds.update((list) =>
+      list.includes(employeeId)
+        ? list.filter((id) => id !== employeeId)
+        : [...list, employeeId]
+    );
+  }
+
+  removeManager(employeeId: string): void {
+    this.selectedManagerIds.update((list) => list.filter((id) => id !== employeeId));
   }
 
   onProjectStatusChange(val: string | number | null): void {
@@ -325,11 +378,11 @@ export class ProjectEditComponent implements OnInit {
     const id = this.projectId();
     const name = this.projectName().trim();
     const description = this.projectDescription().trim();
-    const managerId = this.projectManagerId().trim();
+    const selectedMgrs = this.selectedManagerIds();
     const startDate = this.startDate().trim();
     const endDate = this.endDate().trim();
 
-    if (!name || !description || !managerId || !startDate) {
+    if (!name || !description || selectedMgrs.length === 0 || !startDate) {
       this.errorMessage.set('Please fill all mandatory fields marked with *.');
       return;
     }
@@ -357,17 +410,23 @@ export class ProjectEditComponent implements OnInit {
       );
     }
 
-    if (managerId && managerId !== this.initialManagerId()) {
-      if (this.initialManagerId()) {
-        ops.push(
-          this.projectService
-            .deactivateProjectManager(id, this.initialManagerId())
-            .pipe(catchError(() => of(undefined)))
-        );
-      }
+    const initialSet = new Set(this.initialManagerIds());
+    const selectedSet = new Set(selectedMgrs);
+    const toAdd = selectedMgrs.filter((mgrId) => !initialSet.has(mgrId));
+    const toRemove = this.initialManagerIds().filter((mgrId) => !selectedSet.has(mgrId));
+
+    for (const mgrId of toRemove) {
+      ops.push(
+        this.projectService
+          .deactivateProjectManager(id, mgrId)
+          .pipe(catchError(() => of(undefined)))
+      );
+    }
+
+    if (toAdd.length > 0) {
       ops.push(
         this.projectService.addProjectManagers(id, {
-          manager_employee_ids: [managerId],
+          manager_employee_ids: toAdd,
         })
       );
     }

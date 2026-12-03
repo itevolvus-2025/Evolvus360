@@ -49,19 +49,93 @@
         />
       </div>
 
-      <div class="form-field">
-        <label class="field-label">
+      <div class="form-field manager-multi-field">
+        <label class="field-label" for="addManagerSearch">
           Project Manager <span class="req">*</span>
         </label>
-        <app-dropdown
-          [options]="managerOptions()"
-          [value]="projectManager() || null"
-          (valueChange)="onManagerChange($event)"
-          placeholder="e.g. XYZ"
-          width="100%"
-        ></app-dropdown>
-        @if (submitted() && !projectManager().trim()) {
-          <span class="field-error">Project Manager is required.</span>
+        <div
+          class="work-type-combobox"
+          [class.is-open]="managerMenuOpen()"
+          [class.is-invalid]="submitted() && selectedManagerIds().length === 0"
+        >
+          <input
+            id="addManagerSearch"
+            type="text"
+            class="combobox-input"
+            [placeholder]="
+              selectedManagersList().length > 0
+                ? selectedManagersList().length + ' manager(s) selected — search to add more'
+                : 'Select or search project manager(s)'
+            "
+            [ngModel]="managerSearchInput()"
+            (ngModelChange)="managerSearchInput.set($event)"
+            (focus)="openManagerMenu()"
+          />
+          <button
+            type="button"
+            class="combobox-toggle"
+            (click)="toggleManagerMenu()"
+            aria-label="Toggle project managers"
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path
+                d="M4 6L8 10L12 6"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+
+          @if (managerMenuOpen()) {
+            <div class="work-type-dropdown manager-dropdown">
+              @for (emp of filteredManagers(); track emp.employee_id) {
+                <button
+                  type="button"
+                  class="manager-option-row"
+                  [class.is-selected]="isManagerSelected(emp.employee_id)"
+                  (click)="toggleManagerSelection(emp.employee_id)"
+                >
+                  <span class="manager-check" [class.checked]="isManagerSelected(emp.employee_id)">
+                    @if (isManagerSelected(emp.employee_id)) {
+                      <app-icon name="check" [size]="11" color="#FFFFFF" />
+                    }
+                  </span>
+                  <span class="manager-option-meta">
+                    <span class="manager-option-name">{{ emp.name }}</span>
+                    @if (emp.employee_code) {
+                      <span class="manager-option-code">{{ emp.employee_code }}</span>
+                    }
+                  </span>
+                </button>
+              } @empty {
+                <div class="manager-empty">No matching employees</div>
+              }
+            </div>
+          }
+        </div>
+
+        @if (selectedManagersList().length > 0) {
+          <div class="work-type-chips">
+            @for (mgr of selectedManagersList(); track mgr.employee_id) {
+              <span class="work-type-chip manager-chip">
+                <span>{{ mgr.name }}</span>
+                <button
+                  type="button"
+                  class="chip-remove"
+                  (click)="removeManager(mgr.employee_id)"
+                  [attr.aria-label]="'Remove ' + mgr.name"
+                >
+                  &times;
+                </button>
+              </span>
+            }
+          </div>
+        }
+
+        @if (submitted() && selectedManagerIds().length === 0) {
+          <span class="field-error">At least one Project Manager is required.</span>
         }
       </div>
 

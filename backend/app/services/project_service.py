@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -272,6 +272,45 @@ def set_status(db: Session, project_id: UUID, value: str) -> Project:
     return project
 
 
+def _filtered_projects_stmt(
+    *,
+    search: str | None = None,
+    status_filter: str | None = None,
+):
+    stmt = select(Project)
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        manager_match = (
+            select(ProjectManager.id)
+            .join(
+                EmployeeEmploymentDetails,
+                EmployeeEmploymentDetails.id == ProjectManager.manager_employee_id,
+            )
+            .where(
+                ProjectManager.project_id == Project.id,
+                ProjectManager.is_active.is_(True),
+                (
+                    EmployeeEmploymentDetails.first_name.ilike(pattern)
+                    | EmployeeEmploymentDetails.last_name.ilike(pattern)
+                    | (
+                        func.coalesce(EmployeeEmploymentDetails.first_name, "")
+                        + " "
+                        + func.coalesce(EmployeeEmploymentDetails.last_name, "")
+                    ).ilike(pattern)
+                ),
+            )
+            .exists()
+        )
+        stmt = stmt.where(
+            Project.project_name.ilike(pattern)
+            | Project.description.ilike(pattern)
+            | manager_match
+        )
+    if status_filter and status_filter.strip():
+        stmt = stmt.where(Project.status == status_filter.strip().upper())
+    return stmt
+
+
 def list_projects(
     db: Session,
     *,
@@ -280,19 +319,58 @@ def list_projects(
     page: int = 1,
     page_size: int = 20,
 ) -> list[Project]:
-    stmt = select(Project)
-    if search and search.strip():
-        pattern = f"%{search.strip()}%"
-        stmt = stmt.where(
-            Project.project_name.ilike(pattern) | Project.description.ilike(pattern)
-        )
-    if status_filter and status_filter.strip():
-        stmt = stmt.where(Project.status == status_filter.strip().upper())
+    stmt = _filtered_projects_stmt(search=search, status_filter=status_filter)
     offset = (max(page, 1) - 1) * max(page_size, 1)
     return list(
         db.scalars(
             stmt.order_by(Project.created_at.desc()).offset(offset).limit(page_size)
         ).all()
+    )
+
+
+def list_projects_paginated(
+    db: Session,
+    *,
+    search: str | None = None,
+    status_filter: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> tuple[list[Project], int, dict[str, int]]:
+    filtered_stmt = _filtered_projects_stmt(
+        search=search, status_filter=status_filter
+    )
+    total = int(
+        db.scalar(select(func.count()).select_from(filtered_stmt.subquery())) or 0
+    )
+    offset = (max(page, 1) - 1) * max(page_size, 1)
+    rows = list(
+        db.scalars(
+            filtered_stmt.order_by(Project.created_at.desc())
+            .offset(offset)
+            .limit(page_size)
+        ).all()
+    )
+    all_total = int(db.scalar(select(func.count(Project.id))) or 0)
+    active_total = int(
+        db.scalar(
+            select(func.count(Project.id)).where(Project.status == "ACTIVE")
+        )
+        or 0
+    )
+    completed_total = int(
+        db.scalar(
+            select(func.count(Project.id)).where(Project.status == "COMPLETED")
+        )
+        or 0
+    )
+    return (
+        rows,
+        total,
+        {
+            "total": all_total,
+            "active": active_total,
+            "completed": completed_total,
+        },
     )
 
 

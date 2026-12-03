@@ -14,12 +14,13 @@ from app.schemas.project import (
     EmployeeBatch,
     ManagerBatch,
     ProjectCreate,
+    ProjectListResponse,
     ProjectOut,
     ProjectStatus,
     ProjectUpdate,
 )
 from app.services import project_service
-from app.utils.responses import success_response
+from app.utils.responses import paginated_response, success_response
 
 router = APIRouter(tags=["Projects"])
 Db = Annotated[Session, Depends(get_db)]
@@ -37,7 +38,7 @@ def create_project(payload: ProjectCreate, db: Db, actor: Writer):
     return success_response("Project created successfully", project, 201)
 
 
-@router.get("/projects", response_model=ApiResponse[list[ProjectOut]])
+@router.get("/projects", response_model=ProjectListResponse)
 def list_projects(
     db: Db,
     _actor: Reader,
@@ -46,16 +47,22 @@ def list_projects(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ):
-    return success_response(
-        "Projects fetched successfully",
-        project_service.list_projects(
-            db,
-            search=search,
-            status_filter=status,
-            page=page,
-            page_size=page_size,
-        ),
+    rows, total, summary = project_service.list_projects_paginated(
+        db,
+        search=search,
+        status_filter=status,
+        page=page,
+        page_size=page_size,
     )
+    payload = paginated_response(
+        "Projects fetched successfully",
+        rows,
+        page=page,
+        size=page_size,
+        total=total,
+    )
+    payload["summary"] = summary
+    return payload
 
 
 @router.get("/projects/{project_id}")
