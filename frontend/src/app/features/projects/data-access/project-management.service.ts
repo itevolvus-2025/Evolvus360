@@ -1,55 +1,141 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { HttpParams } from '@angular/common/http';
+import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
+import { ApiService } from '../../../core/services/api.service';
+import { API_ENDPOINTS } from '../../../core/constants/api-endpoints';
 
-export type ProjectStatus = 'Active' | 'Completed';
-export type AllocationStatus = 'Active' | 'Inactive';
-
-export interface ProjectEmployeeDirectoryItem {
-  id: string;
-  name: string;
-  employeeCode: string;
-  initials: string;
-  avatarBg: string;
-  avatarColor: string;
-  designation: string;
-  department: string;
-}
-
-export interface ProjectAllocationItem {
-  id: string;
-  employeeId: string;
-  employeeName: string;
-  employeeCode: string;
-  initials: string;
-  avatarBg: string;
-  avatarColor: string;
-  workType: string;
-  startDate: string;
-  endDate: string;
-  status: AllocationStatus;
-}
+export type ProjectStatus = 'ACTIVE' | 'INACTIVE' | 'COMPLETED' | 'ON_HOLD';
 
 export interface ProjectRecord {
   id: string;
-  name: string;
-  description: string;
-  managers: string[];
-  workTypes: string[];
-  startDate: string;
-  endDate: string;
-  timelineDisplay: string;
+  project_name: string;
+  description: string | null;
+  start_date: string | null;
+  end_date: string | null;
   status: ProjectStatus;
-  allocations: ProjectAllocationItem[];
+  created_by_user_id: string;
+  created_at: string;
+  updated_at: string;
 }
+
+export interface ProjectCreateRequest {
+  project_name: string;
+  description?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  manager_employee_ids: string[];
+  employee_ids: string[];
+}
+
+export interface ProjectUpdateRequest {
+  project_name?: string;
+  description?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+}
+
+export interface ProjectStatusRequest {
+  status: ProjectStatus;
+}
+
+export interface ManagerBatchRequest {
+  manager_employee_ids: string[];
+}
+
+export interface EmployeeBatchRequest {
+  employee_ids: string[];
+  reason?: string | null;
+}
+
+export interface ProjectAssignment {
+  employee_id: string;
+  name: string;
+  assigned_at: string;
+  is_active?: boolean;
+  reason?: string | null;
+}
+
+export interface ProjectDetails {
+  project: ProjectRecord;
+  managers: ProjectAssignment[];
+  members: ProjectAssignment[];
+}
+
+export interface EmployeeProject {
+  project: ProjectRecord;
+  assigned_at: string;
+  managers: ProjectAssignment[];
+}
+
+export interface ProjectListQuery {
+  search?: string;
+  status?: ProjectStatus | '';
+  page?: number;
+  page_size?: number;
+}
+
+export interface AssignmentListQuery {
+  search?: string;
+  is_active?: boolean | null;
+  page?: number;
+  page_size?: number;
+}
+
+export interface EmployeeOption {
+  employee_id: string;
+  name: string;
+  employee_code: string;
+  designation?: string;
+  department?: string;
+}
+
+export interface EmployeeConflict {
+  employee_id: string;
+  employee_name: string;
+  existing_project_id: string;
+  existing_project_name: string;
+  manager_names: string[];
+  message: string;
+}
+
+export interface ConflictError {
+  message?: string;
+  conflicts: EmployeeConflict[];
+}
+
+export interface ProjectAllocationMeta {
+  workType?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface ProjectUiMeta {
+  workTypes?: string[];
+  allocations?: Record<string, ProjectAllocationMeta>;
+}
+
+export interface EnrichedProjectView {
+  project: ProjectRecord;
+  managers: ProjectAssignment[];
+  members: ProjectAssignment[];
+  timelineDisplay: string;
+}
+
+const UI_META_STORAGE_KEY = 'hrms_project_ui_meta_v1';
+
+const AVATAR_PALETTES = [
+  { bg: '#DBEAFE', color: '#1D4ED8' },
+  { bg: '#E0E7FF', color: '#4338CA' },
+  { bg: '#F3E8FF', color: '#7C3AED' },
+  { bg: '#FEF3C7', color: '#B45309' },
+  { bg: '#DCFCE7', color: '#15803D' },
+  { bg: '#CFFAFE', color: '#0E7490' },
+  { bg: '#FCE7F3', color: '#BE185D' },
+];
 
 @Injectable({ providedIn: 'root' })
 export class ProjectManagementService {
-  readonly managerDirectory: string[] = [
-    'Jhon Doe',
-    'Mike Nil',
-    'Akash Rao',
-    'Ananya Sharma',
-    'Priya Nair',
-  ];
+  private readonly api = inject(ApiService);
 
   readonly defaultWorkTypes: string[] = [
     'Full-Stack Dev',
@@ -61,330 +147,170 @@ export class ProjectManagementService {
     'Chemistry',
   ];
 
-  readonly employeeDirectory: ProjectEmployeeDirectoryItem[] = [
-    {
-      id: 'emp-e614',
-      name: 'Priya Nair',
-      employeeCode: 'E614',
-      initials: 'PN',
-      avatarBg: '#DBEAFE',
-      avatarColor: '#1D4ED8',
-      designation: 'Senior Systems Engineer',
-      department: 'IT',
-    },
-    {
-      id: 'emp-e101',
-      name: 'Aarav Mehta',
-      employeeCode: 'E101',
-      initials: 'AM',
-      avatarBg: '#E0E7FF',
-      avatarColor: '#4338CA',
-      designation: 'UI Engineer',
-      department: 'Design',
-    },
-    {
-      id: 'emp-e102',
-      name: 'Neha Kulkarni',
-      employeeCode: 'E102',
-      initials: 'NK',
-      avatarBg: '#F3E8FF',
-      avatarColor: '#7C3AED',
-      designation: 'QA Lead',
-      department: 'Quality Assurance',
-    },
-    {
-      id: 'emp-e103',
-      name: 'Rohan Iyer',
-      employeeCode: 'E103',
-      initials: 'RI',
-      avatarBg: '#FEF3C7',
-      avatarColor: '#D97706',
-      designation: 'QA Engineer',
-      department: 'Quality Assurance',
-    },
-    {
-      id: 'emp-mv',
-      name: 'Marcus Vance',
-      employeeCode: 'EV-002140',
-      initials: 'MV',
-      avatarBg: '#DBEAFE',
-      avatarColor: '#2563EB',
-      designation: 'Full-Stack Dev',
-      department: 'Engineering',
-    },
-    {
-      id: 'emp-er',
-      name: 'Elena Rostova',
-      employeeCode: 'EV-002141',
-      initials: 'ER',
-      avatarBg: '#F3E8FF',
-      avatarColor: '#7C3AED',
-      designation: 'UI/UX Design',
-      department: 'Design',
-    },
-    {
-      id: 'emp-dp',
-      name: 'Devansh Patel',
-      employeeCode: 'EV-002142',
-      initials: 'DP',
-      avatarBg: '#DCFCE7',
-      avatarColor: '#15803D',
-      designation: 'Backend Lead',
-      department: 'Engineering',
-    },
-    {
-      id: 'emp-sc',
-      name: 'Sophia Chen',
-      employeeCode: 'EV-002143',
-      initials: 'SC',
-      avatarBg: '#FEF3C7',
-      avatarColor: '#D97706',
-      designation: 'QA Engineer',
-      department: 'Quality Assurance',
-    },
-    {
-      id: 'emp-lo',
-      name: "Liam O'Connor",
-      employeeCode: 'EV-002144',
-      initials: 'LO',
-      avatarBg: '#CFFAFE',
-      avatarColor: '#0E7490',
-      designation: 'DevOps & Cloud',
-      department: 'Infrastructure',
-    },
-  ];
-
-  readonly projects = signal<ProjectRecord[]>([
-    {
-      id: 'prj-1',
-      name: 'FinTech Billing Gateway',
-      description: 'Enterprise billing and payment reconciliation gateway.',
-      managers: ['Jhon Doe', 'Mike Nil'],
-      workTypes: ['Full-Stack Dev', 'Backend Lead', 'QA Engineer'],
-      startDate: '2026-11-15',
-      endDate: '2027-05-15',
-      timelineDisplay: '15 Nov 2026 – 15 May 2027',
-      status: 'Active',
-      allocations: [
-        this.makeAlloc('a1', 'Jhon Doe', 'EMP-100', 'JD', '#1D4ED8', '#FFFFFF', 'Backend Lead', '2026-11-15', '2027-05-15'),
-        this.makeAlloc('a2', 'Rahul Mehta', 'EMP-101', 'RM', '#0F172A', '#FFFFFF', 'Full-Stack Dev', '2026-11-15', '2027-05-15'),
-        this.makeAlloc('a3', 'Priya Nair', 'E614', 'PN', '#DBEAFE', '#1E3A8A', 'QA Engineer', '2026-11-15', '2027-05-15'),
-        this.makeAlloc('a4', 'Vikram Singh', 'EMP-105', 'VS', '#475569', '#FFFFFF', 'DevOps & Cloud', '2026-11-15', '2027-05-15'),
-        this.makeAlloc('a5', 'Aarav Mehta', 'E101', 'AM', '#E0E7FF', '#4338CA', 'UI/UX Design', '2026-11-15', '2027-05-15'),
-        this.makeAlloc('a6', 'Neha Kulkarni', 'E102', 'NK', '#F3E8FF', '#7C3AED', 'QA Engineer', '2026-11-15', '2027-05-15'),
-      ],
-    },
-    {
-      id: 'prj-2',
-      name: 'Bio-Sequencing Engine',
-      description: 'Genomic sequencing analysis pipeline and data workbench.',
-      managers: ['Jhon Doe'],
-      workTypes: ['Bio', 'Chemistry', 'Backend Lead'],
-      startDate: '2026-11-15',
-      endDate: '2027-05-15',
-      timelineDisplay: '15 Nov 2026 – 15 May 2027',
-      status: 'Active',
-      allocations: [
-        this.makeAlloc('b1', 'Jhon Doe', 'EMP-100', 'JD', '#1D4ED8', '#FFFFFF', 'Bio', '2026-11-15', '2027-05-15'),
-        this.makeAlloc('b2', 'Rahul Mehta', 'EMP-101', 'RM', '#0F172A', '#FFFFFF', 'Chemistry', '2026-11-15', '2027-05-15'),
-        this.makeAlloc('b3', 'Priya Nair', 'E614', 'PN', '#DBEAFE', '#1E3A8A', 'Backend Lead', '2026-11-15', '2027-05-15'),
-        this.makeAlloc('b4', 'Vikram Singh', 'EMP-105', 'VS', '#475569', '#FFFFFF', 'QA Engineer', '2026-11-15', '2027-05-15'),
-        this.makeAlloc('b5', 'Rohan Iyer', 'E103', 'RI', '#FEF3C7', '#D97706', 'QA Engineer', '2026-11-15', '2027-05-15'),
-        this.makeAlloc('b6', 'Aarav Mehta', 'E101', 'AM', '#E0E7FF', '#4338CA', 'UI/UX Design', '2026-11-15', '2027-05-15'),
-      ],
-    },
-    {
-      id: 'prj-3',
-      name: 'Evolvus 360 Application',
-      description: 'UI/UX design and development for Evolvus 360 platform.',
-      managers: ['Akash Rao'],
-      workTypes: ['Full-Stack Dev', 'UI/UX Design', 'Backend Lead', 'QA Engineer', 'DevOps & Cloud'],
-      startDate: '2026-11-30',
-      endDate: '2026-12-30',
-      timelineDisplay: '30 Nov 2026 – 30 Dec 2026',
-      status: 'Active',
-      allocations: [
-        this.makeAlloc('c1', 'Marcus Vance', 'EV-002140', 'MV', '#DBEAFE', '#2563EB', 'Full-Stack Dev', '2026-08-01', '2027-02-15'),
-        this.makeAlloc('c2', 'Elena Rostova', 'EV-002141', 'ER', '#F3E8FF', '#7C3AED', 'UI/UX Design', '2026-08-01', ''),
-        this.makeAlloc('c3', 'Devansh Patel', 'EV-002142', 'DP', '#DCFCE7', '#15803D', 'Backend Lead', '2026-08-05', '2027-03-30'),
-        this.makeAlloc('c4', 'Sophia Chen', 'EV-002143', 'SC', '#FEF3C7', '#D97706', 'QA Engineer', '2026-08-05', '2027-03-30'),
-        this.makeAlloc('c5', "Liam O'Connor", 'EV-002144', 'LO', '#CFFAFE', '#0E7490', 'DevOps & Cloud', '2026-08-05', '2027-03-30'),
-      ],
-    },
-    {
-      id: 'prj-4',
-      name: 'Automated Payroll Engine',
-      description: 'Automated payroll calculation and statutory tax compliance.',
-      managers: ['Priya Nair'],
-      workTypes: ['Backend Lead', 'QA Engineer'],
-      startDate: '2026-07-01',
-      endDate: '2026-11-10',
-      timelineDisplay: '01 Jul 2026 – 10 Nov 2026',
-      status: 'Completed',
-      allocations: [
-        this.makeAlloc('d1', 'Devansh Patel', 'EV-002142', 'DP', '#DCFCE7', '#15803D', 'Backend Lead', '2026-07-01', '2026-11-10'),
-        this.makeAlloc('d2', 'Neha Kulkarni', 'E102', 'NK', '#F3E8FF', '#7C3AED', 'QA Engineer', '2026-07-01', '2026-11-10'),
-      ],
-    },
-  ]);
-
-  getProjectById(id: string): ProjectRecord | undefined {
-    return this.projects().find((p) => p.id === id);
+  createProject(payload: ProjectCreateRequest): Observable<ProjectRecord> {
+    return this.api
+      .post<ProjectRecord>(API_ENDPOINTS.projects.list, payload)
+      .pipe(map((r) => r.data!));
   }
 
-  addProject(payload: {
-    name: string;
-    description: string;
-    manager: string;
-    workTypes: string[];
-    startDate: string;
-    endDate: string;
-  }): ProjectRecord {
-    const newProject: ProjectRecord = {
-      id: `prj-${Date.now()}`,
-      name: payload.name.trim(),
-      description: payload.description.trim(),
-      managers: payload.manager ? [payload.manager] : [],
-      workTypes: [...payload.workTypes],
-      startDate: payload.startDate,
-      endDate: payload.endDate,
-      timelineDisplay: this.formatTimeline(payload.startDate, payload.endDate),
-      status: 'Active',
-      allocations: [],
-    };
-    this.projects.update((list) => [newProject, ...list]);
-    return newProject;
+  getProjects(query: ProjectListQuery = {}): Observable<ProjectRecord[]> {
+    return this.api
+      .get<ProjectRecord[]>(API_ENDPOINTS.projects.list, this.params(query))
+      .pipe(map((r) => r.data ?? []));
   }
 
-  updateProjectDetails(
-    id: string,
-    payload: {
-      name: string;
-      description: string;
-      manager: string;
-      workTypes: string[];
-      startDate: string;
-      endDate: string;
-    }
-  ): void {
-    this.projects.update((list) =>
-      list.map((p) =>
-        p.id === id
-          ? {
-              ...p,
-              name: payload.name.trim(),
-              description: payload.description.trim(),
-              managers: payload.manager ? [payload.manager] : [],
-              workTypes: [...payload.workTypes],
-              startDate: payload.startDate,
-              endDate: payload.endDate,
-              timelineDisplay: this.formatTimeline(payload.startDate, payload.endDate),
-            }
-          : p
-      )
-    );
-  }
-
-  assignEmployeesToProject(
-    projectId: string,
-    selectedEmployees: ProjectEmployeeDirectoryItem[]
-  ): void {
-    this.projects.update((list) =>
-      list.map((p) => {
-        if (p.id !== projectId) return p;
-        const existingCodes = new Set(p.allocations.map((a) => a.employeeCode));
-        const added: ProjectAllocationItem[] = selectedEmployees
-          .filter((emp) => !existingCodes.has(emp.employeeCode))
-          .map((emp) => ({
-            id: `alloc-${Date.now()}-${emp.employeeCode}`,
-            employeeId: emp.id,
-            employeeName: emp.name,
-            employeeCode: emp.employeeCode,
-            initials: emp.initials,
-            avatarBg: emp.avatarBg,
-            avatarColor: emp.avatarColor,
-            workType: emp.designation,
-            startDate: p.startDate || '2026-11-15',
-            endDate: p.endDate || '',
-            status: 'Active',
-          }));
-        return { ...p, allocations: [...p.allocations, ...added] };
-      })
-    );
-  }
-
-  saveAllocation(
-    projectId: string,
-    allocation: Omit<ProjectAllocationItem, 'id'> & { id?: string }
-  ): void {
-    this.projects.update((list) =>
-      list.map((p) => {
-        if (p.id !== projectId) return p;
-        if (allocation.id) {
-          return {
-            ...p,
-            allocations: p.allocations.map((a) =>
-              a.id === allocation.id ? { ...a, ...allocation, id: a.id } : a
-            ),
-          };
+  getProjectsWithDetails(query: ProjectListQuery = {}): Observable<EnrichedProjectView[]> {
+    return this.getProjects({ ...query, page: 1, page_size: query.page_size ?? 100 }).pipe(
+      switchMap((projects) => {
+        if (projects.length === 0) {
+          return of([]);
         }
-        const created: ProjectAllocationItem = {
-          ...allocation,
-          id: `alloc-${Date.now()}`,
-        };
-        return { ...p, allocations: [created, ...p.allocations] };
+        return forkJoin(
+          projects.map((proj) =>
+            this.getProjectById(proj.id).pipe(
+              map((details) => ({
+                project: details.project ?? proj,
+                managers: (details.managers ?? []).filter((m) => m.is_active !== false),
+                members: (details.members ?? []).filter((m) => m.is_active !== false),
+                timelineDisplay: this.formatTimeline(proj.start_date, proj.end_date),
+              })),
+              catchError(() =>
+                of({
+                  project: proj,
+                  managers: [],
+                  members: [],
+                  timelineDisplay: this.formatTimeline(proj.start_date, proj.end_date),
+                })
+              )
+            )
+          )
+        );
       })
     );
   }
 
-  removeAllocation(projectId: string, allocationId: string): void {
-    this.projects.update((list) =>
-      list.map((p) =>
-        p.id === projectId
-          ? {
-              ...p,
-              allocations: p.allocations.filter((a) => a.id !== allocationId),
-            }
-          : p
-      )
-    );
+  getProjectById(id: string): Observable<ProjectDetails> {
+    return this.api
+      .get<ProjectDetails>(API_ENDPOINTS.projects.detail(id))
+      .pipe(map((r) => r.data!));
   }
 
-  private makeAlloc(
-    id: string,
-    name: string,
-    code: string,
-    initials: string,
-    avatarBg: string,
-    avatarColor: string,
-    workType: string,
-    startDate: string,
-    endDate: string
-  ): ProjectAllocationItem {
-    return {
-      id,
-      employeeId: id,
-      employeeName: name,
-      employeeCode: code,
-      initials,
-      avatarBg,
-      avatarColor,
-      workType,
-      startDate,
-      endDate,
-      status: 'Active',
-    };
+  updateProject(id: string, payload: ProjectUpdateRequest): Observable<ProjectRecord> {
+    return this.api
+      .put<ProjectRecord>(API_ENDPOINTS.projects.detail(id), payload)
+      .pipe(map((r) => r.data!));
   }
 
-  private formatTimeline(startIso: string, endIso: string): string {
-    const startText = this.formatShortDate(startIso);
+  updateProjectStatus(id: string, payload: ProjectStatusRequest): Observable<ProjectRecord> {
+    return this.api
+      .patch<ProjectRecord>(API_ENDPOINTS.projects.status(id), payload)
+      .pipe(map((r) => r.data!));
+  }
+
+  addProjectManagers(id: string, payload: ManagerBatchRequest): Observable<ProjectAssignment[]> {
+    return this.api
+      .post<ProjectAssignment[]>(API_ENDPOINTS.projects.managers(id), payload)
+      .pipe(map((r) => r.data ?? []));
+  }
+
+  getProjectManagers(id: string, query: AssignmentListQuery = {}): Observable<ProjectAssignment[]> {
+    return this.api
+      .get<ProjectAssignment[]>(API_ENDPOINTS.projects.managers(id), this.params(query))
+      .pipe(map((r) => r.data ?? []));
+  }
+
+  deactivateProjectManager(id: string, employeeId: string): Observable<void> {
+    return this.api
+      .delete<void>(API_ENDPOINTS.projects.manager(id, employeeId))
+      .pipe(map(() => undefined));
+  }
+
+  assignProjectMembers(id: string, payload: EmployeeBatchRequest): Observable<ProjectAssignment[]> {
+    return this.api
+      .post<ProjectAssignment[]>(API_ENDPOINTS.projects.members(id), payload)
+      .pipe(map((r) => r.data ?? []));
+  }
+
+  getProjectMembers(id: string, query: AssignmentListQuery = {}): Observable<ProjectAssignment[]> {
+    return this.api
+      .get<ProjectAssignment[]>(API_ENDPOINTS.projects.members(id), this.params(query))
+      .pipe(map((r) => r.data ?? []));
+  }
+
+  releaseProjectMember(id: string, employeeId: string): Observable<void> {
+    return this.api
+      .delete<void>(API_ENDPOINTS.projects.member(id, employeeId))
+      .pipe(map(() => undefined));
+  }
+
+  getEmployeeProject(employeeId: string): Observable<EmployeeProject | null> {
+    return this.api
+      .get<EmployeeProject | null>(API_ENDPOINTS.projects.employeeProject(employeeId))
+      .pipe(map((r) => r.data ?? null));
+  }
+
+  getEmployees(search = '', page = 1, pageSize = 100): Observable<EmployeeOption[]> {
+    let params = new HttpParams().set('page', page).set('page_size', pageSize);
+    if (search.trim()) params = params.set('search', search.trim());
+    return this.api
+      .get<{ items: Array<Record<string, unknown>> }>(API_ENDPOINTS.users.list, params)
+      .pipe(
+        map((r) =>
+          (r.data?.items ?? []).map((row) => ({
+            employee_id: String(row['employee_id'] ?? row['id']),
+            name: [row['first_name'], row['middle_name'], row['last_name']]
+              .filter(Boolean)
+              .join(' '),
+            employee_code: String(row['employee_code'] ?? ''),
+            designation: String(row['designation'] ?? ''),
+            department:
+              typeof row['department'] === 'object' && row['department']
+                ? String((row['department'] as Record<string, unknown>)['name'] ?? '')
+                : String(row['department'] ?? ''),
+          }))
+        )
+      );
+  }
+
+  /* ==========================================================================
+     UI Presentation & Work-Type Metadata Helpers
+     ========================================================================== */
+  getProjectUiMeta(projectId: string): ProjectUiMeta {
+    const store = this.readUiMetaStore();
+    return store[projectId] ?? {};
+  }
+
+  saveProjectWorkTypes(projectId: string, workTypes: string[]): void {
+    const store = this.readUiMetaStore();
+    const current = store[projectId] ?? {};
+    store[projectId] = { ...current, workTypes: [...workTypes] };
+    this.writeUiMetaStore(store);
+  }
+
+  saveAllocationMeta(
+    projectId: string,
+    employeeId: string,
+    meta: ProjectAllocationMeta
+  ): void {
+    const store = this.readUiMetaStore();
+    const current = store[projectId] ?? {};
+    const allocations = { ...(current.allocations ?? {}) };
+    allocations[employeeId] = { ...(allocations[employeeId] ?? {}), ...meta };
+    store[projectId] = { ...current, allocations };
+    this.writeUiMetaStore(store);
+  }
+
+  formatTimeline(startIso?: string | null, endIso?: string | null): string {
+    if (!startIso && !endIso) return '—';
+    const startText = startIso ? this.formatShortDate(startIso) : '—';
     if (!endIso) return `${startText} – Ongoing`;
     return `${startText} – ${this.formatShortDate(endIso)}`;
   }
 
-  private formatShortDate(iso: string): string {
+  formatShortDate(iso: string): string {
     if (!iso) return '—';
-    const parts = iso.split('-').map(Number);
+    const clean = iso.slice(0, 10);
+    const parts = clean.split('-').map(Number);
     if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
     const d = new Date(parts[0], parts[1] - 1, parts[2]);
     return d.toLocaleDateString('en-GB', {
@@ -392,5 +318,62 @@ export class ProjectManagementService {
       month: 'short',
       year: 'numeric',
     });
+  }
+
+  formatStatusLabel(status: ProjectStatus | string): string {
+    switch (status) {
+      case 'ACTIVE':
+        return 'Active';
+      case 'COMPLETED':
+        return 'Completed';
+      case 'INACTIVE':
+        return 'Inactive';
+      case 'ON_HOLD':
+        return 'On Hold';
+      default:
+        return status;
+    }
+  }
+
+  getInitials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+
+  getAvatarPalette(seed: string): { bg: string; color: string } {
+    let hash = 0;
+    for (let i = 0; i < seed.length; i++) {
+      hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+    }
+    return AVATAR_PALETTES[hash % AVATAR_PALETTES.length];
+  }
+
+  private readUiMetaStore(): Record<string, ProjectUiMeta> {
+    try {
+      const raw = localStorage.getItem(UI_META_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, ProjectUiMeta>) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private writeUiMetaStore(store: Record<string, ProjectUiMeta>): void {
+    try {
+      localStorage.setItem(UI_META_STORAGE_KEY, JSON.stringify(store));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  private params(query: ProjectListQuery | AssignmentListQuery): HttpParams {
+    let params = new HttpParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null && value !== '') {
+        params = params.set(key, String(value));
+      }
+    }
+    return params;
   }
 }

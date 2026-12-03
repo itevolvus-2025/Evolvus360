@@ -1,64 +1,132 @@
+import { CommonModule } from '@angular/common';
 import {
-  ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   HostListener,
   computed,
   inject,
   signal,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { IconComponent } from '../../../../shared/ui/icon/icon.component';
-import { ButtonComponent } from '../../../../shared/ui/button/button.component';
-import { DataTableComponent } from '../../../../shared/ui/data-table';
+
 import { NotificationService } from '../../../../core/services/notification.service';
+import { ButtonComponent } from '../../../../shared/ui/button/button.component';
+import { DataTableComponent } from '../../../../shared/ui/data-table/data-table.component';
+import { IconComponent } from '../../../../shared/ui/icon/icon.component';
 import {
-  ProjectEmployeeDirectoryItem,
+  EmployeeConflict,
+  EmployeeOption,
+  EnrichedProjectView,
   ProjectManagementService,
-  ProjectRecord,
   ProjectStatus,
 } from '../../data-access/project-management.service';
+
+export type ProjectFilterOption = 'All' | 'Active' | 'Completed' | 'Inactive' | 'On Hold';
+
+export interface ProjectTableRow {
+  id: string;
+  name: string;
+  description: string;
+  managers: string[];
+  timelineDisplay: string;
+  status: ProjectStatus;
+  statusLabel: string;
+  members: Array<{
+    employeeId: string;
+    name: string;
+    initials: string;
+    avatarBg: string;
+    avatarColor: string;
+  }>;
+}
 
 @Component({
   selector: 'app-projects',
   standalone: true,
-  imports: [CommonModule, RouterLink, IconComponent, ButtonComponent, DataTableComponent],
+  imports: [CommonModule, RouterLink, ButtonComponent, DataTableComponent, IconComponent],
   templateUrl: './projects.component.html',
   styleUrl: './projects.component.scss',
-  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectsComponent {
-  readonly projectService = inject(ProjectManagementService);
-  private readonly notification = inject(NotificationService);
+  private readonly projectService = inject(ProjectManagementService);
+  private readonly toast = inject(NotificationService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  readonly loading = signal(true);
+  readonly loadError = signal('');
+
+  readonly rawProjects = signal<EnrichedProjectView[]>([]);
+  readonly employees = signal<EmployeeOption[]>([]);
 
   readonly searchQuery = signal('');
-  readonly statusFilter = signal<'All' | ProjectStatus>('All');
-  readonly statusOptions: Array<'All' | ProjectStatus> = ['All', 'Active', 'Completed'];
+  readonly statusFilter = signal<ProjectFilterOption>('All');
   readonly showFilterMenu = signal(false);
   readonly currentPage = signal(1);
   readonly pageSize = 10;
 
-  readonly projects = this.projectService.projects;
+  readonly statusOptions: ProjectFilterOption[] = [
+    'All',
+    'Active',
+    'Completed',
+    'Inactive',
+    'On Hold',
+  ];
+
+  // Assign Employee Modal State
+  readonly assigningProject = signal<ProjectTableRow | null>(null);
+  readonly employeeSearchQuery = signal('');
+  readonly selectedEmployeeIds = signal<string[]>([]);
+  readonly assignSaving = signal(false);
+  readonly assignError = signal('');
+  readonly assignConflicts = signal<EmployeeConflict[]>([]);
+
+  readonly projects = computed<ProjectTableRow[]>(() =>
+    this.rawProjects().map((item) => ({
+      id: item.project.id,
+      name: item.project.project_name,
+      description: item.project.description ?? '',
+      managers: item.managers.map((m) => m.name),
+      timelineDisplay: item.timelineDisplay,
+      status: item.project.status,
+      statusLabel: this.projectService.formatStatusLabel(item.project.status),
+      members: item.members.map((m) => {
+        const palette = this.projectService.getAvatarPalette(m.employee_id || m.name);
+        return {
+          employeeId: m.employee_id,
+          name: m.name,
+          initials: this.projectService.getInitials(m.name),
+          avatarBg: palette.bg,
+          avatarColor: palette.color,
+        };
+      }),
+    }))
+  );
 
   readonly totalProjectsCount = computed(() => this.projects().length);
   readonly activeProjectsCount = computed(
-    () => this.projects().filter((p) => p.status === 'Active').length
+    () => this.projects().filter((p) => p.status === 'ACTIVE').length
   );
   readonly completedProjectsCount = computed(
-    () => this.projects().filter((p) => p.status === 'Completed').length
+    () => this.projects().filter((p) => p.status === 'COMPLETED').length
   );
 
   readonly filteredProjects = computed(() => {
     const query = this.searchQuery().trim().toLowerCase();
     const filter = this.statusFilter();
 
-    return this.projects().filter((p) => {
-      if (filter !== 'All' && p.status !== filter) return false;
-      if (query) {
-        const hay = `${p.name} ${p.managers.join(' ')} ${p.description} ${p.status}`.toLowerCase();
-        if (!hay.includes(query)) return false;
+    return this.projects().filter((project) => {
+      if (filter !== 'All' && project.statusLabel !== filter) {
+        return false;
       }
-      return true;
+      if (!query) return true;
+      return (
+        project.name.toLowerCase().includes(query) ||
+        project.description.toLowerCase().includes(query) ||
+        project.managers.some((m) => m.toLowerCase().includes(query)) ||
+        project.timelineDisplay.toLowerCase().includes(query) ||
+        project.statusLabel.toLowerCase().includes(query)
+      );
     });
   });
 
@@ -67,28 +135,22 @@ export class ProjectsComponent {
     return this.filteredProjects().slice(start, start + this.pageSize);
   });
 
-  // Assign Employee Modal state
-  readonly assigningProject = signal<ProjectRecord | null>(null);
-  readonly employeeSearchQuery = signal('');
-  readonly selectedEmployeeCodes = signal<string[]>([]);
-
   readonly filteredDirectoryEmployees = computed(() => {
-    const q = this.employeeSearchQuery().trim().toLowerCase();
-    const list = this.projectService.employeeDirectory;
-    if (!q) return list;
-    return list.filter((emp) =>
-      `${emp.name} ${emp.employeeCode} ${emp.designation} ${emp.department}`
-        .toLowerCase()
-        .includes(q)
+    const query = this.employeeSearchQuery().trim().toLowerCase();
+    if (!query) return this.employees();
+    return this.employees().filter(
+      (emp) =>
+        emp.name.toLowerCase().includes(query) ||
+        emp.employee_code.toLowerCase().includes(query) ||
+        (emp.designation ?? '').toLowerCase().includes(query) ||
+        (emp.department ?? '').toLowerCase().includes(query)
     );
   });
 
-  readonly areAllFilteredSelected = computed(() => {
-    const visible = this.filteredDirectoryEmployees();
-    if (visible.length === 0) return false;
-    const selected = this.selectedEmployeeCodes();
-    return visible.every((emp) => selected.includes(emp.employeeCode));
-  });
+  constructor() {
+    this.loadProjects();
+    this.loadEmployees();
+  }
 
   @HostListener('document:click')
   onDocumentClick(): void {
@@ -97,8 +159,38 @@ export class ProjectsComponent {
     }
   }
 
-  onSearchChange(val: string): void {
-    this.searchQuery.set(val);
+  loadProjects(): void {
+    this.loading.set(true);
+    this.loadError.set('');
+    this.projectService
+      .getProjectsWithDetails({ page_size: 100 })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (rows) => {
+          this.rawProjects.set(rows);
+          this.loading.set(false);
+        },
+        error: (err: Error) => {
+          this.loadError.set(err.message || 'Unable to load projects.');
+          this.loading.set(false);
+        },
+      });
+  }
+
+  loadEmployees(): void {
+    this.projectService
+      .getEmployees('', 1, 100)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (rows) => this.employees.set(rows),
+        error: () => {
+          // Silently handled if employee directory fails initially
+        },
+      });
+  }
+
+  onSearchChange(query: string): void {
+    this.searchQuery.set(query);
     this.currentPage.set(1);
   }
 
@@ -107,65 +199,114 @@ export class ProjectsComponent {
     this.showFilterMenu.update((v) => !v);
   }
 
-  setStatusFilter(status: 'All' | ProjectStatus): void {
-    this.statusFilter.set(status);
-    this.currentPage.set(1);
+  setStatusFilter(option: ProjectFilterOption): void {
+    this.statusFilter.set(option);
     this.showFilterMenu.set(false);
+    this.currentPage.set(1);
   }
 
-  openAssignModal(project: ProjectRecord): void {
+  openAssignModal(project: ProjectTableRow): void {
     this.assigningProject.set(project);
     this.employeeSearchQuery.set('');
-    this.selectedEmployeeCodes.set(
-      project.allocations.map((a) => a.employeeCode)
-    );
+    this.selectedEmployeeIds.set([]);
+    this.assignError.set('');
+    this.assignConflicts.set([]);
+    if (this.employees().length === 0) {
+      this.loadEmployees();
+    }
   }
 
   closeAssignModal(): void {
     this.assigningProject.set(null);
     this.employeeSearchQuery.set('');
-    this.selectedEmployeeCodes.set([]);
+    this.selectedEmployeeIds.set([]);
+    this.assignError.set('');
+    this.assignConflicts.set([]);
   }
 
-  isEmployeeSelected(code: string): boolean {
-    return this.selectedEmployeeCodes().includes(code);
+  isAlreadyMember(employeeId: string): boolean {
+    const proj = this.assigningProject();
+    if (!proj) return false;
+    return proj.members.some((m) => m.employeeId === employeeId);
   }
 
-  toggleEmployeeSelection(code: string): void {
-    this.selectedEmployeeCodes.update((list) =>
-      list.includes(code) ? list.filter((c) => c !== code) : [...list, code]
+  isEmployeeSelected(employeeId: string): boolean {
+    return this.selectedEmployeeIds().includes(employeeId);
+  }
+
+  toggleEmployeeSelection(employeeId: string): void {
+    if (this.isAlreadyMember(employeeId)) return;
+    this.selectedEmployeeIds.update((list) =>
+      list.includes(employeeId)
+        ? list.filter((id) => id !== employeeId)
+        : [...list, employeeId]
     );
   }
 
+  areAllFilteredSelected(): boolean {
+    const assignable = this.filteredDirectoryEmployees().filter(
+      (e) => !this.isAlreadyMember(e.employee_id)
+    );
+    if (assignable.length === 0) return false;
+    return assignable.every((e) => this.selectedEmployeeIds().includes(e.employee_id));
+  }
+
   toggleSelectAllFiltered(): void {
-    const visibleCodes = this.filteredDirectoryEmployees().map((e) => e.employeeCode);
-    if (this.areAllFilteredSelected()) {
-      this.selectedEmployeeCodes.update((list) =>
-        list.filter((c) => !visibleCodes.includes(c))
+    const assignableIds = this.filteredDirectoryEmployees()
+      .filter((e) => !this.isAlreadyMember(e.employee_id))
+      .map((e) => e.employee_id);
+    if (assignableIds.length === 0) return;
+
+    const allSelected = assignableIds.every((id) =>
+      this.selectedEmployeeIds().includes(id)
+    );
+    if (allSelected) {
+      const removeSet = new Set(assignableIds);
+      this.selectedEmployeeIds.update((list) => list.filter((id) => !removeSet.has(id)));
+    } else {
+      this.selectedEmployeeIds.update((list) =>
+        Array.from(new Set([...list, ...assignableIds]))
       );
-      return;
     }
-    this.selectedEmployeeCodes.update((list) => {
-      const merged = new Set([...list, ...visibleCodes]);
-      return Array.from(merged);
-    });
   }
 
   confirmAssignEmployees(): void {
     const project = this.assigningProject();
+    const ids = this.selectedEmployeeIds();
     if (!project) return;
+    if (ids.length === 0) {
+      this.assignError.set('Please select at least one employee to assign.');
+      return;
+    }
 
-    const selectedCodes = this.selectedEmployeeCodes();
-    const chosenEmployees: ProjectEmployeeDirectoryItem[] =
-      this.projectService.employeeDirectory.filter((emp) =>
-        selectedCodes.includes(emp.employeeCode)
-      );
+    this.assignSaving.set(true);
+    this.assignError.set('');
+    this.assignConflicts.set([]);
 
-    this.projectService.assignEmployeesToProject(project.id, chosenEmployees);
-    this.notification.show(
-      `Assigned ${selectedCodes.length} employee(s) to ${project.name}.`,
-      'success'
-    );
-    this.closeAssignModal();
+    this.projectService
+      .assignProjectMembers(project.id, { employee_ids: ids })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.assignSaving.set(false);
+          this.toast.success('Employee(s) assigned to project successfully.');
+          this.closeAssignModal();
+          this.loadProjects();
+        },
+        error: (
+          err: Error & {
+            details?: { conflicts?: EmployeeConflict[]; detail?: { conflicts?: EmployeeConflict[] } };
+          }
+        ) => {
+          this.assignSaving.set(false);
+          const rows = err.details?.conflicts ?? err.details?.detail?.conflicts ?? [];
+          this.assignConflicts.set(rows);
+          this.assignError.set(
+            rows.length > 0
+              ? `${rows.length} employee assignment conflict(s) detected.`
+              : err.message || 'Failed to assign employees.'
+          );
+        },
+      });
   }
 }

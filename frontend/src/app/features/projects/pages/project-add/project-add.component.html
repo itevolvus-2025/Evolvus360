@@ -54,7 +54,7 @@
           Project Manager <span class="req">*</span>
         </label>
         <app-dropdown
-          [options]="managerOptions"
+          [options]="managerOptions()"
           [value]="projectManager() || null"
           (valueChange)="onManagerChange($event)"
           placeholder="e.g. XYZ"

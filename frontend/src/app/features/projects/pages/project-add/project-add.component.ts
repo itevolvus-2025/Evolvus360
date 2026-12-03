@@ -1,11 +1,17 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
+import { ApiRequestError } from '../../../../core/services/api.service';
+import { NotificationService } from '../../../../core/services/notification.service';
 import { DropdownComponent, DropdownOption } from '../../../../shared/ui/dropdown/dropdown.component';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
-import { ProjectManagementService } from '../../data-access/project-management.service';
+import {
+  EmployeeOption,
+  ProjectManagementService,
+} from '../../data-access/project-management.service';
 
 @Component({
   selector: 'app-project-add',
@@ -17,6 +23,10 @@ import { ProjectManagementService } from '../../data-access/project-management.s
 export class ProjectAddComponent {
   private readonly projectService = inject(ProjectManagementService);
   private readonly router = inject(Router);
+  private readonly toast = inject(NotificationService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  readonly employees = signal<EmployeeOption[]>([]);
 
   readonly projectName = signal('');
   readonly projectDescription = signal('');
@@ -28,10 +38,14 @@ export class ProjectAddComponent {
   readonly endDate = signal('');
 
   readonly submitted = signal(false);
+  readonly saving = signal(false);
   readonly errorMessage = signal('');
 
-  readonly managerOptions: DropdownOption[] = this.projectService.managerDirectory.map(
-    (name) => ({ label: name, value: name })
+  readonly managerOptions = computed<DropdownOption[]>(() =>
+    this.employees().map((emp) => ({
+      label: emp.employee_code ? `${emp.name} (${emp.employee_code})` : emp.name,
+      value: emp.employee_id,
+    }))
   );
 
   readonly filteredWorkTypeSuggestions = computed(() => {
@@ -43,6 +57,18 @@ export class ProjectAddComponent {
         (!query || item.toLowerCase().includes(query))
     );
   });
+
+  constructor() {
+    this.projectService
+      .getEmployees('', 1, 100)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (rows) => this.employees.set(rows),
+        error: (err: Error) => {
+          this.errorMessage.set(err.message || 'Unable to load employees.');
+        },
+      });
+  }
 
   onManagerChange(val: string | number | null): void {
     this.projectManager.set(val ? String(val) : '');
@@ -88,16 +114,17 @@ export class ProjectAddComponent {
   }
 
   submitProject(): void {
+    if (this.saving()) return;
     this.submitted.set(true);
     this.errorMessage.set('');
 
     const name = this.projectName().trim();
     const description = this.projectDescription().trim();
-    const manager = this.projectManager().trim();
+    const managerId = this.projectManager().trim();
     const startDate = this.startDate().trim();
     const endDate = this.endDate().trim();
 
-    if (!name || !description || !manager || !startDate) {
+    if (!name || !description || !managerId || !startDate) {
       this.errorMessage.set('Please fill all mandatory fields marked with *.');
       return;
     }
@@ -107,15 +134,41 @@ export class ProjectAddComponent {
       return;
     }
 
-    this.projectService.addProject({
-      name,
-      description,
-      manager,
-      workTypes: this.selectedWorkTypes(),
-      startDate,
-      endDate,
-    });
-
-    void this.router.navigateByUrl('/projects');
+    this.saving.set(true);
+    this.projectService
+      .createProject({
+        project_name: name,
+        description,
+        start_date: startDate,
+        end_date: endDate || null,
+        manager_employee_ids: [managerId],
+        employee_ids: [],
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (created) => {
+          this.saving.set(false);
+          if (this.selectedWorkTypes().length > 0) {
+            this.projectService.saveProjectWorkTypes(
+              created.id,
+              this.selectedWorkTypes()
+            );
+          }
+          this.toast.success('Project created successfully.');
+          void this.router.navigateByUrl('/projects');
+        },
+        error: (err: Error) => {
+          this.saving.set(false);
+          if (err instanceof ApiRequestError && Object.keys(err.fieldErrors).length > 0) {
+            const firstErr = Object.entries(err.fieldErrors)
+              .map(([k, v]) => `${k}: ${v}`)
+              .join(' | ');
+            this.errorMessage.set(firstErr);
+          } else {
+            this.errorMessage.set(err.message || 'Failed to create project.');
+          }
+          this.toast.error(err.message || 'Failed to create project.');
+        },
+      });
   }
 }

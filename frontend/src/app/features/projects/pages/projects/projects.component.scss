@@ -6,6 +6,31 @@
   padding-bottom: 24px;
 }
 
+.page-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.retry-link {
+  border: 1px solid #fca5a5;
+  background: #ffffff;
+  color: #b91c1c;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* ==========================================================================
    1. Top 3 KPI Summary Cards
    ========================================================================== */
@@ -197,6 +222,16 @@
   &.status-completed {
     border-color: #2563eb;
     color: #2563eb;
+  }
+
+  &.status-inactive {
+    border-color: #94a3b8;
+    color: #64748b;
+  }
+
+  &.status-hold {
+    border-color: #d97706;
+    color: #d97706;
   }
 }
 
@@ -402,6 +437,44 @@
   text-align: center;
   padding: 24px 14px !important;
   color: #94a3b8;
+}
+
+.assign-error-box {
+  padding: 10px 14px;
+  border-radius: 9px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 12.5px;
+
+  .assign-error-title {
+    margin: 0;
+    font-weight: 600;
+  }
+
+  .conflict-list {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    line-height: 1.45;
+  }
+}
+
+.assign-row.already-assigned {
+  background-color: #f8fafc;
+  opacity: 0.72;
+  cursor: default;
+}
+
+.assigned-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background-color: #ecfdf5;
+  color: #15803d;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .assign-modal-footer {

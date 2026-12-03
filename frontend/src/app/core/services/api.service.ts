@@ -8,6 +8,7 @@ export class ApiRequestError extends Error {
     message: string,
     readonly status: number,
     readonly fieldErrors: Record<string, string> = {},
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = 'ApiRequestError';
@@ -125,6 +126,6 @@ export class ApiService {
       errorMessage = `${error.status}: ${error.statusText}`;
     }
 
-    return throwError(() => new ApiRequestError(errorMessage, error.status, fieldErrors));
+    return throwError(() => new ApiRequestError(errorMessage, error.status, fieldErrors, error.error));
   }
 }

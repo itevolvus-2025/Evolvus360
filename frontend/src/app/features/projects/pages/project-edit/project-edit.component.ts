@@ -1,17 +1,43 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { Observable, catchError, forkJoin, of } from 'rxjs';
 
+import { NotificationService } from '../../../../core/services/notification.service';
 import { ButtonComponent } from '../../../../shared/ui/button/button.component';
 import { DataTableComponent } from '../../../../shared/ui/data-table/data-table.component';
 import { DropdownComponent, DropdownOption } from '../../../../shared/ui/dropdown/dropdown.component';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
 import {
-  AllocationStatus,
-  ProjectAllocationItem,
+  EmployeeConflict,
+  EmployeeOption,
+  ProjectAssignment,
+  ProjectDetails,
   ProjectManagementService,
+  ProjectStatus,
 } from '../../data-access/project-management.service';
+
+export interface AllocationRowView {
+  employeeId: string;
+  employeeName: string;
+  employeeCode: string;
+  initials: string;
+  avatarBg: string;
+  avatarColor: string;
+  workType: string;
+  startDate: string;
+  endDate: string;
+  status: 'Active' | 'Inactive';
+}
 
 @Component({
   selector: 'app-project-edit',
@@ -24,14 +50,25 @@ export class ProjectEditComponent implements OnInit {
   private readonly projectService = inject(ProjectManagementService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly toast = inject(NotificationService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly activeTab = signal<'details' | 'allocation'>('details');
   readonly projectId = signal('');
+  readonly loading = signal(true);
+  readonly saving = signal(false);
+
+  readonly employees = signal<EmployeeOption[]>([]);
+  readonly currentManagers = signal<ProjectAssignment[]>([]);
+  readonly currentMembers = signal<ProjectAssignment[]>([]);
 
   // Project Details state
   readonly projectName = signal('');
   readonly projectDescription = signal('');
-  readonly projectManager = signal('');
+  readonly projectManagerId = signal('');
+  readonly initialManagerId = signal('');
+  readonly projectStatus = signal<ProjectStatus>('ACTIVE');
+  readonly initialStatus = signal<ProjectStatus>('ACTIVE');
   readonly selectedWorkTypes = signal<string[]>([]);
   readonly workTypeInput = signal('');
   readonly workTypeMenuOpen = signal(false);
@@ -46,39 +83,43 @@ export class ProjectEditComponent implements OnInit {
 
   // Add/Edit Allocation Modal state
   readonly allocationModalOpen = signal(false);
-  readonly editingAllocationId = signal<string | null>(null);
+  readonly editingEmployeeId = signal<string | null>(null);
   readonly modalEmployeeId = signal<string>('');
   readonly modalWorkType = signal<string>('');
   readonly modalStartDate = signal<string>('');
   readonly modalEndDate = signal<string>('');
-  readonly modalStatus = signal<AllocationStatus>('Active');
+  readonly modalStatus = signal<'Active' | 'Inactive'>('Active');
+  readonly modalReason = signal<string>('');
+  readonly modalSaving = signal(false);
   readonly modalError = signal<string>('');
+  readonly modalConflicts = signal<EmployeeConflict[]>([]);
 
   // Delete Allocation confirmation modal
-  readonly deleteTarget = signal<ProjectAllocationItem | null>(null);
+  readonly deleteTarget = signal<AllocationRowView | null>(null);
+  readonly deleteSaving = signal(false);
 
-  readonly currentProject = computed(() =>
-    this.projectService.getProjectById(this.projectId())
+  readonly managerOptions = computed<DropdownOption[]>(() =>
+    this.employees().map((emp) => ({
+      label: emp.employee_code ? `${emp.name} (${emp.employee_code})` : emp.name,
+      value: emp.employee_id,
+    }))
   );
 
-  readonly allocations = computed(
-    () => this.currentProject()?.allocations ?? []
+  readonly employeeOptions = computed<DropdownOption[]>(() =>
+    this.employees().map((emp) => ({
+      label: emp.employee_code ? `${emp.name} (${emp.employee_code})` : emp.name,
+      value: emp.employee_id,
+    }))
   );
 
-  readonly paginatedAllocations = computed(() => {
-    const start = (this.currentPage() - 1) * this.pageSize;
-    return this.allocations().slice(start, start + this.pageSize);
-  });
+  readonly projectStatusOptions: DropdownOption[] = [
+    { label: 'Active', value: 'ACTIVE' },
+    { label: 'Completed', value: 'COMPLETED' },
+    { label: 'On Hold', value: 'ON_HOLD' },
+    { label: 'Inactive', value: 'INACTIVE' },
+  ];
 
-  readonly managerOptions: DropdownOption[] = this.projectService.managerDirectory.map(
-    (name) => ({ label: name, value: name })
-  );
-
-  readonly employeeOptions: DropdownOption[] = this.projectService.employeeDirectory.map(
-    (emp) => ({ label: `${emp.name} (${emp.employeeCode})`, value: emp.id })
-  );
-
-  readonly statusOptions: DropdownOption[] = [
+  readonly allocationStatusOptions: DropdownOption[] = [
     { label: 'Active', value: 'Active' },
     { label: 'Inactive', value: 'Inactive' },
   ];
@@ -103,6 +144,45 @@ export class ProjectEditComponent implements OnInit {
     );
   });
 
+  readonly allocations = computed<AllocationRowView[]>(() => {
+    const pid = this.projectId();
+    const uiMeta = pid ? this.projectService.getProjectUiMeta(pid) : {};
+    const empMap = new Map(this.employees().map((e) => [e.employee_id, e]));
+
+    return this.currentMembers().map((member) => {
+      const empInfo = empMap.get(member.employee_id);
+      const savedMeta = uiMeta.allocations?.[member.employee_id];
+      const palette = this.projectService.getAvatarPalette(
+        member.employee_id || member.name
+      );
+      const assignedDate = member.assigned_at
+        ? member.assigned_at.slice(0, 10)
+        : this.startDate() || '';
+
+      return {
+        employeeId: member.employee_id,
+        employeeName: member.name,
+        employeeCode: empInfo?.employee_code || 'EMP',
+        initials: this.projectService.getInitials(member.name),
+        avatarBg: palette.bg,
+        avatarColor: palette.color,
+        workType:
+          savedMeta?.workType ||
+          empInfo?.designation ||
+          this.selectedWorkTypes()[0] ||
+          'Project Member',
+        startDate: savedMeta?.startDate || assignedDate || '—',
+        endDate: savedMeta?.endDate ?? this.endDate() ?? '',
+        status: member.is_active === false ? 'Inactive' : 'Active',
+      };
+    });
+  });
+
+  readonly paginatedAllocations = computed(() => {
+    const start = (this.currentPage() - 1) * this.pageSize;
+    return this.allocations().slice(start, start + this.pageSize);
+  });
+
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id') ?? '';
     const tabParam = this.route.snapshot.queryParamMap.get('tab');
@@ -110,19 +190,71 @@ export class ProjectEditComponent implements OnInit {
       this.activeTab.set('allocation');
     }
 
-    const project = this.projectService.getProjectById(id);
-    if (!project) {
+    if (!id) {
       void this.router.navigateByUrl('/projects');
       return;
     }
 
-    this.projectId.set(project.id);
-    this.projectName.set(project.name);
-    this.projectDescription.set(project.description);
-    this.projectManager.set(project.managers[0] ?? '');
-    this.selectedWorkTypes.set([...project.workTypes]);
-    this.startDate.set(project.startDate);
-    this.endDate.set(project.endDate);
+    this.projectId.set(id);
+    this.loadInitialData(id);
+  }
+
+  private loadInitialData(id: string): void {
+    this.loading.set(true);
+    this.errorMessage.set('');
+
+    forkJoin({
+      details: this.projectService.getProjectById(id),
+      employees: this.projectService.getEmployees('', 1, 100).pipe(catchError(() => of([]))),
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ details, employees }) => {
+          this.employees.set(employees);
+          this.applyProjectDetails(details);
+          this.loading.set(false);
+        },
+        error: (err: Error) => {
+          this.loading.set(false);
+          this.errorMessage.set(err.message || 'Unable to load project details.');
+          this.toast.error(err.message || 'Unable to load project details.');
+        },
+      });
+  }
+
+  private reloadProject(id: string): void {
+    this.projectService
+      .getProjectById(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (details) => this.applyProjectDetails(details),
+        error: (err: Error) => this.toast.error(err.message || 'Unable to refresh project.'),
+      });
+  }
+
+  private applyProjectDetails(details: ProjectDetails): void {
+    const proj = details.project;
+    const activeManagers = (details.managers ?? []).filter((m) => m.is_active !== false);
+    const activeMembers = (details.members ?? []).filter((m) => m.is_active !== false);
+    const uiMeta = this.projectService.getProjectUiMeta(proj.id);
+
+    this.currentManagers.set(activeManagers);
+    this.currentMembers.set(activeMembers);
+
+    this.projectName.set(proj.project_name);
+    this.projectDescription.set(proj.description ?? '');
+    this.startDate.set(proj.start_date ?? '');
+    this.endDate.set(proj.end_date ?? '');
+
+    const status = (proj.status as ProjectStatus) || 'ACTIVE';
+    this.projectStatus.set(status);
+    this.initialStatus.set(status);
+
+    const firstMgrId = activeManagers[0]?.employee_id ?? '';
+    this.projectManagerId.set(firstMgrId);
+    this.initialManagerId.set(firstMgrId);
+
+    this.selectedWorkTypes.set([...(uiMeta.workTypes ?? [])]);
   }
 
   setTab(tab: 'details' | 'allocation'): void {
@@ -130,7 +262,12 @@ export class ProjectEditComponent implements OnInit {
   }
 
   onManagerChange(val: string | number | null): void {
-    this.projectManager.set(val ? String(val) : '');
+    this.projectManagerId.set(val ? String(val) : '');
+  }
+
+  onProjectStatusChange(val: string | number | null): void {
+    const nextStatus = (val ? String(val) : 'ACTIVE') as ProjectStatus;
+    this.projectStatus.set(nextStatus);
   }
 
   onModalEmployeeChange(val: string | number | null): void {
@@ -181,16 +318,18 @@ export class ProjectEditComponent implements OnInit {
   }
 
   updateProject(): void {
+    if (this.saving()) return;
     this.submitted.set(true);
     this.errorMessage.set('');
 
+    const id = this.projectId();
     const name = this.projectName().trim();
     const description = this.projectDescription().trim();
-    const manager = this.projectManager().trim();
+    const managerId = this.projectManagerId().trim();
     const startDate = this.startDate().trim();
     const endDate = this.endDate().trim();
 
-    if (!name || !description || !manager || !startDate) {
+    if (!name || !description || !managerId || !startDate) {
       this.errorMessage.set('Please fill all mandatory fields marked with *.');
       return;
     }
@@ -200,16 +339,54 @@ export class ProjectEditComponent implements OnInit {
       return;
     }
 
-    this.projectService.updateProjectDetails(this.projectId(), {
-      name,
-      description,
-      manager,
-      workTypes: this.selectedWorkTypes(),
-      startDate,
-      endDate,
-    });
+    this.saving.set(true);
+    const ops: Observable<unknown>[] = [
+      this.projectService.updateProject(id, {
+        project_name: name,
+        description,
+        start_date: startDate,
+        end_date: endDate || null,
+      }),
+    ];
 
-    void this.router.navigateByUrl('/projects');
+    if (this.projectStatus() !== this.initialStatus()) {
+      ops.push(
+        this.projectService.updateProjectStatus(id, {
+          status: this.projectStatus(),
+        })
+      );
+    }
+
+    if (managerId && managerId !== this.initialManagerId()) {
+      if (this.initialManagerId()) {
+        ops.push(
+          this.projectService
+            .deactivateProjectManager(id, this.initialManagerId())
+            .pipe(catchError(() => of(undefined)))
+        );
+      }
+      ops.push(
+        this.projectService.addProjectManagers(id, {
+          manager_employee_ids: [managerId],
+        })
+      );
+    }
+
+    forkJoin(ops)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.projectService.saveProjectWorkTypes(id, this.selectedWorkTypes());
+          this.toast.success('Project updated successfully.');
+          void this.router.navigateByUrl('/projects');
+        },
+        error: (err: Error) => {
+          this.saving.set(false);
+          this.errorMessage.set(err.message || 'Failed to update project.');
+          this.toast.error(err.message || 'Failed to update project.');
+        },
+      });
   }
 
   onPageChange(page: number): void {
@@ -217,39 +394,49 @@ export class ProjectEditComponent implements OnInit {
   }
 
   openAddAllocationModal(): void {
-    const firstEmp = this.projectService.employeeDirectory[0];
+    const existingIds = new Set(this.allocations().map((a) => a.employeeId));
+    const availableEmp =
+      this.employees().find((e) => !existingIds.has(e.employee_id)) ??
+      this.employees()[0];
     const defaultWt =
-      this.selectedWorkTypes()[0] ?? this.projectService.defaultWorkTypes[0] ?? 'Full-Stack Dev';
-    this.editingAllocationId.set(null);
-    this.modalEmployeeId.set(firstEmp?.id ?? '');
+      this.selectedWorkTypes()[0] ??
+      this.projectService.defaultWorkTypes[0] ??
+      'Full-Stack Dev';
+
+    this.editingEmployeeId.set(null);
+    this.modalEmployeeId.set(availableEmp?.employee_id ?? '');
     this.modalWorkType.set(defaultWt);
-    this.modalStartDate.set(this.startDate() || '2026-08-01');
+    this.modalStartDate.set(this.startDate() || new Date().toISOString().slice(0, 10));
     this.modalEndDate.set(this.endDate() || '');
     this.modalStatus.set('Active');
+    this.modalReason.set('');
     this.modalError.set('');
+    this.modalConflicts.set([]);
     this.allocationModalOpen.set(true);
   }
 
-  openEditAllocationModal(item: ProjectAllocationItem): void {
-    this.editingAllocationId.set(item.id);
-    const matchingEmp = this.projectService.employeeDirectory.find(
-      (e) => e.id === item.employeeId || e.employeeCode === item.employeeCode
-    );
-    this.modalEmployeeId.set(matchingEmp?.id ?? item.employeeId);
+  openEditAllocationModal(item: AllocationRowView): void {
+    this.editingEmployeeId.set(item.employeeId);
+    this.modalEmployeeId.set(item.employeeId);
     this.modalWorkType.set(item.workType);
-    this.modalStartDate.set(item.startDate);
+    this.modalStartDate.set(item.startDate !== '—' ? item.startDate : '');
     this.modalEndDate.set(item.endDate);
     this.modalStatus.set(item.status);
+    this.modalReason.set('');
     this.modalError.set('');
+    this.modalConflicts.set([]);
     this.allocationModalOpen.set(true);
   }
 
   closeAllocationModal(): void {
     this.allocationModalOpen.set(false);
     this.modalError.set('');
+    this.modalConflicts.set([]);
   }
 
   saveAllocationModal(): void {
+    if (this.modalSaving()) return;
+    const pid = this.projectId();
     const empId = this.modalEmployeeId();
     const workType = this.modalWorkType().trim();
     const startDate = this.modalStartDate().trim();
@@ -264,37 +451,79 @@ export class ProjectEditComponent implements OnInit {
       return;
     }
 
-    const existingItem = this.editingAllocationId()
-      ? this.allocations().find((a) => a.id === this.editingAllocationId())
-      : undefined;
-    const directoryEmp = this.projectService.employeeDirectory.find(
-      (e) => e.id === empId
-    );
+    const isEdit = this.editingEmployeeId() !== null;
+    if (isEdit) {
+      this.projectService.saveAllocationMeta(pid, empId, {
+        workType,
+        startDate,
+        endDate,
+      });
 
-    const employeeName = directoryEmp?.name ?? existingItem?.employeeName ?? 'Employee';
-    const employeeCode = directoryEmp?.employeeCode ?? existingItem?.employeeCode ?? 'EMP-000';
-    const initials = directoryEmp?.initials ?? existingItem?.initials ?? 'EM';
-    const avatarBg = directoryEmp?.avatarBg ?? existingItem?.avatarBg ?? '#E0E7FF';
-    const avatarColor = directoryEmp?.avatarColor ?? existingItem?.avatarColor ?? '#1D4ED8';
+      if (this.modalStatus() === 'Inactive') {
+        this.modalSaving.set(true);
+        this.projectService
+          .releaseProjectMember(pid, empId)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: () => {
+              this.modalSaving.set(false);
+              this.toast.success('Employee allocation released.');
+              this.closeAllocationModal();
+              this.reloadProject(pid);
+            },
+            error: (err: Error) => {
+              this.modalSaving.set(false);
+              this.modalError.set(err.message || 'Failed to release allocation.');
+            },
+          });
+        return;
+      }
 
-    this.projectService.saveAllocation(this.projectId(), {
-      id: this.editingAllocationId() ?? undefined,
-      employeeId: directoryEmp?.id ?? existingItem?.employeeId ?? empId,
-      employeeName,
-      employeeCode,
-      initials,
-      avatarBg,
-      avatarColor,
-      workType,
-      startDate,
-      endDate,
-      status: this.modalStatus(),
-    });
+      this.toast.success('Allocation updated.');
+      this.closeAllocationModal();
+      return;
+    }
 
-    this.closeAllocationModal();
+    this.modalSaving.set(true);
+    this.modalError.set('');
+    this.modalConflicts.set([]);
+
+    this.projectService
+      .assignProjectMembers(pid, {
+        employee_ids: [empId],
+        reason: this.modalReason().trim() || null,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.modalSaving.set(false);
+          this.projectService.saveAllocationMeta(pid, empId, {
+            workType,
+            startDate,
+            endDate,
+          });
+          this.toast.success('Employee allocated to project.');
+          this.closeAllocationModal();
+          this.reloadProject(pid);
+        },
+        error: (
+          err: Error & {
+            details?: { conflicts?: EmployeeConflict[]; detail?: { conflicts?: EmployeeConflict[] } };
+          }
+        ) => {
+          this.modalSaving.set(false);
+          const rows = err.details?.conflicts ?? err.details?.detail?.conflicts ?? [];
+          this.modalConflicts.set(rows);
+          this.modalError.set(
+            rows.length > 0
+              ? `${rows.length} employee assignment conflict(s) detected.`
+              : err.message || 'Failed to allocate employee.'
+          );
+        },
+      });
   }
 
-  confirmDeleteAllocation(item: ProjectAllocationItem): void {
+  confirmDeleteAllocation(item: AllocationRowView): void {
     this.deleteTarget.set(item);
   }
 
@@ -304,13 +533,25 @@ export class ProjectEditComponent implements OnInit {
 
   executeDeleteAllocation(): void {
     const target = this.deleteTarget();
-    if (!target) return;
-    this.projectService.removeAllocation(this.projectId(), target.id);
-    this.deleteTarget.set(null);
-    const totalPages = Math.max(1, Math.ceil(this.allocations().length / this.pageSize));
-    if (this.currentPage() > totalPages) {
-      this.currentPage.set(totalPages);
-    }
+    if (!target || this.deleteSaving()) return;
+
+    const pid = this.projectId();
+    this.deleteSaving.set(true);
+    this.projectService
+      .releaseProjectMember(pid, target.employeeId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.deleteSaving.set(false);
+          this.deleteTarget.set(null);
+          this.toast.success(`${target.employeeName} released from project.`);
+          this.reloadProject(pid);
+        },
+        error: (err: Error) => {
+          this.deleteSaving.set(false);
+          this.toast.error(err.message || 'Failed to remove employee allocation.');
+        },
+      });
   }
 
   getWorkTypeBadgeClass(workType: string): string {

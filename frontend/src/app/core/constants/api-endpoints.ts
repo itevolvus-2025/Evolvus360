@@ -31,6 +31,17 @@ export const API_ENDPOINTS = {
     reject: (id: string | number) => `${BASE_URL}/approvals/employees/${id}/reject`,
   },
 
+  projects: {
+    list: `${BASE_URL}/projects`,
+    detail: (id: string) => `${BASE_URL}/projects/${id}`,
+    status: (id: string) => `${BASE_URL}/projects/${id}/status`,
+    managers: (id: string) => `${BASE_URL}/projects/${id}/managers`,
+    manager: (id: string, employeeId: string) => `${BASE_URL}/projects/${id}/managers/${employeeId}`,
+    members: (id: string) => `${BASE_URL}/projects/${id}/members`,
+    member: (id: string, employeeId: string) => `${BASE_URL}/projects/${id}/members/${employeeId}`,
+    employeeProject: (employeeId: string) => `${BASE_URL}/employees/${employeeId}/project`,
+  },
+
   /** Employee profile approval and email delivery endpoints */
   approvals: {
     employees: `${BASE_URL}/approvals/employees`,

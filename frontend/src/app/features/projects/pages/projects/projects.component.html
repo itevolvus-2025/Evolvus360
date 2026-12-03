@@ -1,4 +1,11 @@
 <div class="projects-management-page">
+  @if (loadError()) {
+    <div class="page-error-banner" role="alert">
+      <span>{{ loadError() }}</span>
+      <button type="button" class="retry-link" (click)="loadProjects()">Retry</button>
+    </div>
+  }
+
   <!-- 1. Top 3 KPI Summary Cards -->
   <section class="projects-kpi-grid" aria-label="Project summary cards">
     <article class="project-kpi-card">
@@ -73,89 +80,99 @@
         </tr>
       </thead>
       <tbody>
-        @for (project of paginatedProjects(); track project.id) {
+        @if (loading()) {
           <tr>
-            <!-- Project Name -->
-            <td class="cell-project-name">{{ project.name }}</td>
-
-            <!-- Project Manager Pills -->
-            <td>
-              <div class="manager-pills-wrap">
-                @for (mgr of project.managers; track mgr) {
-                  <span class="manager-pill">{{ mgr }}</span>
-                } @empty {
-                  <span class="muted-dash">—</span>
-                }
-              </div>
+            <td colspan="6" class="empty-cell">
+              <p>Loading projects...</p>
             </td>
+          </tr>
+        } @else {
+          @for (project of paginatedProjects(); track project.id) {
+            <tr>
+              <!-- Project Name -->
+              <td class="cell-project-name">{{ project.name }}</td>
 
-            <!-- Timeline -->
-            <td class="cell-timeline">{{ project.timelineDisplay }}</td>
-
-            <!-- Assigned Employees Overlapping Avatar Stack -->
-            <td>
-              @if (project.allocations.length > 0) {
-                <div class="avatar-stack">
-                  @for (emp of project.allocations.slice(0, 4); track emp.id) {
-                    <span
-                      class="stack-avatar"
-                      [style.background-color]="emp.avatarBg"
-                      [style.color]="emp.avatarColor"
-                      [title]="emp.employeeName"
-                    >
-                      {{ emp.initials }}
-                    </span>
-                  }
-                  @if (project.allocations.length > 4) {
-                    <span class="stack-avatar stack-more">
-                      +{{ project.allocations.length - 4 }}
-                    </span>
+              <!-- Project Manager Pills -->
+              <td>
+                <div class="manager-pills-wrap">
+                  @for (mgr of project.managers; track mgr) {
+                    <span class="manager-pill">{{ mgr }}</span>
+                  } @empty {
+                    <span class="muted-dash">—</span>
                   }
                 </div>
-              } @else {
-                <span class="no-members-note">Unassigned</span>
-              }
-            </td>
+              </td>
 
-            <!-- Status Pill -->
-            <td style="text-align: center;">
-              <span
-                class="project-status-pill"
-                [class.status-active]="project.status === 'Active'"
-                [class.status-completed]="project.status === 'Completed'"
-              >
-                {{ project.status }}
-              </span>
-            </td>
+              <!-- Timeline -->
+              <td class="cell-timeline">{{ project.timelineDisplay }}</td>
 
-            <!-- Actions: Edit Project & Assign Employee -->
-            <td style="text-align: center;">
-              <div class="project-actions-row">
-                <a
-                  [routerLink]="['/projects/edit', project.id]"
-                  class="table-action-icon-btn"
-                  title="Edit Project"
+              <!-- Assigned Employees Overlapping Avatar Stack -->
+              <td>
+                @if (project.members.length > 0) {
+                  <div class="avatar-stack">
+                    @for (emp of project.members.slice(0, 4); track emp.employeeId) {
+                      <span
+                        class="stack-avatar"
+                        [style.background-color]="emp.avatarBg"
+                        [style.color]="emp.avatarColor"
+                        [title]="emp.name"
+                      >
+                        {{ emp.initials }}
+                      </span>
+                    }
+                    @if (project.members.length > 4) {
+                      <span class="stack-avatar stack-more">
+                        +{{ project.members.length - 4 }}
+                      </span>
+                    }
+                  </div>
+                } @else {
+                  <span class="no-members-note">Unassigned</span>
+                }
+              </td>
+
+              <!-- Status Pill -->
+              <td style="text-align: center;">
+                <span
+                  class="project-status-pill"
+                  [class.status-active]="project.status === 'ACTIVE'"
+                  [class.status-completed]="project.status === 'COMPLETED'"
+                  [class.status-inactive]="project.status === 'INACTIVE'"
+                  [class.status-hold]="project.status === 'ON_HOLD'"
                 >
-                  <app-icon name="edit" [size]="17" color="#2563EB" />
-                </a>
+                  {{ project.statusLabel }}
+                </span>
+              </td>
 
-                <button
-                  type="button"
-                  class="table-action-icon-btn"
-                  title="Assign Employee"
-                  (click)="openAssignModal(project)"
-                >
-                  <app-icon name="user-plus" [size]="17" color="#2563EB" />
-                </button>
-              </div>
-            </td>
-          </tr>
-        } @empty {
-          <tr class="empty-row">
-            <td colspan="6" class="empty-cell">
-              <p>No projects match your current filter.</p>
-            </td>
-          </tr>
+              <!-- Actions: Edit Project & Assign Employee -->
+              <td style="text-align: center;">
+                <div class="project-actions-row">
+                  <a
+                    [routerLink]="['/projects/edit', project.id]"
+                    class="table-action-icon-btn"
+                    title="Edit Project"
+                  >
+                    <app-icon name="edit" [size]="17" color="#2563EB" />
+                  </a>
+
+                  <button
+                    type="button"
+                    class="table-action-icon-btn"
+                    title="Assign Employee"
+                    (click)="openAssignModal(project)"
+                  >
+                    <app-icon name="user-plus" [size]="17" color="#2563EB" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr class="empty-row">
+              <td colspan="6" class="empty-cell">
+                <p>No projects match your current filter.</p>
+              </td>
+            </tr>
+          }
         }
       </tbody>
     </app-data-table>
@@ -188,6 +205,19 @@
             <app-icon name="close" [size]="15" color="#64748B" />
           </button>
         </div>
+
+        @if (assignError()) {
+          <div class="assign-error-box" role="alert">
+            <p class="assign-error-title">{{ assignError() }}</p>
+            @if (assignConflicts().length > 0) {
+              <ul class="conflict-list">
+                @for (conflict of assignConflicts(); track conflict.employee_id) {
+                  <li>{{ conflict.message }}</li>
+                }
+              </ul>
+            }
+          </div>
+        }
 
         <!-- Search Input -->
         <div class="assign-search-wrap">
@@ -222,25 +252,32 @@
               </tr>
             </thead>
             <tbody>
-              @for (emp of filteredDirectoryEmployees(); track emp.id) {
+              @for (emp of filteredDirectoryEmployees(); track emp.employee_id) {
                 <tr
                   class="assign-row"
-                  [class.selected]="isEmployeeSelected(emp.employeeCode)"
-                  (click)="toggleEmployeeSelection(emp.employeeCode)"
+                  [class.selected]="isEmployeeSelected(emp.employee_id)"
+                  [class.already-assigned]="isAlreadyMember(emp.employee_id)"
+                  (click)="toggleEmployeeSelection(emp.employee_id)"
                 >
                   <td style="text-align: center;" (click)="$event.stopPropagation()">
                     <input
                       type="checkbox"
                       class="assign-checkbox"
-                      [checked]="isEmployeeSelected(emp.employeeCode)"
-                      (change)="toggleEmployeeSelection(emp.employeeCode)"
+                      [checked]="isAlreadyMember(emp.employee_id) || isEmployeeSelected(emp.employee_id)"
+                      [disabled]="isAlreadyMember(emp.employee_id)"
+                      (change)="toggleEmployeeSelection(emp.employee_id)"
                       [attr.aria-label]="'Select ' + emp.name"
                     />
                   </td>
-                  <td class="emp-name-col">{{ emp.name }}</td>
-                  <td class="emp-id-col">{{ emp.employeeCode }}</td>
-                  <td>{{ emp.designation }}</td>
-                  <td>{{ emp.department }}</td>
+                  <td class="emp-name-col">
+                    <span>{{ emp.name }}</span>
+                    @if (isAlreadyMember(emp.employee_id)) {
+                      <span class="assigned-tag">Assigned</span>
+                    }
+                  </td>
+                  <td class="emp-id-col">{{ emp.employee_code || '—' }}</td>
+                  <td>{{ emp.designation || '—' }}</td>
+                  <td>{{ emp.department || '—' }}</td>
                 </tr>
               } @empty {
                 <tr>
@@ -254,16 +291,20 @@
         <!-- Footer -->
         <div class="assign-modal-footer">
           <span class="selected-counter-text">
-            {{ selectedEmployeeCodes().length }}
-            {{ selectedEmployeeCodes().length === 1 ? 'employee' : 'employees' }} selected
+            {{ selectedEmployeeIds().length }}
+            {{ selectedEmployeeIds().length === 1 ? 'employee' : 'employees' }} selected
           </span>
 
           <div class="assign-footer-btns">
             <app-button variant="outline" (click)="closeAssignModal()">
               Cancel
             </app-button>
-            <app-button variant="primary" (click)="confirmAssignEmployees()">
-              Assign Employee
+            <app-button
+              variant="primary"
+              [disabled]="assignSaving()"
+              (click)="confirmAssignEmployees()"
+            >
+              {{ assignSaving() ? 'Assigning...' : 'Assign Employee' }}
             </app-button>
           </div>
         </div>
