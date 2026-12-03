@@ -4,17 +4,83 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models.hrms import EmployeeEmploymentDetails, User
+from app.models.hrms import (
+    EmployeeEmploymentDetails,
+    Role,
+    User,
+    UserRole,
+)
 from app.models.project import (
     Project,
     ProjectAssignmentHistory,
     ProjectManager,
     ProjectMember,
 )
+
+
+def list_employee_options(
+    db: Session, *, manager_only: bool, search: str | None, page: int, page_size: int
+) -> dict:
+    """Search and paginate employee IDs for project assignment dropdowns."""
+    query = (
+        select(EmployeeEmploymentDetails)
+        .outerjoin(User, EmployeeEmploymentDetails.user_id == User.id)
+        .where(
+            EmployeeEmploymentDetails.deleted_at.is_(None),
+            EmployeeEmploymentDetails.employment_status == "ACTIVE",
+        )
+    )
+    if manager_only:
+        query = query.where(
+            select(UserRole.id)
+            .join(Role, UserRole.role_id == Role.id)
+            .where(
+                UserRole.user_id == User.id,
+                func.upper(Role.role_code) == "MANAGER",
+                Role.is_active.is_(True),
+                Role.is_deleted.is_(False),
+            )
+            .exists()
+        )
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        query = query.where(
+            or_(
+                EmployeeEmploymentDetails.first_name.ilike(pattern),
+                EmployeeEmploymentDetails.middle_name.ilike(pattern),
+                EmployeeEmploymentDetails.last_name.ilike(pattern),
+                EmployeeEmploymentDetails.employee_code.ilike(pattern),
+            )
+        )
+    total = db.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0
+    rows = db.scalars(
+        query.order_by(EmployeeEmploymentDetails.first_name, EmployeeEmploymentDetails.last_name)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return {
+        "items": [
+            {
+                "employee_id": str(row.id),
+                "employee_code": row.employee_code,
+                "first_name": row.first_name,
+                "middle_name": row.middle_name,
+                "last_name": row.last_name,
+                "name": _employee_name(row),
+            }
+            for row in rows
+        ],
+        "pagination": {
+            "page": page,
+            "page_size": page_size,
+            "total": total,
+            "total_pages": (total + page_size - 1) // page_size,
+        },
+    }
 
 
 def _employee(db: Session, employee_id: UUID) -> EmployeeEmploymentDetails:

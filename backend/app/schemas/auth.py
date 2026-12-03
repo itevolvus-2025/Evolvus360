@@ -26,6 +26,13 @@ class AuthRole(BaseModel):
     code: str
 
 
+class AuthMenu(BaseModel):
+    id: str
+    menu_name: str
+    menu_icon_svg: str
+    seq_no: int
+
+
 class AuthUser(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -35,6 +42,8 @@ class AuthUser(BaseModel):
     last_name: str | None
     roles: list[AuthRole]
     permissions: list[str]
+    menus: list[AuthMenu] = Field(default_factory=list)
+    permission_codes: list[str] = Field(default_factory=list)
 
 
 class TokenResponse(BaseModel):
@@ -46,6 +55,7 @@ class TokenResponse(BaseModel):
     expires_in: int
     user: AuthUser
     permissions: list[str]
+    permission_codes: list[str] = Field(default_factory=list)
     password_change_required: bool = False
 
 

@@ -164,6 +164,38 @@ class Role(TimestampMixin, Base):
     permission_assignments: Mapped[list[RolePermission]] = relationship(
         back_populates="role", cascade="all, delete-orphan"
     )
+    menu_assignments: Mapped[list[RoleMenu]] = relationship(
+        back_populates="role", cascade="all, delete-orphan"
+    )
+
+
+class Menu(Base):
+    __tablename__ = "menus"
+    __table_args__ = (
+        CheckConstraint("seq_no >= 0", name="menu_seq_no_nonnegative"),
+        UniqueConstraint("menu_name", name="uq_menus_menu_name"),
+        {"schema": None},
+    )
+    id: Mapped[UUID] = _id()
+    menu_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    menu_icon_svg: Mapped[str] = mapped_column(Text, nullable=False)
+    seq_no: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    role_assignments: Mapped[list[RoleMenu]] = relationship(
+        back_populates="menu", cascade="all, delete-orphan"
+    )
+
+
+class RoleMenu(Base):
+    __tablename__ = "role_menus"
+    __table_args__ = (
+        UniqueConstraint("role_id", "menu_id", name="uq_role_menus_role_menu"),
+        {"schema": None},
+    )
+    id: Mapped[UUID] = _id()
+    role_id: Mapped[UUID] = mapped_column(ForeignKey("roles.id", ondelete="CASCADE"), nullable=False)
+    menu_id: Mapped[UUID] = mapped_column(ForeignKey("menus.id", ondelete="RESTRICT"), nullable=False)
+    role: Mapped[Role] = relationship(back_populates="menu_assignments")
+    menu: Mapped[Menu] = relationship(back_populates="role_assignments")
 
 
 class Permission(Base):

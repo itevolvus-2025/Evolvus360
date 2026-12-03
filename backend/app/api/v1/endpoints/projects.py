@@ -28,6 +28,38 @@ Reader = Annotated[User, Depends(require_permission_codes("projects.view"))]
 Writer = Annotated[User, Depends(require_permission_codes("projects.manage"))]
 
 
+@router.get("/projects/eligible-managers")
+def project_manager_options(
+    db: Db,
+    _actor: Writer,
+    search: str | None = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+):
+    return success_response(
+        "Eligible project managers fetched successfully",
+        project_service.list_employee_options(
+            db, manager_only=True, search=search, page=page, page_size=page_size
+        ),
+    )
+
+
+@router.get("/projects/eligible-members")
+def project_member_options(
+    db: Db,
+    _actor: Writer,
+    search: str | None = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+):
+    return success_response(
+        "Eligible project members fetched successfully",
+        project_service.list_employee_options(
+            db, manager_only=False, search=search, page=page, page_size=page_size
+        ),
+    )
+
+
 @router.post(
     "/projects",
     response_model=ApiResponse[ProjectOut],

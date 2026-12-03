@@ -13,9 +13,11 @@ from sqlalchemy.pool import StaticPool
 
 from app.models.hrms import (
     EmployeeEmploymentDetails,
+    Menu,
     Permission,
     Role,
     RolePermission,
+    RoleMenu,
     User,
     UserRole,
 )
@@ -38,7 +40,7 @@ def db_session() -> Generator[Session, None, None]:
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    for model in (User, Role, Permission, UserRole, RolePermission, EmployeeEmploymentDetails):
+    for model in (User, Role, Permission, UserRole, RolePermission, Menu, RoleMenu, EmployeeEmploymentDetails):
         model.__table__.create(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     session = factory()
@@ -481,6 +483,37 @@ def test_super_admin_cannot_remove_its_last_administration_grants(
     with pytest.raises(HTTPException) as denied:
         rbac_service.remove_role_permission(db_session, actor, role.id, manage.id)
     assert denied.value.status_code == 409
+
+
+def test_super_admin_can_replace_role_permissions_and_menus(db_session: Session) -> None:
+    actor = _user(db_session, "rbac-owner@example.test")
+    admin_role = _role(db_session, "SUPER_ADMIN")
+    target_role = _role(db_session, "PROJECT_EDITOR")
+    manage = _permission(db_session, "permissions.manage")
+    project_view = _permission(db_session, "projects.view")
+    project_manage = _permission(db_session, "projects.manage")
+    menu_one = Menu(menu_name="Projects", menu_icon_svg="<svg/>", seq_no=1)
+    menu_two = Menu(menu_name="Reports", menu_icon_svg="<svg/>", seq_no=2)
+    db_session.add_all([menu_one, menu_two])
+    db_session.flush()
+    db_session.add_all(
+        [
+            UserRole(user_id=actor.id, role_id=admin_role.id),
+            RolePermission(role_id=admin_role.id, permission_id=manage.id),
+        ]
+    )
+    db_session.commit()
+
+    assigned = rbac_service.replace_role_permissions(
+        db_session, actor, target_role.id, [project_view.id, project_manage.id]
+    )
+    assert {row["id"] for row in assigned["permissions"]} == {
+        str(project_view.id), str(project_manage.id)
+    }
+    menus = rbac_service.replace_role_menus(
+        db_session, actor, target_role.id, [menu_one.id]
+    )
+    assert [row["id"] for row in menus["menus"]] == [str(menu_one.id)]
 
 
 def test_permission_metadata_keeps_codes_stable_and_prevents_duplicate_codes(
