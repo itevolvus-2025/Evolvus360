@@ -251,6 +251,12 @@ export class ProjectManagementService {
       .pipe(map((r) => r.data!));
   }
 
+  deleteProject(id: string): Observable<string> {
+    return this.api
+      .delete<void>(API_ENDPOINTS.projects.delete(id))
+      .pipe(map((r) => r.message));
+  }
+
   updateProjectStatus(id: string, payload: ProjectStatusRequest): Observable<ProjectRecord> {
     return this.api
       .patch<ProjectRecord>(API_ENDPOINTS.projects.status(id), payload)
@@ -269,10 +275,10 @@ export class ProjectManagementService {
       .pipe(map((r) => r.data ?? []));
   }
 
-  deactivateProjectManager(id: string, employeeId: string): Observable<void> {
+  deactivateProjectManager(id: string, employeeId: string): Observable<string> {
     return this.api
       .delete<void>(API_ENDPOINTS.projects.manager(id, employeeId))
-      .pipe(map(() => undefined));
+      .pipe(map((r) => r.message));
   }
 
   assignProjectMembers(id: string, payload: EmployeeBatchRequest): Observable<ProjectAssignment[]> {
@@ -287,10 +293,12 @@ export class ProjectManagementService {
       .pipe(map((r) => r.data ?? []));
   }
 
-  releaseProjectMember(id: string, employeeId: string): Observable<void> {
+  releaseProjectMember(id: string, employeeId: string, reason?: string): Observable<string> {
+    let params = new HttpParams();
+    if (reason?.trim()) params = params.set('reason', reason.trim());
     return this.api
-      .delete<void>(API_ENDPOINTS.projects.member(id, employeeId))
-      .pipe(map(() => undefined));
+      .delete<void>(API_ENDPOINTS.projects.member(id, employeeId), params)
+      .pipe(map((r) => r.message));
   }
 
   getEmployeeProject(employeeId: string): Observable<EmployeeProject | null> {

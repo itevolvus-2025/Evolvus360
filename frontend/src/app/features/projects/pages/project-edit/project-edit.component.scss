@@ -671,6 +671,29 @@
   border-top: 1px solid #f1f5f9;
 }
 
+.allocation-release-backdrop {
+  z-index: 1200;
+}
+
+.allocation-release-dialog {
+  position: relative;
+  z-index: 1201;
+}
+
+.allocation-release-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 24px 4px;
+}
+
+.allocation-release-reason {
+  width: 100%;
+  min-height: 88px;
+  resize: vertical;
+  pointer-events: auto;
+}
+
 @media (max-width: 768px) {
   .form-grid,
   .modal-form-grid {

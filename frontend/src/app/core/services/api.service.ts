@@ -75,9 +75,12 @@ export class ApiService {
   /**
    * Generic DELETE request
    */
-  delete<T>(url: string): Observable<ApiResponse<T>> {
+  delete<T>(
+    url: string,
+    params?: HttpParams | Record<string, string | number | boolean>
+  ): Observable<ApiResponse<T>> {
     return this.http
-      .delete<ApiResponse<T>>(url)
+      .delete<ApiResponse<T>>(url, { params: this.buildParams(params) })
       .pipe(catchError((err) => this.handleError(err)));
   }
 

@@ -24,7 +24,7 @@
       </button>
     </div>
 
-    @if (!loading() && activeTab() === 'details') {
+    <!-- @if (!loading() && activeTab() === 'details') {
       <div class="edit-status-bar">
         <span class="edit-status-label">Status</span>
         <app-dropdown
@@ -35,7 +35,7 @@
           width="148px"
         ></app-dropdown>
       </div>
-    }
+    } -->
   </div>
 
   @if (loading()) {
@@ -183,7 +183,7 @@
           }
         </div>
 
-        <div class="form-field">
+        <!-- <div class="form-field">
           <label class="field-label" for="editWorkTypeInput">Available Work Type</label>
           <div class="work-type-combobox" [class.is-open]="workTypeMenuOpen()">
             <input
@@ -246,7 +246,7 @@
               }
             </div>
           }
-        </div>
+        </div> -->
       </div>
     </section>
 
@@ -301,7 +301,7 @@
       <thead>
         <tr>
           <th>EMPLOYEE NAME</th>
-          <th>WORK TYPE</th>
+        
           <th>START DATE</th>
           <th>END DATE</th>
           <th>STATUS</th>
@@ -326,11 +326,7 @@
                 </div>
               </div>
             </td>
-            <td>
-              <span class="work-type-pill" [ngClass]="getWorkTypeBadgeClass(item.workType)">
-                {{ item.workType }}
-              </span>
-            </td>
+          
             <td class="date-cell">{{ item.startDate }}</td>
             <td class="date-cell">{{ item.endDate || '—' }}</td>
             <td>
@@ -340,14 +336,7 @@
               </span>
             </td>
             <td class="actions-cell">
-              <button
-                type="button"
-                class="action-icon-btn edit-btn"
-                title="Edit allocation"
-                (click)="openEditAllocationModal(item)"
-              >
-                <app-icon name="edit" [size]="16"></app-icon>
-              </button>
+            
               <button
                 type="button"
                 class="action-icon-btn delete-btn"
@@ -412,6 +401,7 @@
             <label class="field-label">Employee <span class="req">*</span></label>
             <app-dropdown
               [options]="employeeOptions()"
+              [showSearch]="true"
               [value]="modalEmployeeId() || null"
               [disabled]="editingEmployeeId() !== null"
               (valueChange)="onModalEmployeeChange($event)"
@@ -419,6 +409,21 @@
               width="100%"
             ></app-dropdown>
           </div>
+
+          @if (editingEmployeeId() !== null && modalStatus() === 'Inactive') {
+            <div class="form-field modal-full">
+              <label class="field-label" for="allocationReleaseReason">Release reason (optional)</label>
+              <textarea
+                id="allocationReleaseReason"
+                class="text-input"
+                rows="2"
+                maxlength="1000"
+                [ngModel]="modalReason()"
+                (ngModelChange)="modalReason.set($event)"
+                placeholder="Add a reason for releasing this employee"
+              ></textarea>
+            </div>
+          }
 
           <div class="form-field">
             <label class="field-label">Work Type <span class="req">*</span></label>
@@ -487,8 +492,8 @@
 
 <!-- Delete Allocation Confirmation Modal -->
 @if (deleteTarget(); as target) {
-  <div class="modal-backdrop" (click)="cancelDeleteAllocation()">
-    <div class="modal-dialog modal-sm" (click)="$event.stopPropagation()">
+  <div class="modal-backdrop allocation-release-backdrop" (click)="cancelDeleteAllocation()">
+    <div class="modal-dialog modal-sm allocation-release-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
       <div class="modal-header">
         <div>
           <h2 class="modal-title">Remove Allocation</h2>
@@ -505,17 +510,48 @@
           <app-icon name="close" [size]="16"></app-icon>
         </button>
       </div>
+      <div class="allocation-release-body">
+        <label class="field-label" for="releaseReason">Release reason (optional)</label>
+        <textarea
+          id="releaseReason"
+          class="text-input allocation-release-reason"
+          rows="3"
+          maxlength="1000"
+          [ngModel]="deleteReason()"
+          (ngModelChange)="deleteReason.set($event)"
+          placeholder="Add a reason for releasing this employee"
+        ></textarea>
+      </div>
       <div class="modal-footer">
-        <app-button variant="outline" size="md" (click)="cancelDeleteAllocation()">
+        <app-button variant="outline" size="md" [disabled]="deleteSaving()" (click)="cancelDeleteAllocation()">
           Cancel
         </app-button>
         <app-button
           variant="danger"
           size="md"
           [disabled]="deleteSaving()"
-          (click)="executeDeleteAllocation()"
+          (click)="$event.stopPropagation(); executeDeleteAllocation()"
         >
           {{ deleteSaving() ? 'Removing...' : 'Remove' }}
+        </app-button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (managerDetachTarget(); as manager) {
+  <div class="modal-backdrop" (click)="cancelManagerDetach()">
+    <div class="modal-dialog modal-sm" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">Detach Project Manager</h2>
+          <p class="modal-subtitle">Remove <strong>{{ manager.name }}</strong> from this project? Their employee record will remain unchanged.</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <app-button variant="outline" (click)="cancelManagerDetach()">Cancel</app-button>
+        <app-button variant="danger" [disabled]="managerDetachSaving()" (click)="confirmManagerDetach()">
+          {{ managerDetachSaving() ? 'Detaching...' : 'Detach Manager' }}
         </app-button>
       </div>
     </div>

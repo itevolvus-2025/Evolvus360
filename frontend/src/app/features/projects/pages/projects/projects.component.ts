@@ -102,6 +102,8 @@ export class ProjectsComponent {
   readonly assignSaving = signal(false);
   readonly assignError = signal('');
   readonly assignConflicts = signal<EmployeeConflict[]>([]);
+  readonly deleteTarget = signal<ProjectTableRow | null>(null);
+  readonly deletingProjectId = signal<string | null>(null);
 
   readonly projects = computed<ProjectTableRow[]>(() =>
     this.rawProjects().map((item) => ({
@@ -328,6 +330,40 @@ export class ProjectsComponent {
               ? `${rows.length} employee assignment conflict(s) detected.`
               : err.message || 'Failed to assign employees.'
           );
+        },
+      });
+  }
+
+  openDeleteConfirmation(project: ProjectTableRow): void {
+    this.deleteTarget.set(project);
+  }
+
+  closeDeleteConfirmation(): void {
+    if (this.deletingProjectId()) return;
+    this.deleteTarget.set(null);
+  }
+
+  confirmDeleteProject(): void {
+    const project = this.deleteTarget();
+    if (!project || this.deletingProjectId()) return;
+
+    this.deletingProjectId.set(project.id);
+    this.projectService
+      .deleteProject(project.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (message) => {
+          this.deletingProjectId.set(null);
+          this.deleteTarget.set(null);
+          this.toast.success(message || `Project "${project.name}" deleted successfully.`);
+          if (this.projects().length === 1 && this.currentPage() > 1) {
+            this.currentPage.update((page) => page - 1);
+          }
+          this.loadProjects();
+        },
+        error: (err: Error) => {
+          this.deletingProjectId.set(null);
+          this.toast.error(err.message || 'Unable to delete project.');
         },
       });
   }

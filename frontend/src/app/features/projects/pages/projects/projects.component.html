@@ -154,7 +154,7 @@
                 </span>
               </td>
 
-              <!-- Actions: Edit Project & Assign Employee -->
+              <!-- Project actions -->
               <td style="text-align: center;">
                 <div class="project-actions-row">
                   <a
@@ -173,6 +173,17 @@
                   >
                     <app-icon name="user-plus" [size]="17" color="#2563EB" />
                   </button>
+
+                  <button
+                    type="button"
+                    class="table-action-icon-btn project-delete-action"
+                    title="Delete Project"
+                    aria-label="Delete project {{ project.name }}"
+                    [disabled]="deletingProjectId() === project.id"
+                    (click)="openDeleteConfirmation(project)"
+                  >
+                    <app-icon name="trash" [size]="17" />
+                  </button>
                 </div>
               </td>
             </tr>
@@ -187,6 +198,28 @@
       </tbody>
     </app-data-table>
   </section>
+
+  @if (deleteTarget(); as project) {
+    <div class="project-delete-backdrop" (click)="closeDeleteConfirmation()">
+      <section
+        class="project-delete-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="deleteProjectTitle"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="project-delete-icon"><app-icon name="trash" [size]="20" /></div>
+        <h3 id="deleteProjectTitle">Delete {{ project.name }}?</h3>
+        <p>All active members will be released and project managers will be deactivated. Assignment history will be retained.</p>
+        <div class="project-delete-actions">
+          <app-button variant="outline" [disabled]="deletingProjectId() === project.id" (click)="closeDeleteConfirmation()">Cancel</app-button>
+          <button type="button" class="project-delete-confirm" [disabled]="deletingProjectId() === project.id" (click)="confirmDeleteProject()">
+            {{ deletingProjectId() === project.id ? 'Deleting...' : 'Delete Project' }}
+          </button>
+        </div>
+      </section>
+    </div>
+  }
 
   <!-- 3. Assign Employee Modal -->
   @if (assigningProject(); as project) {

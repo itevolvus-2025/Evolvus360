@@ -72,6 +72,12 @@ def get_project(project_id: UUID, db: Db, _actor: Reader):
     )
 
 
+@router.delete("/projects/{project_id}")
+def delete_project(project_id: UUID, db: Db, actor: Writer):
+    project_service.delete_project(db, actor, project_id)
+    return success_response("Project deleted successfully; active members and managers were released", None)
+
+
 @router.put("/projects/{project_id}", response_model=ApiResponse[ProjectOut])
 def update_project(project_id: UUID, payload: ProjectUpdate, db: Db, _actor: Writer):
     return success_response(
@@ -162,8 +168,14 @@ def list_members(
 
 
 @router.delete("/projects/{project_id}/members/{employee_id}")
-def delete_member(project_id: UUID, employee_id: UUID, db: Db, actor: Writer):
-    project_service.release_member(db, actor, project_id, employee_id)
+def delete_member(
+    project_id: UUID,
+    employee_id: UUID,
+    db: Db,
+    actor: Writer,
+    reason: str | None = Query(default=None, max_length=1000),
+):
+    project_service.release_member(db, actor, project_id, employee_id, reason)
     return success_response("Project member released successfully", None)
 
 

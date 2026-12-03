@@ -272,6 +272,57 @@ def set_status(db: Session, project_id: UUID, value: str) -> Project:
     return project
 
 
+def delete_project(db: Session, actor: User, project_id: UUID) -> None:
+    """Release active assignments, retain audit history, then remove the project."""
+    try:
+        project = _project(db, project_id)
+        now = datetime.now(UTC)
+        active_members = list(
+            db.scalars(
+                select(ProjectMember).where(
+                    ProjectMember.project_id == project_id,
+                    ProjectMember.is_active.is_(True),
+                )
+            ).all()
+        )
+        for member in active_members:
+            member.is_active = False
+            member.released_at = now
+            db.add(
+                ProjectAssignmentHistory(
+                    project_id=project_id,
+                    employee_id=member.employee_id,
+                    action="RELEASED",
+                    performed_by_user_id=actor.id,
+                    reason="Project deleted",
+                )
+            )
+
+        db.execute(
+            ProjectManager.__table__.update()
+            .where(
+                ProjectManager.project_id == project_id,
+                ProjectManager.is_active.is_(True),
+            )
+            .values(is_active=False)
+        )
+        db.flush()
+        # Assignment rows point at the deleted project and are not the audit log.
+        # Remove them after releasing; history rows remain with project_id set NULL.
+        db.execute(ProjectMember.__table__.delete().where(ProjectMember.project_id == project_id))
+        db.execute(ProjectManager.__table__.delete().where(ProjectManager.project_id == project_id))
+        db.execute(
+            ProjectAssignmentHistory.__table__.update()
+            .where(ProjectAssignmentHistory.project_id == project_id)
+            .values(project_id=None)
+        )
+        db.delete(project)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
 def _filtered_projects_stmt(
     *,
     search: str | None = None,
@@ -319,7 +370,14 @@ def list_projects(
     page: int = 1,
     page_size: int = 20,
 ) -> list[Project]:
-    stmt = _filtered_projects_stmt(search=search, status_filter=status_filter)
+    stmt = select(Project)
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        stmt = stmt.where(
+            Project.project_name.ilike(pattern) | Project.description.ilike(pattern)
+        )
+    if status_filter and status_filter.strip():
+        stmt = stmt.where(Project.status == status_filter.strip().upper())
     offset = (max(page, 1) - 1) * max(page_size, 1)
     return list(
         db.scalars(
@@ -430,20 +488,24 @@ def list_managers(
 
 
 def deactivate_manager(db: Session, project_id: UUID, employee_id: UUID) -> None:
-    _project(db, project_id)
-    assignment = db.scalar(
-        select(ProjectManager).where(
-            ProjectManager.project_id == project_id,
-            ProjectManager.manager_employee_id == employee_id,
-            ProjectManager.is_active.is_(True),
+    try:
+        _project(db, project_id)
+        assignment = db.scalar(
+            select(ProjectManager).where(
+                ProjectManager.project_id == project_id,
+                ProjectManager.manager_employee_id == employee_id,
+                ProjectManager.is_active.is_(True),
+            )
         )
-    )
-    if assignment is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND, "Active manager assignment not found"
-        )
-    assignment.is_active = False
-    db.commit()
+        if assignment is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "Active manager assignment not found"
+            )
+        assignment.is_active = False
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def add_members(
@@ -503,30 +565,34 @@ def release_member(
     employee_id: UUID,
     reason: str | None = None,
 ) -> None:
-    _project(db, project_id)
-    assignment = db.scalar(
-        select(ProjectMember).where(
-            ProjectMember.project_id == project_id,
-            ProjectMember.employee_id == employee_id,
-            ProjectMember.is_active.is_(True),
+    try:
+        _project(db, project_id)
+        assignment = db.scalar(
+            select(ProjectMember).where(
+                ProjectMember.project_id == project_id,
+                ProjectMember.employee_id == employee_id,
+                ProjectMember.is_active.is_(True),
+            )
         )
-    )
-    if assignment is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND, "Active project assignment not found"
+        if assignment is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "Active project assignment not found"
+            )
+        assignment.is_active = False
+        assignment.released_at = datetime.now(UTC)
+        db.add(
+            ProjectAssignmentHistory(
+                project_id=project_id,
+                employee_id=employee_id,
+                action="RELEASED",
+                performed_by_user_id=actor.id,
+                reason=reason,
+            )
         )
-    assignment.is_active = False
-    assignment.released_at = datetime.now(UTC)
-    db.add(
-        ProjectAssignmentHistory(
-            project_id=project_id,
-            employee_id=employee_id,
-            action="RELEASED",
-            performed_by_user_id=actor.id,
-            reason=reason,
-        )
-    )
-    db.commit()
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def current_project(db: Session, employee_id: UUID) -> dict | None:

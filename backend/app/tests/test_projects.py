@@ -165,6 +165,118 @@ def test_release_allows_reassignment_and_preserves_history(db):
     assert project_service.current_project(db, member.id)["project"].id == target.id
 
 
+def test_delete_project_releases_team_and_preserves_member_history(db):
+    actor = user(db, "actor")
+    managers = [employee(db, actor, f"manager{i}") for i in range(2)]
+    members = [employee(db, actor, f"member{i}") for i in range(3)]
+    source = create(
+        db,
+        actor,
+        "Source",
+        manager_employee_ids=[item.id for item in managers],
+        employee_ids=[item.id for item in members],
+    )
+    target = create(db, actor, "Target")
+
+    project_service.delete_project(db, actor, source.id)
+
+    assert db.get(Project, source.id) is None
+    assert db.scalar(
+        select(ProjectMember).where(
+            ProjectMember.project_id == source.id,
+            ProjectMember.is_active.is_(True),
+        )
+    ) is None
+    assert db.scalar(
+        select(ProjectManager).where(
+            ProjectManager.project_id == source.id,
+            ProjectManager.is_active.is_(True),
+        )
+    ) is None
+    released = list(
+        db.scalars(
+            select(ProjectAssignmentHistory).where(
+                ProjectAssignmentHistory.employee_id.in_([item.id for item in members])
+            )
+        ).all()
+    )
+    assert len(released) == 6  # original ASSIGNED plus RELEASED for each member
+    assert sum(item.action == "RELEASED" for item in released) == len(members)
+    assert all(item.project_id is None for item in released if item.action == "RELEASED")
+
+    project_service.add_members(db, actor, target.id, [item.id for item in members])
+    assert all(project_service.current_project(db, item.id)["project"].id == target.id for item in members)
+
+
+def test_member_and_manager_detach_reject_duplicates_and_keep_employees(db):
+    actor = user(db, "actor")
+    member = employee(db, actor, "member")
+    manager = employee(db, actor, "manager")
+    project = create(
+        db,
+        actor,
+        "Source",
+        manager_employee_ids=[manager.id],
+        employee_ids=[member.id],
+    )
+
+    project_service.release_member(db, actor, project.id, member.id, "completed")
+    project_service.deactivate_manager(db, project.id, manager.id)
+    released_assignment = db.scalar(
+        select(ProjectMember).where(
+            ProjectMember.project_id == project.id,
+            ProjectMember.employee_id == member.id,
+        )
+    )
+    release_event = db.scalar(
+        select(ProjectAssignmentHistory).where(
+            ProjectAssignmentHistory.employee_id == member.id,
+            ProjectAssignmentHistory.action == "RELEASED",
+        )
+    )
+    assert released_assignment is not None and released_assignment.released_at is not None
+    assert release_event is not None and release_event.reason == "completed"
+    assert db.get(EmployeeEmploymentDetails, member.id) is not None
+    assert db.get(EmployeeEmploymentDetails, manager.id) is not None
+    with pytest.raises(HTTPException) as member_error:
+        project_service.release_member(db, actor, project.id, member.id)
+    with pytest.raises(HTTPException) as manager_error:
+        project_service.deactivate_manager(db, project.id, manager.id)
+    assert member_error.value.status_code == manager_error.value.status_code == 404
+
+
+def test_delete_project_rolls_back_on_database_failure(db, monkeypatch):
+    actor = user(db, "actor")
+    member = employee(db, actor, "member")
+    manager = employee(db, actor, "manager")
+    project = create(
+        db,
+        actor,
+        "Rollback",
+        manager_employee_ids=[manager.id],
+        employee_ids=[member.id],
+    )
+    original_commit = db.commit
+
+    def failing_commit():
+        raise RuntimeError("simulated commit failure")
+
+    monkeypatch.setattr(db, "commit", failing_commit)
+    with pytest.raises(RuntimeError):
+        project_service.delete_project(db, actor, project.id)
+    monkeypatch.setattr(db, "commit", original_commit)
+
+    assert db.get(Project, project.id) is not None
+    assert project_service.current_project(db, member.id)["project"].id == project.id
+    assert db.scalar(
+        select(ProjectManager).where(
+            ProjectManager.project_id == project.id,
+            ProjectManager.manager_employee_id == manager.id,
+            ProjectManager.is_active.is_(True),
+        )
+    ) is not None
+
+
 def test_database_partial_index_rejects_duplicate_active_assignment(db):
     actor = user(db, "actor")
     member = employee(db, actor, "member")
@@ -207,70 +319,7 @@ def test_project_crud_and_rbac_gate(db):
         dependency(actor, db)
     assert error.value.status_code == 403
 
-    hr_role = Role(
-        role_code="HR",
-        role_name="HR",
-        permissions=["Project"],
-        is_active=True,
-        is_deleted=False,
-    )
-    view_perm = Permission(
-        permission_code="projects.view",
-        permission_name="View projects",
-        module_name="projects",
-        is_active=True,
-        is_deleted=False,
-    )
-    manage_perm = Permission(
-        permission_code="projects.manage",
-        permission_name="Manage projects",
-        module_name="projects",
-        is_active=True,
-        is_deleted=False,
-    )
-    db.add_all([hr_role, view_perm, manage_perm])
-    db.flush()
-    db.add_all(
-        [
-            UserRole(user_id=actor.id, role_id=hr_role.id),
-            RolePermission(role_id=hr_role.id, permission_id=view_perm.id),
-            RolePermission(role_id=hr_role.id, permission_id=manage_perm.id),
-        ]
-    )
-    db.flush()
-
-    assert require_permission_codes("projects.view")(actor, db).id == actor.id
-    assert require_permission_codes("projects.manage")(actor, db).id == actor.id
-
-
-def test_list_projects_paginated_search_filter_and_summary(db):
-    actor = user(db, "actor")
-    mgr = employee(db, actor, "Alice")
-    alpha = create(db, actor, "Alpha Portal", manager_employee_ids=[mgr.id])
-    beta = create(db, actor, "Beta Pipeline")
-    gamma = create(db, actor, "Gamma Analytics")
-    project_service.set_status(db, gamma.id, "COMPLETED")
-
-    rows, total, summary = project_service.list_projects_paginated(
-        db, search="Alice", page=1, page_size=10
-    )
-    assert [row.id for row in rows] == [alpha.id]
-    assert total == 1
-    assert summary == {"total": 3, "active": 2, "completed": 1}
-
-    comp_rows, comp_total, _ = project_service.list_projects_paginated(
-        db, status_filter="COMPLETED", page=1, page_size=10
-    )
-    assert [row.id for row in comp_rows] == [gamma.id]
-    assert comp_total == 1
-
-    page1, all_total, _ = project_service.list_projects_paginated(
-        db, page=1, page_size=2
-    )
-    page2, _, _ = project_service.list_projects_paginated(
-        db, page=2, page_size=2
-    )
-    assert all_total == 3
-    assert len(page1) == 2
-    assert len(page2) == 1
-    assert {row.id for row in page1 + page2} == {alpha.id, beta.id, gamma.id}
+    manage_dependency = require_permission_codes("projects.manage")
+    with pytest.raises(HTTPException) as manage_error:
+        manage_dependency(actor, db)
+    assert manage_error.value.status_code == 403

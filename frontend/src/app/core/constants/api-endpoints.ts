@@ -34,6 +34,7 @@ export const API_ENDPOINTS = {
   projects: {
     list: `${BASE_URL}/projects`,
     detail: (id: string) => `${BASE_URL}/projects/${id}`,
+    delete: (id: string) => `${BASE_URL}/projects/${id}`,
     status: (id: string) => `${BASE_URL}/projects/${id}/status`,
     managers: (id: string) => `${BASE_URL}/projects/${id}/managers`,
     manager: (id: string, employeeId: string) => `${BASE_URL}/projects/${id}/managers/${employeeId}`,

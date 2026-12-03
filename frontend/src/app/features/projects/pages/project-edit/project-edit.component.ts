@@ -103,6 +103,9 @@ export class ProjectEditComponent implements OnInit {
   // Delete Allocation confirmation modal
   readonly deleteTarget = signal<AllocationRowView | null>(null);
   readonly deleteSaving = signal(false);
+  readonly deleteReason = signal('');
+  readonly managerDetachTarget = signal<ProjectAssignment | null>(null);
+  readonly managerDetachSaving = signal(false);
 
   readonly filteredManagers = computed(() => {
     const query = this.managerSearchInput().trim().toLowerCase();
@@ -130,7 +133,7 @@ export class ProjectEditComponent implements OnInit {
 
   readonly employeeOptions = computed<DropdownOption[]>(() =>
     this.employees().map((emp) => ({
-      label: emp.employee_code ? `${emp.name} (${emp.employee_code})` : emp.name,
+      label: emp.name || emp.employee_code,
       value: emp.employee_id,
     }))
   );
@@ -315,7 +318,39 @@ export class ProjectEditComponent implements OnInit {
   }
 
   removeManager(employeeId: string): void {
+    const activeManager = this.currentManagers().find((manager) => manager.employee_id === employeeId);
+    if (activeManager) {
+      this.managerDetachTarget.set(activeManager);
+      return;
+    }
     this.selectedManagerIds.update((list) => list.filter((id) => id !== employeeId));
+  }
+
+  cancelManagerDetach(): void {
+    if (!this.managerDetachSaving()) this.managerDetachTarget.set(null);
+  }
+
+  confirmManagerDetach(): void {
+    const target = this.managerDetachTarget();
+    if (!target || this.managerDetachSaving()) return;
+    this.managerDetachSaving.set(true);
+    this.projectService
+      .deactivateProjectManager(this.projectId(), target.employee_id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (message) => {
+          this.managerDetachSaving.set(false);
+          this.managerDetachTarget.set(null);
+          this.currentManagers.update((items) => items.filter((item) => item.employee_id !== target.employee_id));
+          this.selectedManagerIds.update((items) => items.filter((id) => id !== target.employee_id));
+          this.initialManagerIds.update((items) => items.filter((id) => id !== target.employee_id));
+          this.toast.success(message || `${target.name} detached from project.`);
+        },
+        error: (err: Error) => {
+          this.managerDetachSaving.set(false);
+          this.toast.error(err.message || 'Unable to detach project manager.');
+        },
+      });
   }
 
   onProjectStatusChange(val: string | number | null): void {
@@ -521,7 +556,7 @@ export class ProjectEditComponent implements OnInit {
       if (this.modalStatus() === 'Inactive') {
         this.modalSaving.set(true);
         this.projectService
-          .releaseProjectMember(pid, empId)
+          .releaseProjectMember(pid, empId, this.modalReason())
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
             next: () => {
@@ -584,10 +619,11 @@ export class ProjectEditComponent implements OnInit {
 
   confirmDeleteAllocation(item: AllocationRowView): void {
     this.deleteTarget.set(item);
+    this.deleteReason.set('');
   }
 
   cancelDeleteAllocation(): void {
-    this.deleteTarget.set(null);
+    if (!this.deleteSaving()) this.deleteTarget.set(null);
   }
 
   executeDeleteAllocation(): void {
@@ -597,13 +633,13 @@ export class ProjectEditComponent implements OnInit {
     const pid = this.projectId();
     this.deleteSaving.set(true);
     this.projectService
-      .releaseProjectMember(pid, target.employeeId)
+      .releaseProjectMember(pid, target.employeeId, this.deleteReason())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => {
+        next: (message) => {
           this.deleteSaving.set(false);
           this.deleteTarget.set(null);
-          this.toast.success(`${target.employeeName} released from project.`);
+          this.toast.success(message || `${target.employeeName} released from project.`);
           this.reloadProject(pid);
         },
         error: (err: Error) => {

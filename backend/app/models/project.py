@@ -132,8 +132,8 @@ class ProjectAssignmentHistory(Base):
     id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), primary_key=True, default=uuid4
     )
-    project_id: Mapped[UUID] = mapped_column(
-        ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False
+    project_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
     )
     employee_id: Mapped[UUID] = mapped_column(
         ForeignKey("employee_employment_details.id", ondelete="RESTRICT"),
