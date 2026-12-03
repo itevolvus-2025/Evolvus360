@@ -212,6 +212,21 @@
   }
 }
 
+.nav-item-icon-svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:host ::ng-deep .nav-item-icon-svg svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
 // Live Running Session Badge in Sidebar Menu Bar
 .sidebar-session-status {
   padding: 0 14px 12px;

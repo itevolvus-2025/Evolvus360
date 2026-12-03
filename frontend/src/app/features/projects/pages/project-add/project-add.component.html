@@ -68,7 +68,7 @@
                 : 'Select or search project manager(s)'
             "
             [ngModel]="managerSearchInput()"
-            (ngModelChange)="managerSearchInput.set($event)"
+            (ngModelChange)="onManagerSearchChange($event)"
             (focus)="openManagerMenu()"
           />
           <button
@@ -89,7 +89,7 @@
           </button>
 
           @if (managerMenuOpen()) {
-            <div class="work-type-dropdown manager-dropdown">
+              <div class="work-type-dropdown manager-dropdown" (scroll)="onManagerOptionsScroll($event)">
               @for (emp of filteredManagers(); track emp.employee_id) {
                 <button
                   type="button"
@@ -112,6 +112,7 @@
               } @empty {
                 <div class="manager-empty">No matching employees</div>
               }
+              @if (managerLoading()) { <div class="manager-empty">Loading managers...</div> }
             </div>
           }
         </div>
@@ -136,6 +137,31 @@
 
         @if (submitted() && selectedManagerIds().length === 0) {
           <span class="field-error">At least one Project Manager is required.</span>
+        }
+      </div>
+
+      <div class="form-field manager-multi-field">
+        <label class="field-label" for="addMemberSearch">Project Members</label>
+        <div class="work-type-combobox" [class.is-open]="memberMenuOpen()">
+          <input id="addMemberSearch" type="text" class="combobox-input" [placeholder]="selectedMemberIds().length ? selectedMemberIds().length + ' member(s) selected — search to add more' : 'Select or search project members'" [ngModel]="memberSearchInput()" (ngModelChange)="onMemberSearchChange($event)" (focus)="memberMenuOpen.set(true)" />
+          @if (memberMenuOpen()) {
+            <div class="work-type-dropdown manager-dropdown" (scroll)="onMemberOptionsScroll($event)">
+              @for (emp of members(); track emp.employee_id) {
+                <button type="button" class="manager-option-row" [class.is-selected]="isMemberSelected(emp.employee_id)" (click)="toggleMemberSelection(emp.employee_id)">
+                  <span class="manager-check" [class.checked]="isMemberSelected(emp.employee_id)">@if (isMemberSelected(emp.employee_id)) { <app-icon name="check" [size]="11" color="#FFFFFF" /> }</span>
+                  <span class="manager-option-meta"><span class="manager-option-name">{{ emp.name }}</span><span class="manager-option-code">{{ emp.employee_code }}</span></span>
+                </button>
+              } @empty { <div class="manager-empty">No eligible employees found</div> }
+              @if (memberLoading()) { <div class="manager-empty">Loading employees...</div> }
+            </div>
+          }
+        </div>
+        @if (selectedMemberIds().length) {
+          <div class="work-type-chips">
+            @for (member of selectedMembersList(); track member.employee_id) {
+              <span class="work-type-chip"><span>{{ member.name }}</span><button type="button" class="chip-remove" (click)="toggleMemberSelection(member.employee_id)" [attr.aria-label]="'Remove ' + member.name">&times;</button></span>
+            }
+          </div>
         }
       </div>
 

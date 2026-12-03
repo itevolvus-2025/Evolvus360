@@ -176,16 +176,18 @@ export class AuthService {
           .join(' ')
           .trim() || authUser.email;
 
-      const primaryRole =
-        (authUser.roles?.[0]?.name as UserRole) || 'Super Admin';
+      const primaryRole = (authUser.roles?.[0]?.name ?? '') as UserRole;
 
       const user: User = {
         id: authUser.id,
         name: fullName,
         email: authUser.email,
         role: primaryRole,
+        roles: authUser.roles ?? [],
         token: data.access_token,
-        permissions: data.permissions || authUser.permissions || [],
+        permissions: data.permission_codes ?? authUser.permission_codes ?? data.permissions ?? authUser.permissions ?? [],
+        permissionCodes: data.permission_codes ?? authUser.permission_codes ?? data.permissions ?? authUser.permissions ?? [],
+        menus: authUser.menus ?? [],
       };
 
       this.persistSession(user);
@@ -271,43 +273,6 @@ export class AuthService {
   }
 
   /**
-   * Hardcoded demo user fallback ensuring application functionality when offline or on CORS
-   */
-  fallbackHardcodedLogin(
-    email: string
-  ): { success: boolean } {
-    const isAdmin = email.toLowerCase().includes('admin');
-    const prefix = email.split('@')[0] || 'User';
-    const displayName = prefix.charAt(0).toUpperCase() + prefix.slice(1);
-
-    const hardcodedUser: User = {
-      id: isAdmin ? 1 : 2,
-      name: displayName,
-      email,
-      role: isAdmin ? 'Super Admin' : 'Employee',
-      token: 'demo-hardcoded-session-token',
-      permissions: isAdmin
-        ? [
-          'Dashboard',
-          'Role Management',
-          'User Management',
-          'Approval',
-          'Project',
-          'Leave Request',
-          'Leave Management',
-          'Session Management',
-          'Employee Attendance',
-          'My Attendance',
-        ]
-        : ['Approval', 'Project', 'Leave Request', 'Session Management', 'My Attendance'],
-    };
-
-    this.setStoredItem(this.tokenKey, hardcodedUser.token!);
-    this.persistSession(hardcodedUser);
-    return { success: true };
-  }
-
-  /**
    * Check whether the logged-in user holds the specified module or activity permission.
    * Module visibility strictly follows the user's granted permissions list.
    */
@@ -315,43 +280,17 @@ export class AuthService {
     const user = this.currentUser();
     if (!user) return false;
 
-    // Super Admin role automatically has access to all modules
-    const roleNorm = (user.role || '').trim().toLowerCase();
-    if (roleNorm === 'super admin' || roleNorm === 'super_admin' || roleNorm === 'admin') {
-      return true;
-    }
-
-    // Wildcard permissions grant access to everything
-    if (
-      user.permissions?.includes('all') ||
-      user.permissions?.includes('*')
-    ) {
-      return true;
-    }
-
-    if (!user.permissions || !Array.isArray(user.permissions) || user.permissions.length === 0) {
+    const permissionCodes = user.permissionCodes ?? user.permissions;
+    if (!permissionCodes || !Array.isArray(permissionCodes) || permissionCodes.length === 0) {
       return false;
     }
 
-    const targetNorm = permission.trim().toLowerCase();
-    return user.permissions.some((p) => {
+    const normalize = (value: string) => value.trim().toLowerCase().replace(/-/g, '_');
+    const targetNorm = normalize(permission);
+    return permissionCodes.some((p) => {
       if (typeof p !== 'string') return false;
-      const pNorm = p.trim().toLowerCase();
-      if (pNorm === targetNorm) return true;
-      // Handle semantic alias variants (e.g. 'Approval' <-> 'Approval Hub', 'Project' <-> 'Projects')
-      if (
-        (targetNorm === 'approval' || targetNorm === 'approval hub') &&
-        (pNorm === 'approval' || pNorm === 'approval hub' || pNorm === 'approval-hub')
-      ) {
-        return true;
-      }
-      if (
-        (targetNorm === 'project' || targetNorm === 'projects') &&
-        (pNorm === 'project' || pNorm === 'projects')
-      ) {
-        return true;
-      }
-      return false;
+      const candidate = normalize(p);
+      return candidate === targetNorm || candidate === 'all' || candidate === '*';
     });
   }
 
@@ -363,16 +302,15 @@ export class AuthService {
     const user = this.currentUser();
     if (!user) return '/auth/login';
 
-    if (this.hasPermission('Dashboard')) return '/dashboard';
-    if (this.hasPermission('Role Management')) return '/administration';
-    if (this.hasPermission('User Management')) return '/users';
-    if (this.hasPermission('Approval')) return '/approval-hub';
-    if (this.hasPermission('Project')) return '/projects';
-    if (this.hasPermission('Leave Request')) return '/leave/request';
-    if (this.hasPermission('Leave Management')) return '/leave';
-    if (this.hasPermission('Employee Attendance')) return '/employee-attendance';
-    if (this.hasPermission('My Attendance')) return '/my-attendance';
-    if (this.hasPermission('Session Management')) return '/session-management';
+    if (this.hasPermission('reports.view')) return '/dashboard';
+    if (this.hasPermission('roles.manage')) return '/administration';
+    if (this.hasPermission('employees.view')) return '/users';
+    if (this.hasPermission('employees.approvals.view')) return '/approval-hub';
+    if (this.hasPermission('projects.view')) return '/projects';
+    if (this.hasPermission('leave.view')) return '/leave/request';
+    if (this.hasPermission('leave.manage')) return '/leave';
+    if (this.hasPermission('employees.view')) return '/employee-attendance';
+    if (this.hasPermission('employees.self.view')) return '/my-attendance';
 
     return '/access-denied';
   }

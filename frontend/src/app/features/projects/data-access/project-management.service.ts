@@ -49,6 +49,7 @@ export interface EmployeeBatchRequest {
 
 export interface ProjectAssignment {
   employee_id: string;
+  employee_code?: string;
   name: string;
   assigned_at: string;
   is_active?: boolean;
@@ -87,6 +88,11 @@ export interface EmployeeOption {
   employee_code: string;
   designation?: string;
   department?: string;
+}
+
+export interface EmployeeOptionPage {
+  items: EmployeeOption[];
+  pagination: { page: number; page_size: number; total: number; total_pages: number };
 }
 
 export interface EmployeeConflict {
@@ -294,8 +300,9 @@ export class ProjectManagementService {
   }
 
   releaseProjectMember(id: string, employeeId: string, reason?: string): Observable<string> {
-    let params = new HttpParams();
-    if (reason?.trim()) params = params.set('reason', reason.trim());
+    const params = reason?.trim()
+      ? new HttpParams().set('reason', reason.trim())
+      : undefined;
     return this.api
       .delete<void>(API_ENDPOINTS.projects.member(id, employeeId), params)
       .pipe(map((r) => r.message));
@@ -328,6 +335,29 @@ export class ProjectManagementService {
           }))
         )
       );
+  }
+
+  getEligibleManagers(search = '', page = 1, pageSize = 20): Observable<EmployeeOptionPage> {
+    return this.getEligibleEmployeeOptions(API_ENDPOINTS.projects.eligibleManagers, search, page, pageSize);
+  }
+
+  getEligibleMembers(search = '', page = 1, pageSize = 20): Observable<EmployeeOptionPage> {
+    return this.getEligibleEmployeeOptions(API_ENDPOINTS.projects.eligibleMembers, search, page, pageSize);
+  }
+
+  private getEligibleEmployeeOptions(url: string, search: string, page: number, pageSize: number): Observable<EmployeeOptionPage> {
+    const params = new HttpParams().set('search', search.trim()).set('page', page).set('page_size', pageSize);
+    interface EligibleEmployeeDto extends EmployeeOption { first_name?: string; middle_name?: string | null; last_name?: string; }
+    return this.api.get<{ items: EligibleEmployeeDto[]; pagination: EmployeeOptionPage['pagination'] }>(url, params).pipe(map((response) => ({
+      items: (response.data?.items ?? []).map((row) => ({
+        employee_id: row.employee_id,
+        employee_code: row.employee_code,
+        name: row.name || [row.first_name, row.middle_name, row.last_name].filter(Boolean).join(' '),
+        designation: row.designation ?? '',
+        department: row.department ?? '',
+      })),
+      pagination: response.data?.pagination ?? { page, page_size: pageSize, total: 0, total_pages: 0 },
+    })));
   }
 
   /* ==========================================================================

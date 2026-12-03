@@ -77,20 +77,29 @@
         <div class="permissions-group">
           <label class="form-label">Permissions <span class="required">*</span></label>
           <div class="checkbox-list">
-            @for (perm of availablePermissions; track perm) {
+            @for (perm of availablePermissions(); track perm.id) {
               <label class="custom-checkbox-row">
                 <input
                   type="checkbox"
                   class="checkbox-input"
-                  [checked]="isPermissionChecked(perm)"
-                  (change)="togglePermission(perm)"
+                  [checked]="isPermissionChecked(perm.id)"
+                  (change)="togglePermission(perm.id)"
                 />
-                <span class="checkbox-label">{{ perm }}</span>
+                <span class="checkbox-label">{{ perm.permission_name }} <small>({{ perm.permission_code }})</small></span>
               </label>
             }
           </div>
         </div>
       </div>
+    </section>
+
+    <section class="form-section-card">
+      <div class="section-card-header"><div class="section-title-wrap"><span class="step-badge">03</span><div><h2 class="section-title">Menus</h2><p class="section-subtitle">Choose the menus assigned to this role.</p></div></div></div>
+      <div class="section-card-body"><div class="permissions-group"><div class="checkbox-list">
+        @for (menu of availableMenus(); track menu.id) {
+          <label class="custom-checkbox-row"><input type="checkbox" class="checkbox-input" [checked]="isMenuChecked(menu.id)" (change)="toggleMenu(menu.id)" /><span class="checkbox-label">{{ menu.menu_name }}</span></label>
+        } @empty { <p>No menus are available.</p> }
+      </div></div></div>
     </section>
 
     <!-- 03 Status -->

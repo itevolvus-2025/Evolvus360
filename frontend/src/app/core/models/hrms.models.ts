@@ -1,10 +1,12 @@
-export type UserRole = 'Super Admin' | 'HR Manager' | 'Manager' | 'Employee' | 'Payroll Viewer';
+export type UserRole = string;
 export type EmployeeStatus = 'Active' | 'Inactive' | 'On Leave' | 'Terminated';
 export type AttendanceStatus = 'Present' | 'Absent' | 'Late' | 'Half Day' | 'Work From Home';
 export type WorkflowStatus = 'Pending' | 'Approved' | 'Rejected' | 'Cancelled';
 export type TimesheetStatus = 'Draft' | 'Submitted' | 'Approved' | 'Rejected';
 export type CandidateStage = 'Applied' | 'Screening' | 'Interview' | 'Offer' | 'Hired' | 'Rejected';
-export interface User { id:number | string; name:string; email:string; role:UserRole; token?: string; permissions?: string[]; }
+import { AuthMenuDto } from './api.models';
+
+export interface User { id:number | string; name:string; email:string; role:UserRole; roles?: Array<{ id: string; name: string; code: string }>; token?: string; permissions?: string[]; permissionCodes?: string[]; menus?: AuthMenuDto[]; }
 export interface Employee { id:number; employeeCode:string; firstName:string; lastName:string; email:string; phone:string; department:string; designation:string; manager:string; joinDate:string; status:EmployeeStatus; location:string; salary:number; dateOfBirth:string; address:string; emergencyContact:string; }
 export interface Department { id:number; name:string; code:string; head:string; employeeCount:number; location:string; }
 export interface AttendanceRecord { id:number; employeeId:number; employeeName:string; date:string; checkIn:string; checkOut:string; hours:number; status:AttendanceStatus; department:string; }
@@ -21,7 +23,6 @@ export interface EmployeeDocument { id:number; employeeName:string; category:str
 export interface Holiday { id:number; name:string; date:string; type:'Public'|'Optional'|'Company'; }
 export interface AppNotification { id:number; title:string; message:string; createdAt:string; read:boolean; type:'info'|'success'|'warning'; }
 export interface AuditLog { id:number; actor:string; action:string; module:string; timestamp:string; details:string; }
-export interface RolePermission { role:UserRole; permissions:string[]; }
 
 export interface Permission {
   id: number;

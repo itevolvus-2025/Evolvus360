@@ -71,6 +71,8 @@ def list_employee_options(
                 "middle_name": row.middle_name,
                 "last_name": row.last_name,
                 "name": _employee_name(row),
+                "designation": row.designation or "",
+                "department": row.department_name or "",
             }
             for row in rows
         ],
@@ -617,6 +619,7 @@ def list_members(
     return [
         {
             "employee_id": assignment.employee_id,
+            "employee_code": employee.employee_code,
             "name": _employee_name(employee),
             "assigned_at": assignment.assigned_at,
         }

@@ -7,11 +7,12 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { forkJoin, switchMap } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
 import { NotificationService } from '../../../../core/services/notification.service';
 import { RoleService, RoleStatus } from '../../data-access/role.service';
-import { AVAILABLE_PERMISSIONS } from '../../../../core/constants/permissions.constant';
+import { AuthMenuDto, PermissionDto } from '../../../../core/models/api.models';
 
 import { DropdownComponent, DropdownOption } from '../../../../shared/ui/dropdown';
 
@@ -45,9 +46,10 @@ export class RoleEditComponent implements OnInit {
   ];
 
   // Permissions array centralized and passed to/from API
-  readonly availablePermissions = AVAILABLE_PERMISSIONS;
-
+  readonly availablePermissions = signal<PermissionDto[]>([]);
+  readonly availableMenus = signal<AuthMenuDto[]>([]);
   readonly selectedPermissions = signal<string[]>([]);
+  readonly selectedMenus = signal<string[]>([]);
 
   // Delete modal state
   readonly showDeleteModal = signal(false);
@@ -79,6 +81,20 @@ export class RoleEditComponent implements OnInit {
             console.warn(`[RoleEdit] Could not fetch role ${id} from API:`, err.message);
           },
         });
+        forkJoin({
+          permissions: this.roleService.listPermissions(),
+          menus: this.roleService.listMenus(),
+          rolePermissions: this.roleService.getRolePermissions(id),
+          roleMenus: this.roleService.getRoleMenus(id),
+        }).subscribe({
+          next: ({ permissions, menus, rolePermissions, roleMenus }) => {
+            this.availablePermissions.set(permissions);
+            this.availableMenus.set(menus);
+            this.selectedPermissions.set(rolePermissions.permissions.map((permission) => permission.id));
+            this.selectedMenus.set(roleMenus.menus.map((menu) => menu.id));
+          },
+          error: (error: Error) => this.notification.show(error.message || 'Unable to load role permissions and menus.', 'error'),
+        });
       }
     }
   }
@@ -100,9 +116,6 @@ export class RoleEditComponent implements OnInit {
     if (role.effectiveDate) {
       this.effectiveDate.set(role.effectiveDate);
     }
-    if (role.permissions && Array.isArray(role.permissions)) {
-      this.selectedPermissions.set([...role.permissions]);
-    }
   }
 
   isPermissionChecked(perm: string): boolean {
@@ -116,6 +129,12 @@ export class RoleEditComponent implements OnInit {
       }
       return [...list, perm];
     });
+  }
+
+  isMenuChecked(id: string): boolean { return this.selectedMenus().includes(id); }
+
+  toggleMenu(id: string): void {
+    this.selectedMenus.update((list) => list.includes(id) ? list.filter((item) => item !== id) : [...list, id]);
   }
 
   saveRole(): void {
@@ -135,12 +154,17 @@ export class RoleEditComponent implements OnInit {
         purpose: this.purpose().trim(),
         status: this.status(),
         reasonForChange: this.reasonForChange().trim() || 'Role details updated via administration console',
-        permissions: this.selectedPermissions(),
         effectiveDate: this.effectiveDate().trim() || new Date().toISOString().slice(0, 10),
       })
+      .pipe(switchMap(() => forkJoin({
+        permissions: this.roleService.replaceRolePermissions(this.roleId(), this.selectedPermissions()),
+        menus: this.roleService.replaceRoleMenus(this.roleId(), this.selectedMenus()),
+      })))
       .subscribe({
-        next: () => {
+        next: ({ permissions, menus }) => {
           this.isSaving.set(false);
+          this.selectedPermissions.set(permissions.permissions.map((permission) => permission.id));
+          this.selectedMenus.set(menus.menus.map((menu) => menu.id));
           this.notification.show(`Role "${name}" updated successfully!`, 'success');
           void this.router.navigateByUrl('/administration');
         },

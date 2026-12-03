@@ -112,7 +112,7 @@
                   : 'Select or search project manager(s)'
               "
               [ngModel]="managerSearchInput()"
-              (ngModelChange)="managerSearchInput.set($event)"
+              (ngModelChange)="onManagerSearchChange($event)"
               (focus)="openManagerMenu()"
             />
             <button
@@ -133,7 +133,7 @@
             </button>
 
             @if (managerMenuOpen()) {
-              <div class="work-type-dropdown manager-dropdown">
+              <div class="work-type-dropdown manager-dropdown" (scroll)="onManagerOptionsScroll($event)">
                 @for (emp of filteredManagers(); track emp.employee_id) {
                   <button
                     type="button"
@@ -156,6 +156,7 @@
                 } @empty {
                   <div class="manager-empty">No matching employees</div>
                 }
+                @if (managerLoading()) { <div class="manager-empty">Loading managers...</div> }
               </div>
             }
           </div>
@@ -359,135 +360,15 @@
   }
 </div>
 
-<!-- Add / Edit Allocation Modal -->
-@if (allocationModalOpen()) {
-  <div class="modal-backdrop" (click)="closeAllocationModal()">
-    <div class="modal-dialog" (click)="$event.stopPropagation()">
-      <div class="modal-header">
-        <div>
-          <h2 class="modal-title">
-            {{ editingEmployeeId() ? 'Edit Employee Allocation' : 'Add Employee Allocation' }}
-          </h2>
-          <p class="modal-subtitle">
-            Configure employee role, work type, and timeline for this project.
-          </p>
-        </div>
-        <button
-          type="button"
-          class="modal-close-btn"
-          (click)="closeAllocationModal()"
-          aria-label="Close modal"
-        >
-          <app-icon name="close" [size]="16"></app-icon>
-        </button>
-      </div>
-
-      <div class="modal-body">
-        @if (modalError()) {
-          <div class="modal-error">
-            <p class="modal-error-title">{{ modalError() }}</p>
-            @if (modalConflicts().length > 0) {
-              <ul class="conflict-list">
-                @for (conflict of modalConflicts(); track conflict.employee_id) {
-                  <li>{{ conflict.message }}</li>
-                }
-              </ul>
-            }
-          </div>
-        }
-
-        <div class="modal-form-grid">
-          <div class="form-field modal-full">
-            <label class="field-label">Employee <span class="req">*</span></label>
-            <app-dropdown
-              [options]="employeeOptions()"
-              [showSearch]="true"
-              [value]="modalEmployeeId() || null"
-              [disabled]="editingEmployeeId() !== null"
-              (valueChange)="onModalEmployeeChange($event)"
-              placeholder="Select employee"
-              width="100%"
-            ></app-dropdown>
-          </div>
-
-          @if (editingEmployeeId() !== null && modalStatus() === 'Inactive') {
-            <div class="form-field modal-full">
-              <label class="field-label" for="allocationReleaseReason">Release reason (optional)</label>
-              <textarea
-                id="allocationReleaseReason"
-                class="text-input"
-                rows="2"
-                maxlength="1000"
-                [ngModel]="modalReason()"
-                (ngModelChange)="modalReason.set($event)"
-                placeholder="Add a reason for releasing this employee"
-              ></textarea>
-            </div>
-          }
-
-          <div class="form-field">
-            <label class="field-label">Work Type <span class="req">*</span></label>
-            <app-dropdown
-              [options]="workTypeDropdownOptions()"
-              [value]="modalWorkType() || null"
-              (valueChange)="onModalWorkTypeChange($event)"
-              placeholder="Select work type"
-              width="100%"
-            ></app-dropdown>
-          </div>
-
-          <div class="form-field">
-            <label class="field-label">Status</label>
-            <app-dropdown
-              [options]="allocationStatusOptions"
-              [value]="modalStatus()"
-              (valueChange)="modalStatus.set($event === 'Inactive' ? 'Inactive' : 'Active')"
-              width="100%"
-            ></app-dropdown>
-          </div>
-
-          <div class="form-field">
-            <label class="field-label" for="allocStartDate">
-              Start Date <span class="req">*</span>
-            </label>
-            <input
-              id="allocStartDate"
-              type="date"
-              class="text-input"
-              [ngModel]="modalStartDate()"
-              (ngModelChange)="modalStartDate.set($event)"
-            />
-          </div>
-
-          <div class="form-field">
-            <label class="field-label" for="allocEndDate">End Date</label>
-            <input
-              id="allocEndDate"
-              type="date"
-              class="text-input"
-              [min]="modalStartDate()"
-              [ngModel]="modalEndDate()"
-              (ngModelChange)="modalEndDate.set($event)"
-            />
-          </div>
-        </div>
-      </div>
-
-      <div class="modal-footer">
-        <app-button variant="outline" size="md" (click)="closeAllocationModal()">
-          Cancel
-        </app-button>
-        <app-button
-          variant="primary"
-          size="md"
-          [disabled]="modalSaving()"
-          (click)="saveAllocationModal()"
-        >
-          {{ modalSaving() ? 'Saving...' : editingEmployeeId() ? 'Save Changes' : 'Add Allocation' }}
-        </app-button>
-      </div>
-    </div>
-  </div>
+<!-- Assign Employee Modal (opened by "+ Add Allocation") -->
+@if (assignModalOpen()) {
+  <app-assign-employee-modal
+    [projectId]="projectId()"
+    [projectName]="projectName()"
+    [assignedEmployeeIds]="assignedMemberIds()"
+    (closed)="assignModalOpen.set(false)"
+    (assigned)="onAllocationAssigned()"
+  />
 }
 
 <!-- Delete Allocation Confirmation Modal -->
@@ -511,6 +392,11 @@
         </button>
       </div>
       <div class="allocation-release-body">
+        @if (deleteError()) {
+          <div class="modal-error" role="alert">
+            <p class="modal-error-title">{{ deleteError() }}</p>
+          </div>
+        }
         <label class="field-label" for="releaseReason">Release reason (optional)</label>
         <textarea
           id="releaseReason"
@@ -526,14 +412,14 @@
         <app-button variant="outline" size="md" [disabled]="deleteSaving()" (click)="cancelDeleteAllocation()">
           Cancel
         </app-button>
-        <app-button
-          variant="danger"
-          size="md"
+        <button
+          type="button"
+          class="btn-danger-modal"
           [disabled]="deleteSaving()"
-          (click)="$event.stopPropagation(); executeDeleteAllocation()"
+          (click)="executeDeleteAllocation()"
         >
           {{ deleteSaving() ? 'Removing...' : 'Remove' }}
-        </app-button>
+        </button>
       </div>
     </div>
   </div>

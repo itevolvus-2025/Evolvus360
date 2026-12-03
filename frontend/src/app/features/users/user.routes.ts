@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { roleGuard } from '../../core/guards/role.guard';
 
 export const USER_ROUTES: Routes = [
   {
@@ -10,6 +11,8 @@ export const USER_ROUTES: Routes = [
   },
   {
     path: 'new',
+    canActivate: [roleGuard],
+    data: { permissions: ['employees.manage'] },
     loadComponent: () =>
       import('./pages/user-add/user-add.component').then(
         (m) => m.UserAddComponent
@@ -17,6 +20,8 @@ export const USER_ROUTES: Routes = [
   },
   {
     path: 'edit/:id',
+    canActivate: [roleGuard],
+    data: { permissions: ['employees.manage'] },
     loadComponent: () =>
       import('./pages/user-edit/user-edit.component').then(
         (m) => m.UserEditComponent
@@ -24,6 +29,8 @@ export const USER_ROUTES: Routes = [
   },
   {
     path: ':id/edit',
+    canActivate: [roleGuard],
+    data: { permissions: ['employees.manage'] },
     loadComponent: () =>
       import('./pages/user-edit/user-edit.component').then(
         (m) => m.UserEditComponent

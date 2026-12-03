@@ -25,7 +25,8 @@ from app.models.project import (
     ProjectManager,
     ProjectMember,
 )
-from app.schemas.project import ProjectCreate, ProjectUpdate
+from app.api.v1.endpoints import projects as projects_endpoints
+from app.schemas.project import EmployeeBatch, ProjectCreate, ProjectUpdate
 from app.services import project_service
 
 
@@ -369,3 +370,43 @@ def test_project_crud_and_rbac_gate(db):
     with pytest.raises(HTTPException) as manage_error:
         manage_dependency(actor, db)
     assert manage_error.value.status_code == 403
+
+
+def test_add_and_delete_member_endpoints_release_allocation(db):
+    actor = user(db, "hr_actor")
+    emp1 = employee(db, actor, "emp1")
+    emp2 = employee(db, actor, "emp2")
+    project = create(db, actor, "AllocProject")
+
+    added = projects_endpoints.add_members(
+        project.id,
+        EmployeeBatch(employee_ids=[emp1.id, emp2.id]),
+        db,
+        actor,
+    )
+    assert added["statusCode"] == 201
+    assert {item["employee_id"] for item in added["data"]} == {emp1.id, emp2.id}
+    assert {item["employee_code"] for item in added["data"]} == {"emp1", "emp2"}
+
+    removed_no_reason = projects_endpoints.delete_member(
+        project.id, emp1.id, db, actor, reason=None
+    )
+    assert removed_no_reason["statusCode"] == 200
+    assert removed_no_reason["message"] == "Project member released successfully"
+
+    removed_with_reason = projects_endpoints.delete_member(
+        project.id, emp2.id, db, actor, reason="Completed milestone"
+    )
+    assert removed_with_reason["statusCode"] == 200
+    assert project_service.list_members(db, project.id) == []
+
+    history_rows = list(
+        db.scalars(
+            select(ProjectAssignmentHistory).where(
+                ProjectAssignmentHistory.project_id == project.id,
+                ProjectAssignmentHistory.action == "RELEASED",
+            )
+        ).all()
+    )
+    assert len(history_rows) == 2
+    assert any(h.reason == "Completed milestone" for h in history_rows)

@@ -60,7 +60,11 @@
             class="nav-item"
             [title]="collapsed() ? item.label : ''"
           >
-            <app-icon [name]="item.icon" [size]="20" />
+            @if (item.menu?.menu_icon_svg) {
+              <span class="nav-item-icon-svg" [innerHTML]="item.menu?.menu_icon_svg"></span>
+            } @else {
+              <app-icon [name]="item.icon" [size]="20" />
+            }
             <span class="nav-label">{{ item.label }}</span>
           </a>
         }
@@ -173,7 +177,7 @@
 
       <div class="topbar-right">
         <!-- Main List Pages: Create User / Add Role -->
-        @if (actionType() === 'user-create' || actionType() === 'role-create') {
+        @if ((actionType() === 'user-create' && auth.hasPermission('employees.manage')) || (actionType() === 'role-create' && auth.hasPermission('roles.manage'))) {
           <a
             [routerLink]="actionRoute()"
             class="btn btn-primary create-action-btn"
@@ -223,7 +227,7 @@
         }
 
         <!-- Subpage: Add Role -->
-        @if (actionType() === 'role-add') {
+        @if (actionType() === 'role-add' && auth.hasPermission('roles.manage')) {
           <div class="topbar-subpage-actions">
             <a routerLink="/administration" class="btn-topbar-cancel">Cancel</a>
             <button type="button" class="btn-topbar-save" (click)="triggerSave()">
@@ -233,7 +237,7 @@
         }
 
         <!-- Subpage: Edit Role -->
-        @if (actionType() === 'role-edit') {
+        @if (actionType() === 'role-edit' && auth.hasPermission('roles.manage')) {
           <div class="topbar-subpage-actions">
             <a routerLink="/administration" class="btn-topbar-cancel">Cancel</a>
             <button type="button" class="btn-topbar-save" (click)="triggerSave()">
@@ -255,7 +259,7 @@
         }
 
         <!-- Main Page: Project Management Add New Project -->
-        @if (actionType() === 'project-create') {
+        @if (actionType() === 'project-create' && auth.hasPermission('projects.manage')) {
           <app-button variant="primary" (click)="navigateTo('/projects/new')">
             <app-icon name="plus" [size]="14" color="#FFFFFF" />
             <span>{{ actionLabel() }}</span>
@@ -263,14 +267,14 @@
         }
 
         <!-- Subpage: Add New Project -->
-        @if (actionType() === 'project-add') {
+        @if (actionType() === 'project-add' && auth.hasPermission('projects.manage')) {
           <app-button variant="primary" (click)="triggerProjectSubmit()">
             Submit
           </app-button>
         }
 
         <!-- Subpage: Edit Project (Update Project / + Add Allocation) -->
-        @if (actionType() === 'project-edit') {
+        @if (actionType() === 'project-edit' && auth.hasPermission('projects.manage')) {
           <app-button variant="primary" (click)="triggerProjectEditPrimaryAction()">
             @if (isProjectAllocationTab()) {
               <app-icon name="plus" [size]="14" color="#FFFFFF" />

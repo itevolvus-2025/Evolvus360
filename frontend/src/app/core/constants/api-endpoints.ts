@@ -33,6 +33,8 @@ export const API_ENDPOINTS = {
 
   projects: {
     list: `${BASE_URL}/projects`,
+    eligibleManagers: `${BASE_URL}/projects/eligible-managers`,
+    eligibleMembers: `${BASE_URL}/projects/eligible-members`,
     detail: (id: string) => `${BASE_URL}/projects/${id}`,
     delete: (id: string) => `${BASE_URL}/projects/${id}`,
     status: (id: string) => `${BASE_URL}/projects/${id}/status`,
@@ -64,6 +66,14 @@ export const API_ENDPOINTS = {
     detail: (id: string | number) => `${BASE_URL}/roles/${id}`,
     update: (id: string | number) => `${BASE_URL}/roles/${id}`,
     delete: (id: string | number) => `${BASE_URL}/roles/${id}`,
+    permissions: (id: string | number) => `${BASE_URL}/roles/${id}/permissions`,
+    permission: (id: string | number, permissionId: string) => `${BASE_URL}/roles/${id}/permissions/${permissionId}`,
+    menus: (id: string | number) => `${BASE_URL}/roles/${id}/menus`,
+  },
+
+  permissions: {
+    list: `${BASE_URL}/permissions`,
+    menus: `${BASE_URL}/permissions/menus`,
   },
 
   /** Master Data endpoints */

@@ -11,14 +11,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 
+import { AuthService } from '../../../../core/services/auth.service';
 import { NotificationService } from '../../../../core/services/notification.service';
 import { ButtonComponent } from '../../../../shared/ui/button/button.component';
 import { DataTableComponent } from '../../../../shared/ui/data-table/data-table.component';
 import { DropdownComponent, DropdownOption } from '../../../../shared/ui/dropdown/dropdown.component';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
+import { AssignEmployeeModalComponent } from '../../components/assign-employee-modal/assign-employee-modal.component';
 import {
-  EmployeeConflict,
-  EmployeeOption,
   EnrichedProjectView,
   ProjectManagementService,
   ProjectStatus,
@@ -55,17 +55,25 @@ export interface ProjectTableRow {
 @Component({
   selector: 'app-projects',
   standalone: true,
-  imports: [CommonModule, RouterLink, ButtonComponent, DataTableComponent, DropdownComponent, IconComponent],
+  imports: [
+    CommonModule,
+    RouterLink,
+    ButtonComponent,
+    DataTableComponent,
+    DropdownComponent,
+    IconComponent,
+    AssignEmployeeModalComponent,
+  ],
   templateUrl: './projects.component.html',
   styleUrl: './projects.component.scss',
 })
 export class ProjectsComponent {
   private readonly projectService = inject(ProjectManagementService);
   private readonly toast = inject(NotificationService);
+  readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly searchInput$ = new Subject<string>();
-  private readonly employeeSearchInput$ = new Subject<string>();
 
   readonly loading = signal(true);
   readonly loadError = signal('');
@@ -73,7 +81,6 @@ export class ProjectsComponent {
   readonly rawProjects = signal<EnrichedProjectView[]>([]);
   readonly totalItems = signal(0);
   readonly summary = signal<ProjectSummaryCounts>({ total: 0, active: 0, completed: 0 });
-  readonly employees = signal<EmployeeOption[]>([]);
 
   readonly searchQuery = signal('');
   readonly statusFilter = signal<ProjectFilterOption>('All');
@@ -95,13 +102,11 @@ export class ProjectsComponent {
     { label: '50 / page', value: 50 },
   ];
 
-  // Assign Employee Modal State
   readonly assigningProject = signal<ProjectTableRow | null>(null);
-  readonly employeeSearchQuery = signal('');
-  readonly selectedEmployeeIds = signal<string[]>([]);
-  readonly assignSaving = signal(false);
-  readonly assignError = signal('');
-  readonly assignConflicts = signal<EmployeeConflict[]>([]);
+  readonly assigningMemberIds = computed(
+    () => this.assigningProject()?.members.map((m) => m.employeeId) ?? []
+  );
+
   readonly deleteTarget = signal<ProjectTableRow | null>(null);
   readonly deletingProjectId = signal<string | null>(null);
 
@@ -139,14 +144,7 @@ export class ProjectsComponent {
         this.loadProjects();
       });
 
-    this.employeeSearchInput$
-      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
-      .subscribe((query) => {
-        this.loadEmployees(query);
-      });
-
     this.loadProjects();
-    this.loadEmployees('');
   }
 
   @HostListener('document:click')
@@ -185,18 +183,6 @@ export class ProjectsComponent {
       });
   }
 
-  loadEmployees(search = ''): void {
-    this.projectService
-      .getEmployees(search, 1, 100)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (rows) => this.employees.set(rows),
-        error: () => {
-          // Silently handled if employee directory fails initially
-        },
-      });
-  }
-
   onSearchChange(query: string): void {
     this.searchQuery.set(query);
     this.searchInput$.next(query);
@@ -226,112 +212,17 @@ export class ProjectsComponent {
     this.loadProjects();
   }
 
-  onEmployeeSearchInput(query: string): void {
-    this.employeeSearchQuery.set(query);
-    this.employeeSearchInput$.next(query);
-  }
-
   openAssignModal(project: ProjectTableRow): void {
     this.assigningProject.set(project);
-    this.employeeSearchQuery.set('');
-    this.selectedEmployeeIds.set([]);
-    this.assignError.set('');
-    this.assignConflicts.set([]);
-    this.loadEmployees('');
   }
 
   closeAssignModal(): void {
     this.assigningProject.set(null);
-    this.employeeSearchQuery.set('');
-    this.selectedEmployeeIds.set([]);
-    this.assignError.set('');
-    this.assignConflicts.set([]);
   }
 
-  isAlreadyMember(employeeId: string): boolean {
-    const proj = this.assigningProject();
-    if (!proj) return false;
-    return proj.members.some((m) => m.employeeId === employeeId);
-  }
-
-  isEmployeeSelected(employeeId: string): boolean {
-    return this.selectedEmployeeIds().includes(employeeId);
-  }
-
-  toggleEmployeeSelection(employeeId: string): void {
-    if (this.isAlreadyMember(employeeId)) return;
-    this.selectedEmployeeIds.update((list) =>
-      list.includes(employeeId)
-        ? list.filter((id) => id !== employeeId)
-        : [...list, employeeId]
-    );
-  }
-
-  areAllFilteredSelected(): boolean {
-    const assignable = this.employees().filter(
-      (e) => !this.isAlreadyMember(e.employee_id)
-    );
-    if (assignable.length === 0) return false;
-    return assignable.every((e) => this.selectedEmployeeIds().includes(e.employee_id));
-  }
-
-  toggleSelectAllFiltered(): void {
-    const assignableIds = this.employees()
-      .filter((e) => !this.isAlreadyMember(e.employee_id))
-      .map((e) => e.employee_id);
-    if (assignableIds.length === 0) return;
-
-    const allSelected = assignableIds.every((id) =>
-      this.selectedEmployeeIds().includes(id)
-    );
-    if (allSelected) {
-      const removeSet = new Set(assignableIds);
-      this.selectedEmployeeIds.update((list) => list.filter((id) => !removeSet.has(id)));
-    } else {
-      this.selectedEmployeeIds.update((list) =>
-        Array.from(new Set([...list, ...assignableIds]))
-      );
-    }
-  }
-
-  confirmAssignEmployees(): void {
-    const project = this.assigningProject();
-    const ids = this.selectedEmployeeIds();
-    if (!project) return;
-    if (ids.length === 0) {
-      this.assignError.set('Please select at least one employee to assign.');
-      return;
-    }
-
-    this.assignSaving.set(true);
-    this.assignError.set('');
-    this.assignConflicts.set([]);
-
-    this.projectService
-      .assignProjectMembers(project.id, { employee_ids: ids })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.assignSaving.set(false);
-          this.toast.success('Employee(s) assigned to project successfully.');
-          this.closeAssignModal();
-          this.loadProjects();
-        },
-        error: (
-          err: Error & {
-            details?: { conflicts?: EmployeeConflict[]; detail?: { conflicts?: EmployeeConflict[] } };
-          }
-        ) => {
-          this.assignSaving.set(false);
-          const rows = err.details?.conflicts ?? err.details?.detail?.conflicts ?? [];
-          this.assignConflicts.set(rows);
-          this.assignError.set(
-            rows.length > 0
-              ? `${rows.length} employee assignment conflict(s) detected.`
-              : err.message || 'Failed to assign employees.'
-          );
-        },
-      });
+  onEmployeesAssigned(): void {
+    this.closeAssignModal();
+    this.loadProjects();
   }
 
   openDeleteConfirmation(project: ProjectTableRow): void {

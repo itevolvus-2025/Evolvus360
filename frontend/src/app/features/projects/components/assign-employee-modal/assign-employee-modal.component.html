@@ -1,0 +1,136 @@
+<div class="assign-modal-backdrop" (click)="close()">
+  <div
+    class="assign-modal-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="assignEmployeeTitle"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="assign-modal-header">
+      <div class="assign-title-col">
+        <h3 id="assignEmployeeTitle" class="assign-modal-title">Assign Employee</h3>
+        <p class="assign-modal-subtitle">
+          Select employee(s) to assign for
+          <strong>{{ projectName() || 'this project' }}</strong>.
+        </p>
+      </div>
+
+      <button
+        type="button"
+        class="assign-close-btn"
+        aria-label="Close modal"
+        (click)="close()"
+      >
+        <app-icon name="close" [size]="15" color="#64748B" />
+      </button>
+    </div>
+
+    @if (assignError()) {
+      <div class="assign-error-box" role="alert">
+        <p class="assign-error-title">{{ assignError() }}</p>
+        @if (assignConflicts().length > 0) {
+          <ul class="conflict-list">
+            @for (conflict of assignConflicts(); track conflict.employee_id) {
+              <li>{{ conflict.message }}</li>
+            }
+          </ul>
+        }
+      </div>
+    }
+
+    <!-- Search Input -->
+    <div class="assign-search-wrap">
+      <app-icon name="search" [size]="15" color="#94A3B8" class="assign-search-icon" />
+      <input
+        type="text"
+        class="assign-search-input"
+        placeholder="Search employee..."
+        [value]="employeeSearchQuery()"
+        (input)="onEmployeeSearchInput($any($event.target).value)"
+      />
+    </div>
+
+    <!-- Selectable Employee Table -->
+    <div class="assign-table-wrap" (scroll)="onEmployeeOptionsScroll($event)">
+      <table class="assign-employee-table">
+        <thead>
+          <tr>
+            <th style="width: 44px; text-align: center;">
+              <input
+                type="checkbox"
+                class="assign-checkbox"
+                [checked]="areAllFilteredSelected()"
+                (change)="toggleSelectAllFiltered()"
+                aria-label="Select all employees"
+              />
+            </th>
+            <th>Employee Name</th>
+            <th>Employee ID</th>
+            <th>Designation</th>
+            <th>Department</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (emp of employees(); track emp.employee_id) {
+            <tr
+              class="assign-row"
+              [class.selected]="isEmployeeSelected(emp.employee_id)"
+              [class.already-assigned]="isAlreadyMember(emp.employee_id)"
+              (click)="toggleEmployeeSelection(emp.employee_id)"
+            >
+              <td style="text-align: center;" (click)="$event.stopPropagation()">
+                <input
+                  type="checkbox"
+                  class="assign-checkbox"
+                  [checked]="isAlreadyMember(emp.employee_id) || isEmployeeSelected(emp.employee_id)"
+                  [disabled]="isAlreadyMember(emp.employee_id)"
+                  (change)="toggleEmployeeSelection(emp.employee_id)"
+                  [attr.aria-label]="'Select ' + emp.name"
+                />
+              </td>
+              <td class="emp-name-col">
+                <span>{{ emp.name }}</span>
+                @if (isAlreadyMember(emp.employee_id)) {
+                  <span class="assigned-tag">Assigned</span>
+                }
+              </td>
+              <td class="emp-id-col">{{ emp.employee_code || '—' }}</td>
+              <td>{{ emp.designation || '—' }}</td>
+              <td>{{ emp.department || '—' }}</td>
+            </tr>
+          } @empty {
+            @if (!employeeOptionsLoading()) {
+              <tr>
+                <td colspan="5" class="assign-empty-row">No matching employees found.</td>
+              </tr>
+            }
+          }
+          @if (employeeOptionsLoading()) {
+            <tr><td colspan="5" class="assign-empty-row">Loading employees...</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Footer -->
+    <div class="assign-modal-footer">
+      <span class="selected-counter-text">
+        {{ selectedEmployeeIds().length }}
+        {{ selectedEmployeeIds().length === 1 ? 'employee' : 'employees' }} selected
+      </span>
+
+      <div class="assign-footer-btns">
+        <app-button variant="outline" [disabled]="assignSaving()" (click)="close()">
+          Cancel
+        </app-button>
+        <app-button
+          variant="primary"
+          [disabled]="assignSaving()"
+          (click)="confirmAssignEmployees()"
+        >
+          {{ assignSaving() ? 'Assigning...' : 'Assign Employee' }}
+        </app-button>
+      </div>
+    </div>
+  </div>
+</div>

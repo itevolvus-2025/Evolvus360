@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { Observable, catchError, map, of, throwError } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { API_ENDPOINTS } from '../../../core/constants/api-endpoints';
-import { RoleDto, RoleListResponse, RoleUpdatePayload } from '../../../core/models/api.models';
+import { PermissionDto, RoleDto, RoleListResponse, RoleMenusDto, RolePermissionsDto, RoleUpdatePayload } from '../../../core/models/api.models';
 
 export type RoleStatus = 'Active' | 'Inactive' | 'Deactive' | 'Pending';
 
@@ -26,6 +26,38 @@ export class RoleService {
   readonly roles = signal<RoleRow[]>([]);
   readonly totalRoleCount = signal(0);
   readonly totalRolePages = signal(1);
+
+  listPermissions(): Observable<PermissionDto[]> {
+    return this.apiService.get<PermissionDto[]>(API_ENDPOINTS.permissions.list).pipe(map((response) => response.data ?? []));
+  }
+
+  listMenus(): Observable<RoleMenusDto['menus']> {
+    return this.apiService.get<RoleMenusDto['menus']>(API_ENDPOINTS.permissions.menus).pipe(map((response) => response.data ?? []));
+  }
+
+  getRolePermissions(id: string | number): Observable<RolePermissionsDto> {
+    return this.apiService.get<RolePermissionsDto>(API_ENDPOINTS.roles.permissions(id)).pipe(map((response) => response.data!));
+  }
+
+  addRolePermissions(id: string | number, permissionIds: string[]): Observable<RolePermissionsDto> {
+    return this.apiService.post<RolePermissionsDto>(API_ENDPOINTS.roles.permissions(id), { permission_ids: permissionIds }).pipe(map((response) => response.data!));
+  }
+
+  removeRolePermission(id: string | number, permissionId: string): Observable<RolePermissionsDto> {
+    return this.apiService.delete<RolePermissionsDto>(API_ENDPOINTS.roles.permission(id, permissionId)).pipe(map((response) => response.data!));
+  }
+
+  replaceRolePermissions(id: string | number, permissionIds: string[]): Observable<RolePermissionsDto> {
+    return this.apiService.put<RolePermissionsDto>(API_ENDPOINTS.roles.permissions(id), { permission_ids: permissionIds }).pipe(map((response) => response.data!));
+  }
+
+  getRoleMenus(id: string | number): Observable<RoleMenusDto> {
+    return this.apiService.get<RoleMenusDto>(API_ENDPOINTS.roles.menus(id)).pipe(map((response) => response.data!));
+  }
+
+  replaceRoleMenus(id: string | number, menuIds: string[]): Observable<RoleMenusDto> {
+    return this.apiService.put<RoleMenusDto>(API_ENDPOINTS.roles.menus(id), { menu_ids: menuIds }).pipe(map((response) => response.data!));
+  }
 
   /** Loading state indicator */
   readonly isLoading = signal(false);
@@ -159,7 +191,7 @@ export class RoleService {
       .post<RoleDto>(API_ENDPOINTS.roles.create, {
         name: roleData.role.trim(),
         description: roleData.purpose?.trim(),
-        permissions: roleData.permissions || [],
+        permissions: [],
         status: roleData.status.toLowerCase() === 'active' ? 'active' : 'inactive',
       })
       .pipe(
@@ -181,7 +213,8 @@ export class RoleService {
         }),
         catchError((err: Error) => {
           console.warn('[RoleService] Backend create call failed, preserved locally:', err.message);
-          return of(newRole);
+          this.roles.update((list) => list.filter((role) => role.id !== tempId));
+          return throwError(() => err);
         })
       );
   }
@@ -219,7 +252,7 @@ export class RoleService {
     const payload: RoleUpdatePayload = {
       name: updated.role?.trim(),
       description: updated.purpose?.trim(),
-      permissions: Array.isArray(updated.permissions) ? updated.permissions : [],
+      permissions: Array.isArray(updated.permissions) ? updated.permissions : undefined,
       status: updated.status
         ? updated.status.toLowerCase() === 'active'
           ? 'active'

@@ -13,7 +13,6 @@ import {
   LeaveRequest,
   PayrollRecord,
   PerformanceReview,
-  RolePermission,
   Timesheet
 } from '../models/hrms.models';
 
@@ -105,11 +104,4 @@ export class MockDatabaseService {
     {id:2,actor:'HR Admin',action:'Updated employee',module:'Employees',timestamp:'2026-08-26 09:30',details:'Updated EMP-1005 job information'}
   ]);
 
-  readonly rolePermissions = signal<RolePermission[]>([
-    {role:'Super Admin',permissions:['all']},
-    {role:'HR Manager',permissions:['employees.manage','attendance.manage','leave.approve','recruitment.manage','reports.view']},
-    {role:'Manager',permissions:['team.view','attendance.approve','leave.approve','timesheet.approve','performance.manage']},
-    {role:'Employee',permissions:['self.view','attendance.self','leave.self','timesheet.self','documents.self']},
-    {role:'Payroll Viewer',permissions:['payroll.view','reports.payroll']}
-  ]);
 }

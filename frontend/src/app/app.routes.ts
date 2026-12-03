@@ -38,7 +38,7 @@ export const routes: Routes = [
       {
         path: 'dashboard',
         canActivate: [roleGuard],
-        data: { permissions: ['Dashboard'] },
+        data: { permissions: ['reports.view'] },
         loadChildren: () =>
           import('./features/dashboard/dashboard.routes')
             .then((m) => m.DASHBOARD_ROUTES)
@@ -46,7 +46,7 @@ export const routes: Routes = [
       {
         path: 'users',
         canActivate: [roleGuard],
-        data: { permissions: ['User Management'] },
+        data: { permissions: ['employees.view'] },
         loadChildren: () =>
           import('./features/users/user.routes')
             .then((m) => m.USER_ROUTES)
@@ -54,7 +54,7 @@ export const routes: Routes = [
       {
         path: 'employees',
         canActivate: [roleGuard],
-        data: { permissions: ['User Management'] },
+        data: { permissions: ['employees.view'] },
         loadChildren: () =>
           import('./features/users/user.routes')
             .then((m) => m.USER_ROUTES)
@@ -62,7 +62,7 @@ export const routes: Routes = [
       {
         path: 'organization',
         canActivate: [roleGuard],
-        data: { permissions: ['User Management'] },
+        data: { permissions: ['employees.view'] },
         loadChildren: () =>
           import('./features/organization/organization.routes')
             .then((m) => m.ORGANIZATION_ROUTES)
@@ -70,7 +70,7 @@ export const routes: Routes = [
       {
         path: 'my-attendance',
         canActivate: [roleGuard],
-        data: { permissions: ['My Attendance'] },
+        data: { permissions: ['employees.self.view'] },
         loadChildren: () =>
           import('./features/my-attendance/my-attendance.routes')
             .then((m) => m.MY_ATTENDANCE_ROUTES)
@@ -78,7 +78,7 @@ export const routes: Routes = [
       {
         path: 'employee-attendance',
         canActivate: [roleGuard],
-        data: { permissions: ['Employee Attendance'] },
+        data: { permissions: ['employees.view'] },
         loadChildren: () =>
           import('./features/employee-attendance/employee-attendance.routes')
             .then((m) => m.EMPLOYEE_ATTENDANCE_ROUTES)
@@ -86,7 +86,7 @@ export const routes: Routes = [
       {
         path: 'attendance',
         canActivate: [roleGuard],
-        data: { permissions: ['User Management'] },
+        data: { permissions: ['employees.view'] },
         loadChildren: () =>
           import('./features/attendance/attendance.routes')
             .then((m) => m.ATTENDANCE_ROUTES)
@@ -94,7 +94,7 @@ export const routes: Routes = [
       {
         path: 'approval-hub',
         canActivate: [roleGuard],
-        data: { permissions: ['Approval'] },
+        data: { permissions: ['employees.approvals.view'] },
         loadChildren: () =>
           import('./features/approval-hub/approval-hub.routes')
             .then((m) => m.APPROVAL_HUB_ROUTES)
@@ -102,7 +102,7 @@ export const routes: Routes = [
       {
         path: 'projects',
         canActivate: [roleGuard],
-        data: { permissions: ['Project'] },
+        data: { permissions: ['projects.view'] },
         loadChildren: () =>
           import('./features/projects/project.routes')
             .then((m) => m.PROJECT_ROUTES)
@@ -110,7 +110,7 @@ export const routes: Routes = [
       {
         path: 'leave',
         canActivate: [roleGuard],
-        data: { permissions: ['Leave Request', 'Leave Management'] },
+        data: { permissions: ['employees.self.view', 'employees.view'] },
         loadChildren: () =>
           import('./features/leave/leave.routes')
             .then((m) => m.LEAVE_ROUTES)
@@ -118,7 +118,7 @@ export const routes: Routes = [
       {
         path: 'session-management',
         canActivate: [roleGuard],
-        data: { permissions: ['Session Management'] },
+        data: { permissions: ['employees.view'] },
         loadChildren: () =>
           import('./features/session-management/session-management.routes')
             .then((m) => m.SESSION_MANAGEMENT_ROUTES)
@@ -126,7 +126,7 @@ export const routes: Routes = [
       {
         path: 'timesheets',
         canActivate: [roleGuard],
-        data: { permissions: ['User Management'] },
+        data: { permissions: ['employees.view'] },
         loadChildren: () =>
           import('./features/timesheets/timesheet.routes')
             .then((m) => m.TIMESHEET_ROUTES)
@@ -134,7 +134,7 @@ export const routes: Routes = [
       {
         path: 'payroll',
         canActivate: [roleGuard],
-        data: { roles: ['Super Admin', 'HR Manager', 'Payroll Viewer'] },
+        data: { permissions: ['reports.view'] },
         loadChildren: () =>
           import('./features/payroll/payroll.routes')
             .then((m) => m.PAYROLL_ROUTES)
@@ -142,7 +142,7 @@ export const routes: Routes = [
       {
         path: 'performance',
         canActivate: [roleGuard],
-        data: { permissions: ['User Management'] },
+        data: { permissions: ['reports.view'] },
         loadChildren: () =>
           import('./features/performance/performance.routes')
             .then((m) => m.PERFORMANCE_ROUTES)
@@ -150,7 +150,7 @@ export const routes: Routes = [
       {
         path: 'recruitment',
         canActivate: [roleGuard],
-        data: { permissions: ['User Management'] },
+        data: { permissions: ['employees.manage'] },
         loadChildren: () =>
           import('./features/recruitment/recruitment.routes')
             .then((m) => m.RECRUITMENT_ROUTES)
@@ -158,7 +158,7 @@ export const routes: Routes = [
       {
         path: 'documents',
         canActivate: [roleGuard],
-        data: { permissions: ['User Management'] },
+        data: { permissions: ['employees.documents.manage', 'documents.self.upload'] },
         loadChildren: () =>
           import('./features/documents/document.routes')
             .then((m) => m.DOCUMENT_ROUTES)
@@ -166,7 +166,7 @@ export const routes: Routes = [
       {
         path: 'reports',
         canActivate: [roleGuard],
-        data: { permissions: ['User Management'] },
+        data: { permissions: ['reports.view'] },
         loadChildren: () =>
           import('./features/reports/report.routes')
             .then((m) => m.REPORT_ROUTES)
@@ -174,7 +174,7 @@ export const routes: Routes = [
       {
         path: 'administration',
         canActivate: [roleGuard],
-        data: { permissions: ['Role Management'] },
+        data: { permissions: ['roles.manage'] },
         loadChildren: () =>
           import('./features/administration/administration.routes')
             .then((m) => m.ADMINISTRATION_ROUTES)
@@ -182,7 +182,7 @@ export const routes: Routes = [
       {
         path: 'settings',
         canActivate: [roleGuard],
-        data: { permissions: ['User Management'] },
+        data: { permissions: ['master_data.manage'] },
         loadChildren: () =>
           import('./features/settings/settings.routes')
             .then((m) => m.SETTINGS_ROUTES)
@@ -190,7 +190,7 @@ export const routes: Routes = [
       {
         path: 'icons',
         canActivate: [roleGuard],
-        data: { permissions: ['Dashboard'] },
+        data: { permissions: ['reports.view'] },
         loadComponent: () =>
           import('./features/icons-gallery/icons-gallery.component')
             .then((m) => m.IconsGalleryComponent)

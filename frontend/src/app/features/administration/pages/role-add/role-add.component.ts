@@ -9,8 +9,9 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
 import { NotificationService } from '../../../../core/services/notification.service';
+import { AuthMenuDto, PermissionDto } from '../../../../core/models/api.models';
+import { forkJoin, switchMap } from 'rxjs';
 import { RoleService, RoleStatus } from '../../data-access/role.service';
-import { AVAILABLE_PERMISSIONS } from '../../../../core/constants/permissions.constant';
 
 import { DropdownComponent, DropdownOption } from '../../../../shared/ui/dropdown';
 
@@ -40,11 +41,20 @@ export class RoleAddComponent {
   ];
 
   // Permissions array centralized and passed to/from API
-  readonly availablePermissions = AVAILABLE_PERMISSIONS;
+  readonly availablePermissions = signal<PermissionDto[]>([]);
+  readonly availableMenus = signal<AuthMenuDto[]>([]);
+  readonly selectedMenus = signal<string[]>([]);
 
   readonly selectedPermissions = signal<string[]>([]);
 
   readonly isSaving = signal(false);
+
+  constructor() {
+    forkJoin({ permissions: this.roleService.listPermissions(), menus: this.roleService.listMenus() }).subscribe({
+      next: ({ permissions, menus }) => { this.availablePermissions.set(permissions); this.availableMenus.set(menus); },
+      error: (error: Error) => this.notification.show(error.message || 'Unable to load permissions and menus.', 'error'),
+    });
+  }
 
   isPermissionChecked(perm: string): boolean {
     return this.selectedPermissions().includes(perm);
@@ -58,6 +68,9 @@ export class RoleAddComponent {
       return [...list, perm];
     });
   }
+
+  isMenuChecked(id: string): boolean { return this.selectedMenus().includes(id); }
+  toggleMenu(id: string): void { this.selectedMenus.update((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]); }
 
   saveRole(): void {
     if (this.isSaving()) return;
@@ -86,9 +99,17 @@ export class RoleAddComponent {
         purpose: this.purpose().trim() || 'Standard enterprise role',
         status: this.status(),
         scope: 'Department',
-        permissions: this.selectedPermissions(),
         effectiveDate: this.effectiveDate().trim() || new Date().toISOString().slice(0, 10),
       })
+      .pipe(switchMap((created) => {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(created.id))) {
+          throw new Error('The role was not saved by the server, so its permissions and menus were not assigned.');
+        }
+        return forkJoin([
+          this.roleService.replaceRolePermissions(created.id, this.selectedPermissions()),
+          this.roleService.replaceRoleMenus(created.id, this.selectedMenus()),
+        ]);
+      }))
       .subscribe({
         next: () => {
           this.isSaving.set(false);

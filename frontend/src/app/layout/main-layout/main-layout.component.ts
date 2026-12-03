@@ -43,7 +43,7 @@ interface WorkspaceNavItem {
   label: string;
   path: string;
   icon: string;
-  permission: string;
+  permission: string[];
 }
 
 interface PageState {
@@ -96,7 +96,7 @@ export class MainLayoutComponent implements OnInit {
     }
     return 'User';
   });
-  readonly userRole = computed(() => this.auth.user()?.role || 'Employee');
+  readonly userRole = computed(() => this.auth.user()?.role || '');
   readonly userInitials = computed(() => {
     const name = this.userName().trim();
     if (!name || name === 'User') return 'U';
@@ -107,29 +107,38 @@ export class MainLayoutComponent implements OnInit {
     return name.substring(0, Math.min(2, name.length)).toUpperCase();
   });
 
-  /** Master list of navigation items mapped to role permissions */
+  /** Route metadata is paired with the backend assigned menu and permission code. */
   readonly allNavItems: WorkspaceNavItem[] = [
-    { label: 'Dashboard', path: '/dashboard', icon: 'grid-dashboard', permission: 'Dashboard' },
+    { label: 'Dashboard', path: '/dashboard', icon: 'grid-dashboard', permission: ['reports.view'] },
     {
       label: 'Role Management',
       path: '/administration',
       icon: 'role-management',
-      permission: 'Role Management',
+      permission: ['roles.manage'],
     },
-    { label: 'Users Management', path: '/users', icon: 'users', permission: 'User Management' },
-    { label: 'Approval Hub', path: '/approval-hub', icon: 'approval-hub', permission: 'Approval' },
-    { label: 'Project Management', path: '/projects', icon: 'folder', permission: 'Project' },
-    { label: 'Leave Request', path: '/leave/request', icon: 'calendar-plus', permission: 'Leave Request' },
-    { label: 'Leave Management', path: '/leave', icon: 'calendar', permission: 'Leave Management' },
-    { label: 'My Attendance', path: '/my-attendance', icon: 'my-attendance', permission: 'My Attendance' },
-    { label: 'Employee Attendance', path: '/employee-attendance', icon: 'employee-attendance', permission: 'Employee Attendance' },
-    { label: 'Session Management', path: '/session-management', icon: 'session', permission: 'Session Management' },
+    { label: 'Users Management', path: '/users', icon: 'users', permission: ['employees.view'] },
+    { label: 'Approval Hub', path: '/approval-hub', icon: 'approval-hub', permission: ['employees.approvals.view'] },
+    { label: 'Project Management', path: '/projects', icon: 'folder', permission: ['projects.view'] },
+    { label: 'Leave Request', path: '/leave/request', icon: 'calendar-plus', permission: ['employees.self.view', 'employees.view'] },
+    { label: 'Leave Management', path: '/leave', icon: 'calendar', permission: ['employees.view'] },
+    { label: 'My Attendance', path: '/my-attendance', icon: 'my-attendance', permission: ['employees.self.view'] },
+    { label: 'Employee Attendance', path: '/employee-attendance', icon: 'employee-attendance', permission: ['employees.view'] },
+    { label: 'Session Management', path: '/session-management', icon: 'session', permission: ['employees.view'] },
+    { label: 'Reports', path: '/reports', icon: 'reports', permission: ['reports.view'] },
   ];
 
   /** Reactive navigation items filtered dynamically based on the logged-in user's permissions */
-  readonly workspaceNav = computed(() =>
-    this.allNavItems.filter((item) => this.auth.hasPermission(item.permission))
-  );
+  readonly workspaceNav = computed(() => {
+    const menus = this.auth.user()?.menus ?? [];
+    const normalize = (value: string) => value.toLowerCase().replace(/\bmanagement\b/g, '').replace(/[^a-z0-9]/g, '').replace(/s$/, '');
+    const roles = this.auth.user()?.roles ?? [];
+    const isSuperAdmin = roles.some((role) => role.code.trim().toUpperCase() === 'SUPER_ADMIN');
+    return this.allNavItems.flatMap((item) => {
+      const menu = menus.find((candidate) => normalize(candidate.menu_name) === normalize(item.label));
+      if (isSuperAdmin) return [{ ...item, label: menu?.menu_name ?? item.label, menu }];
+      return menu && this.auth.hasAnyPermission(item.permission) ? [{ ...item, label: menu.menu_name, menu }] : [];
+    });
+  });
 
   readonly currentUrl = signal(this.router.url);
 

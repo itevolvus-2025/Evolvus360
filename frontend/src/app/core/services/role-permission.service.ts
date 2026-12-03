@@ -1,18 +1,11 @@
 import { Injectable, inject } from '@angular/core';
-
-import { UserRole } from '../models/hrms.models';
-import { MockDatabaseService } from './mock-database.service';
+import { AuthService } from './auth.service';
 
 @Injectable({ providedIn: 'root' })
 export class RolePermissionService {
-  private readonly db = inject(MockDatabaseService);
+  private readonly auth = inject(AuthService);
 
-  readonly roles = this.db.rolePermissions.asReadonly();
-
-  can(role: UserRole, permission: string): boolean {
-    const config = this.db.rolePermissions().find((item) => item.role === role);
-
-    return !!config &&
-      (config.permissions.includes('all') || config.permissions.includes(permission));
+  can(_legacyRole: string, permissionCode: string): boolean {
+    return this.auth.hasPermission(permissionCode);
   }
 }

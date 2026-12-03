@@ -9,15 +9,12 @@ export const roleGuard: CanActivateFn = (route, state) => {
     return router.createUrlTree(['/auth/login']);
   }
 
-  const roles = route.data?.['roles'] as string[] | undefined;
   const permissions = route.data?.['permissions'] as string[] | undefined;
-  const user = auth.user();
   const cleanUrl = (state?.url || '').split('?')[0].split('#')[0];
 
-  const isRoleDenied = Boolean(roles?.length && user && !roles.includes(user.role));
   const isPermDenied = Boolean(permissions?.length && !auth.hasAnyPermission(permissions));
 
-  if (isRoleDenied || isPermDenied) {
+  if (isPermDenied) {
     // When default landing hits /dashboard for a user without Dashboard permission,
     // send them to their first permitted module instead of an Access Denied dead end.
     if (cleanUrl === '/dashboard' || cleanUrl === '/' || cleanUrl === '') {
