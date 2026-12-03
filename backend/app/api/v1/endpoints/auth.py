@@ -90,5 +90,5 @@ def change_temporary_password(
     summary="Return the authenticated user and database-backed access",
     response_model=ApiResponse[AuthUser],
 )
-def me(user: Annotated[User, Depends(get_current_user)]):
-    return success_response("Current user", auth_service._user_payload(user))
+def me(user: Annotated[User, Depends(get_current_user)], db: DbSession):
+    return success_response("Current user", auth_service._user_payload(user, db))

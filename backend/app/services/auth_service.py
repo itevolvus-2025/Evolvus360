@@ -27,6 +27,7 @@ from app.models.hrms import (
     UserRole,
 )
 from app.services import email_dispatch
+from app.services.authorization_service import effective_permission_codes
 
 logger = logging.getLogger(__name__)
 EMAIL_NOT_FOUND_ERROR = "The provided email address was not found in the system."
@@ -210,14 +211,21 @@ def _active_user(db: Session, user_id: UUID) -> User:
     return user
 
 
-def _user_payload(user: User) -> dict:
+def _user_payload(user: User, db: Session) -> dict:
     roles = [
         assignment.role
         for assignment in user.role_assignments
         if assignment.role.is_active
         and not getattr(assignment.role, "is_deleted", False)
     ]
+    # Keep legacy labels in auth responses during the transition while also
+    # exposing normalized codes for clients moving to the new contract.
     permissions = _permissions_for_roles(roles)
+    seen_permissions = set(permissions)
+    for code in sorted(effective_permission_codes(db, user.id)):
+        if code not in seen_permissions:
+            seen_permissions.add(code)
+            permissions.append(code)
     return {
         "id": str(user.id),
         "email": user.email,
@@ -270,7 +278,7 @@ def _issue_bundle(
         session.revoked_at = now
         session.last_used_at = now
         session.replaced_by = replacement
-    user_payload = _user_payload(user)
+    user_payload = _user_payload(user, db)
     return {
         "access_token": access_token,
         "refresh_token": refresh_token,
@@ -359,7 +367,7 @@ def login(db: Session, email: str, password: str) -> dict:
         user.failed_login_attempts = 0
         user.locked_until = None
         db.commit()
-        payload = _user_payload(user)
+        payload = _user_payload(user, db)
         return {
             "access_token": access_token,
             "refresh_token": "",

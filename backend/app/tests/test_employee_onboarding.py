@@ -134,7 +134,7 @@ def test_profile_submission_returns_all_sensitive_field_errors_without_values() 
     assert response.status_code == 422
     payload = response.json()
     assert payload["message"] == "Validation failed. Please correct the highlighted fields."
-    assert set(payload["errors"]) == {"mobile_number", "aadhaar_number", "pan_number", "uan_number"}
+    assert set(payload["errors"]) == {"mobile_number", "aadhaar_number", "pan_number"}
     assert "1234567890" not in response.text
     assert "123456789012" not in response.text
     assert "bad-pan" not in response.text
@@ -312,9 +312,9 @@ def test_onboarding_contact_bank_qualification_and_pf_validations() -> None:
     fields["emergency_contact_phone"] = "9876543210"
 
     fields["uan_number"] = ""
-    with pytest.raises(HTTPException) as error:
-        _validate_onboarding_contact_and_compliance(fields, True)
-    assert error.value.detail["errors"] == {"uan_number": "UAN must be exactly 12 digits."}
+    account, uan = _validate_onboarding_contact_and_compliance(fields, True)
+    assert account == "AB1234567890"
+    assert uan == ""
 
     fields["uan_number"] = "123"
     with pytest.raises(HTTPException) as error:

@@ -37,6 +37,7 @@ from app.models.hrms import (
     RefreshTokenSession,
     Role,
     User,
+    UserType,
     UserRole,
 )
 from app.schemas.validators import (
@@ -45,7 +46,13 @@ from app.schemas.validators import (
     validate_pan,
     validate_uan,
 )
-from app.services import email_dispatch
+from app.services import email_dispatch, organization_service, rbac_service
+from app.services.authorization_service import (
+    apply_employee_scope,
+    assert_department_scope,
+    assert_employee_create_scope,
+    assert_employee_scope,
+)
 
 ALLOWED_ROLES = {"HR", "SUPER_ADMIN"}
 PROFILE_STATES = {"PENDING", "SUBMITTED", "PENDING_APPROVAL", "APPROVED", "REJECTED"}
@@ -266,6 +273,30 @@ def create_employee(db: Session, actor: User, payload: object) -> dict:
                 "Personal email already exists",
             )
 
+        designation = organization_service.resolve_designation(
+            db, payload.designation, getattr(payload, "designation_id", None)
+        )
+        manager = organization_service.validate_reporting_manager(
+            db, getattr(payload, "reporting_manager_employee_id", None)
+        )
+        assert_employee_create_scope(
+            db,
+            actor.id,
+            department.id,
+            manager.id if manager is not None else None,
+        )
+        employee_type = db.scalar(
+            select(UserType).where(
+                func.lower(UserType.type_name) == "employee",
+                UserType.is_active.is_(True),
+            )
+        )
+        if employee_type is None:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "Employee user type is not configured",
+            )
+
         employee_code = _next_employee_code(db, entity)
         user = User(
             email=login_email,
@@ -273,10 +304,13 @@ def create_employee(db: Session, actor: User, payload: object) -> dict:
             last_name=payload.last_name.strip(),
             account_status="INVITED",
             is_active=True,
+            user_type=employee_type,
         )
         db.add(user)
         db.flush()
-        db.add(UserRole(user_id=user.id, role_id=role.id, assigned_by_user_id=actor.id))
+        rbac_service.replace_user_roles_in_transaction(
+            db, actor, user.id, [role.id]
+        )
         employee = EmployeeEmploymentDetails(
             user_id=user.id,
             department_id=department.id,
@@ -287,7 +321,9 @@ def create_employee(db: Session, actor: User, payload: object) -> dict:
             last_name=payload.last_name.strip(),
             entity_name=entity.name,
             department_name=department.name,
-            designation=payload.designation.strip(),
+            designation=designation.designation_name,
+            designation_record=designation,
+            reporting_manager=manager,
             work_location=(payload.location or "").strip() or None,
             company_email=company_email,
             personal_email=personal_email,
@@ -396,7 +432,9 @@ def _get_employee(
 
 def send_invitation(db: Session, actor: User, user_id: UUID) -> dict:
     try:
+        assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
         employee = _get_employee(db, user_id, lock=True)
+        assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
         if employee.profile_status not in {"PENDING", "REJECTED"}:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
@@ -478,6 +516,7 @@ def send_invitation(db: Session, actor: User, user_id: UUID) -> dict:
 
 
 def retry_invitation(db: Session, actor: User, user_id: UUID) -> dict:
+    assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
     employee = _get_employee(db, user_id)
     invitation = employee.invitation
     if (
@@ -1488,6 +1527,7 @@ def list_employees(
         )
         .where(EmployeeEmploymentDetails.deleted_at.is_(None))
     )
+    query = apply_employee_scope(db, _actor.id, query)
     conditions = []
     if role_id:
         conditions.append(
@@ -1587,6 +1627,7 @@ def _decrypt(encryptor: Fernet, value: str | None) -> str | None:
 
 
 def employee_details(db: Session, actor: User, user_id: UUID) -> dict:
+    assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
     employee = _get_employee(db, user_id)
     user = employee.user
     assignment = (
@@ -1732,9 +1773,13 @@ def employee_details(db: Session, actor: User, user_id: UUID) -> dict:
 
 def update_employee(db: Session, actor: User, user_id: UUID, payload: object) -> dict:
     try:
-        employee = _get_employee(db, user_id, lock=True)
-        user = employee.user
+        assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
         values = payload.model_dump(exclude_unset=True)
+        if values.get("reporting_manager_employee_id") is not None:
+            organization_service.lock_reporting_hierarchy(db)
+        employee = _get_employee(db, user_id, lock=True)
+        assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
+        user = employee.user
         required_fields = {
             "first_name",
             "last_name",
@@ -1771,6 +1816,7 @@ def update_employee(db: Session, actor: User, user_id: UUID, payload: object) ->
                     status.HTTP_422_UNPROCESSABLE_ENTITY,
                     "Department is not active",
                 )
+            assert_department_scope(db, actor.id, department.id)
             employee.department_id = department.id
             employee.department_name = department.name
         if "entity_id" in values:
@@ -1793,28 +1839,33 @@ def update_employee(db: Session, actor: User, user_id: UUID, payload: object) ->
             employee.entity_id = entity.id
             employee.entity_name = entity.name
         if "role_id" in values:
-            role = db.scalar(
-                select(Role).where(
-                    Role.id == values["role_id"],
-                    Role.is_active.is_(True),
-                    Role.is_deleted.is_(False),
-                )
-            )
-            if role is None:
+            if values["role_id"] is None:
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_ENTITY, "Role is not active"
                 )
-            db.query(UserRole).filter(UserRole.user_id == user_id).delete(
-                synchronize_session=False
+            rbac_service.replace_user_roles_in_transaction(
+                db, actor, user_id, [values["role_id"]]
             )
-            db.add(
-                UserRole(user_id=user_id, role_id=role.id, assigned_by_user_id=actor.id)
+        if "designation" in values or "designation_id" in values:
+            designation = organization_service.resolve_designation(
+                db,
+                values.get("designation") or "",
+                values.get("designation_id"),
             )
+            employee.designation_id = designation.id
+            employee.designation_record = designation
+            employee.designation = designation.designation_name
+        if "reporting_manager_employee_id" in values:
+            manager = organization_service.validate_reporting_manager(
+                db,
+                values["reporting_manager_employee_id"],
+                employee_id=employee.id,
+            )
+            employee.reporting_manager_employee_id = manager.id if manager else None
         field_map = {
             "first_name": "first_name",
             "middle_name": "middle_name",
             "last_name": "last_name",
-            "designation": "designation",
             "location": "work_location",
             "pf_applicable": "pf_applicable",
             "joining_date": "joining_date",
@@ -2128,12 +2179,14 @@ def replace_employee_documents(
     files: dict[str, tuple[str, str | None, bytes]],
 ) -> dict:
     """Replace selected onboarding documents without removing untouched files."""
+    assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
     if not files:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose at least one document")
     stored_paths: list[Path] = []
     removed_paths: list[Path] = []
     try:
         employee = _get_employee(db, user_id, lock=True)
+        assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
         for document_type, (filename, content_type, contents) in files.items():
             if document_type not in {"identity_proof", "cancelled_cheque"}:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid document type")
@@ -2179,8 +2232,9 @@ def replace_employee_documents(
         raise
 
 
-def deactivate_user(db: Session, user_id: UUID) -> dict:
+def deactivate_user(db: Session, actor: User, user_id: UUID) -> dict:
     """Disable an account and revoke every outstanding authentication credential."""
+    assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
     user = db.scalar(
         select(User)
         .where(User.id == user_id, User.deleted_at.is_(None))
@@ -2188,6 +2242,48 @@ def deactivate_user(db: Session, user_id: UUID) -> dict:
     )
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+    assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
+
+    super_admin_codes = (
+        "SUPER_ADMIN", "SUPERADMIN", "SUPER_ADMINISTRATOR", "SYSTEM_ADMIN", "ADMIN"
+    )
+    current_super_role_ids = list(
+        db.scalars(
+            select(Role.id)
+            .join(UserRole, UserRole.role_id == Role.id)
+            .where(
+                UserRole.user_id == user.id,
+                Role.role_code.in_(super_admin_codes),
+                Role.is_active.is_(True),
+                Role.is_deleted.is_(False),
+            )
+        ).all()
+    )
+    if user.is_active and user.account_status == "ACTIVE" and current_super_role_ids:
+        # Serialize concurrent deactivations of Super Admin accounts.
+        db.scalars(
+            select(Role)
+            .where(Role.role_code.in_(super_admin_codes))
+            .order_by(Role.id)
+            .with_for_update()
+        ).all()
+        other_admin = db.scalar(
+            select(UserRole.id)
+            .join(User, User.id == UserRole.user_id)
+            .where(
+                UserRole.role_id.in_(current_super_role_ids),
+                User.id != user.id,
+                User.deleted_at.is_(None),
+                User.is_active.is_(True),
+                User.account_status == "ACTIVE",
+            )
+            .limit(1)
+        )
+        if other_admin is None:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Cannot deactivate the last active Super Admin",
+            )
 
     now = datetime.now(UTC)
     user.is_active = False

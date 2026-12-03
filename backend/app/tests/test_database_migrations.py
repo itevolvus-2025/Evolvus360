@@ -112,6 +112,9 @@ def test_alembic_offline_upgrade_uses_environment_database_url(
     sql_output = capsys.readouterr().out
     assert "CREATE TABLE alembic_version" in sql_output
     assert "0001_initial_baseline" in sql_output
+    assert "INSERT INTO public.permissions" in sql_output
+    assert "Cannot normalize designations with case/whitespace collisions" in sql_output
+    assert "employees.manage.global" in sql_output
 
 
 def test_migration_discovery_finds_hrms_head_and_preserves_baseline() -> None:
@@ -120,8 +123,12 @@ def test_migration_discovery_finds_hrms_head_and_preserves_baseline() -> None:
     assert len(scripts.get_heads()) == 1
     revision = scripts.get_revision(scripts.get_heads()[0])
     assert revision is not None
-    assert revision.revision == "a91e7b2c4d60"
-    assert revision.down_revision == "f42d89c3a710"
+    assert revision.revision == scripts.get_heads()[0]
+    assert revision.revision == "a84f21c6d903"
+    assert revision.down_revision == "7b3f04ce89a1"
+    assert scripts.get_revision("7b3f04ce89a1").down_revision == "5d24a1e09c13"
+    assert scripts.get_revision("5d24a1e09c13").down_revision == "9a6c2f81d4b0"
+    assert scripts.get_revision("9a6c2f81d4b0").down_revision == "fbc93a10e662"
     assert scripts.get_revision("0001_initial_baseline").down_revision is None
     assert scripts.get_revision("b8f3c14e6a29").down_revision == "a7d9c2e84b16"
 

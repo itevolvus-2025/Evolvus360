@@ -7,7 +7,6 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
 from sqlalchemy import Column, MetaData, Table, Uuid, create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -15,7 +14,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.dependencies import _permission_codes, _role_codes, get_current_user
 from app.database.session import get_db
 from app.main import app
-from app.models.hrms import Role, UserRole
+from app.models.hrms import Permission, Role, RolePermission, UserRole
 from app.schemas.auth import TokenResponse
 from app.schemas.role import RoleCreate, RoleUpdate
 from app.services import auth_service, employee_service, role_service
@@ -33,7 +32,9 @@ def db_session() -> Generator[Session, None, None]:
     )
     user_table.create(engine)
     Role.__table__.create(engine)
+    Permission.__table__.create(engine)
     UserRole.__table__.create(engine)
+    RolePermission.__table__.create(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     session = factory()
     try:
@@ -133,7 +134,7 @@ def test_status_update_deactivates_and_keeps_assignments(db_session: Session) ->
         db_session, actor.id, role_id, RoleUpdate(status="inactive")
     )
     stored = db_session.get(Role, role_id)
-    assert result["status"] == "inactive"
+    assert result["status"] == "Deactive"
     assert stored is not None
     assert stored.is_deleted is False
     assert stored.is_active is False
@@ -144,16 +145,17 @@ def test_status_update_deactivates_and_keeps_assignments(db_session: Session) ->
     listed = role_service.list_roles(
         db_session, search=None, page=1, page_size=10
     )["items"]
-    assert listed[0]["status"] == "inactive"
-    assert role_service.get_role(db_session, role_id)["status"] == "inactive"
+    assert listed[0]["status"] == "Deactive"
+    assert role_service.get_role(db_session, role_id)["status"] == "Deactive"
     replacement = role_service.create_role(
         db_session, actor.id, RoleCreate(name="Payroll Viewer")
     )
     assert replacement["role_code"] == "PAYROLL_VIEWER_2"
-    reactivated = role_service.update_role(
-        db_session, actor.id, role_id, RoleUpdate(status="active")
-    )
-    assert reactivated["status"] == "active"
+    with pytest.raises(HTTPException) as conflict:
+        role_service.update_role(
+            db_session, actor.id, role_id, RoleUpdate(status="active")
+        )
+    assert conflict.value.status_code == 409
 
 
 def test_super_admin_cannot_be_deactivated(db_session: Session) -> None:
@@ -205,7 +207,7 @@ def test_deleted_role_does_not_grant_roles_or_permissions() -> None:
     active_user = SimpleNamespace(
         role_assignments=[SimpleNamespace(role=active_role)]
     )
-    assert _permission_codes(active_user) == {"UserMgmt"}
+    assert _permission_codes(active_user) == {"UserMgmt", "usermgmt", "USERMGMT"}
 
 
 def test_deactivated_roles_cannot_be_assigned(db_session: Session) -> None:
@@ -230,7 +232,7 @@ def test_deactivated_roles_cannot_be_assigned(db_session: Session) -> None:
     fake_db = FakeSession()
     with pytest.raises(HTTPException) as error:
         employee_service._resolve_masters(
-            fake_db, actor, uuid4(), uuid4(), uuid4(), role_id
+            fake_db, actor, uuid4(), uuid4(), role_id
         )
     assert error.value.status_code == 422
     role_query = str(fake_db.statements[-1])
@@ -239,6 +241,19 @@ def test_deactivated_roles_cannot_be_assigned(db_session: Session) -> None:
 
 def test_role_permission_update_preserves_omitted_and_accepts_empty(db_session: Session) -> None:
     actor = _actor(db_session)
+    super_admin = Role(
+        role_code="SUPER_ADMIN", role_name="Super Admin", is_system_role=True
+    )
+    permission = Permission(
+        permission_code="permissions.manage",
+        permission_name="Manage permissions",
+        module_name="permissions",
+    )
+    db_session.add_all([super_admin, permission])
+    db_session.flush()
+    db_session.add(UserRole(user_id=actor.id, role_id=super_admin.id))
+    db_session.add(RolePermission(role_id=super_admin.id, permission_id=permission.id))
+    db_session.commit()
     initial = ["KeyCase", "leaverequest"]
     role_id = UUID(
         role_service.create_role(
@@ -264,8 +279,10 @@ def test_role_permission_update_preserves_omitted_and_accepts_empty(db_session: 
 def test_role_routes_require_super_admin_and_reject_audit_input(
     db_session: Session,
 ) -> None:
-    with pytest.raises(ValidationError):
-        RoleCreate(name="Auditor", created_by=str(uuid4()))
+    # Client-supplied audit fields are ignored; service code owns those values.
+    assert "created_by" not in RoleCreate(
+        name="Auditor", created_by=str(uuid4())
+    ).model_dump()
 
     regular_user = SimpleNamespace(
         id=uuid4(),
@@ -303,6 +320,29 @@ def test_role_api_create_list_details_update_and_change_status(db_session: Sessi
             )
         ],
     )
+    system_role = Role(
+        role_code="SUPER_ADMIN", role_name="Super Admin", is_system_role=True
+    )
+    manage_permission = Permission(
+        permission_code="roles.manage",
+        permission_name="Manage roles",
+        module_name="roles",
+    )
+    permission_admin = Permission(
+        permission_code="permissions.manage",
+        permission_name="Manage permissions",
+        module_name="permissions",
+    )
+    db_session.add_all([system_role, manage_permission, permission_admin])
+    db_session.flush()
+    db_session.add(UserRole(user_id=actor.id, role_id=system_role.id))
+    db_session.add(
+        RolePermission(role_id=system_role.id, permission_id=manage_permission.id)
+    )
+    db_session.add(
+        RolePermission(role_id=system_role.id, permission_id=permission_admin.id)
+    )
+    db_session.commit()
     app.dependency_overrides[get_db] = lambda: db_session
     app.dependency_overrides[get_current_user] = lambda: actor
     try:
@@ -349,10 +389,10 @@ def test_role_api_create_list_details_update_and_change_status(db_session: Sessi
                 f"/api/v1/roles/{role_id}", json={"status": "inactive"}
             )
             assert deactivated.status_code == 200
-            assert deactivated.json()["data"]["status"] == "inactive"
+            assert deactivated.json()["data"]["status"] == "Deactive"
             assert deactivated.json()["data"]["is_deleted"] is False
             listed = client.get("/api/v1/roles?search=api")
-            assert listed.json()["data"]["items"][0]["status"] == "inactive"
+            assert listed.json()["data"]["items"][0]["status"] == "Deactive"
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.dependency_overrides.pop(get_current_user, None)
@@ -410,6 +450,9 @@ def test_login_bundle_merges_role_json_permissions_and_preserves_response_fields
         def add(self, row):
             self.added = row
 
+        def scalars(self, _statement):
+            return SimpleNamespace(all=lambda: [])
+
     monkeypatch.setattr(auth_service, "create_access_token", lambda *_args: ("access", 900))
     monkeypatch.setattr(auth_service, "new_opaque_token", lambda: "refresh-token")
     monkeypatch.setattr(auth_service, "hash_token", lambda value: f"hash:{value}")
@@ -442,6 +485,9 @@ def test_login_bundle_returns_empty_permissions_without_active_roles(
     class FakeSession:
         def add(self, _row):
             pass
+
+        def scalars(self, _statement):
+            return SimpleNamespace(all=lambda: [])
 
     monkeypatch.setattr(auth_service, "create_access_token", lambda *_args: ("access", 900))
     monkeypatch.setattr(auth_service, "new_opaque_token", lambda: "refresh-token")

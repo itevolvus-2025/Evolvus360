@@ -11,6 +11,10 @@ from sqlalchemy.orm import Session
 
 from app.models.hrms import Role
 from app.schemas.role import RoleCreate, RoleUpdate
+from app.services.authorization_service import (
+    has_super_admin_role,
+    require_explicit_permissions,
+)
 
 
 def _visible_role_filter():
@@ -159,6 +163,11 @@ def update_role(db: Session, actor_id: UUID, role_id: UUID, payload: RoleUpdate)
         if "description" in payload.model_fields_set:
             role.description = payload.description.strip() if payload.description else None
         if "permissions" in payload.model_fields_set:
+            if not has_super_admin_role(db, actor_id):
+                raise HTTPException(
+                    status.HTTP_403_FORBIDDEN, "Super Admin access required"
+                )
+            require_explicit_permissions(db, actor_id, "permissions.manage")
             role.permissions = list(payload.permissions or [])
         if "status" in payload.model_fields_set and payload.status is not None:
             if payload.status == "inactive" and role.role_code == "SUPER_ADMIN":

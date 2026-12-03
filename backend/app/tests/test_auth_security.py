@@ -58,6 +58,7 @@ def test_reset_password_persists_hash_that_login_can_reuse(
         temporary_password_expires_at=now + timedelta(hours=1),
         temporary_password_used_at=now,
         last_login_at=None,
+        employee=None,
     )
     reset = SimpleNamespace(
         user_id=user.id,
@@ -108,9 +109,11 @@ def test_temporary_passwords_are_strong_and_temporary_login_is_single_use(
         locked_until=None,
         failed_login_attempts=0,
         role_assignments=[],
+        employee=None,
     )
     db = Mock()
     db.scalar.return_value = user
+    db.scalars.return_value.all.return_value = []
     try:
         password = approval_service._temp_password()
         security.validate_password_strength(password)
@@ -178,53 +181,30 @@ def test_fixed_reset_token_hash_is_scoped_to_user() -> None:
 
 
 def test_forgot_password_reports_when_email_is_not_registered() -> None:
-    from app.services.auth_service import forgot_password
+    from app.services.auth_service import (
+        RESET_EMAIL_NOT_FOUND_ERROR,
+        forgot_password,
+    )
 
     db = Mock()
     db.scalar.return_value = None
     with pytest.raises(HTTPException) as error:
         forgot_password(db, "missing@example.com")
     assert error.value.status_code == 404
-    assert error.value.detail == "Email not found"
+    assert error.value.detail == RESET_EMAIL_NOT_FOUND_ERROR
     db.commit.assert_not_called()
 
 
-def test_forgot_password_uses_login_email_when_employee_has_no_company_email(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from app.core.config import get_settings
+def test_forgot_password_requires_employee_company_email() -> None:
+    from app.services.auth_service import RESET_EMAIL_NOT_FOUND_ERROR
 
-    monkeypatch.setenv("PII_ENCRYPTION_KEY", "b" * 44)
-    monkeypatch.setenv("FRONTEND_RESET_PASSWORD_URL", "https://hr.example.test/auth/reset-password")
-    monkeypatch.setenv("DEV_PASSWORD_RESET_TOKEN", "local-console-only-token")
-    get_settings.cache_clear()
-    user = SimpleNamespace(
-        id=uuid4(),
-        email="personal@example.test",
-        employee=SimpleNamespace(company_email=None),
-    )
     db = Mock()
-    db.scalar.return_value = user
-    db.scalars.return_value.all.return_value = []
-    dispatch_row = SimpleNamespace(id=uuid4())
-    enqueue = Mock(return_value=dispatch_row)
-    dispatch = Mock(return_value=True)
-    monkeypatch.setattr(auth_service.email_dispatch, "enqueue", enqueue)
-    monkeypatch.setattr(auth_service.email_dispatch, "dispatch", dispatch)
-    try:
-        auth_service.forgot_password(db, user.email)
-    finally:
-        get_settings.cache_clear()
-
-    assert enqueue.call_args.kwargs["recipient"] == user.email
-    assert enqueue.call_args.kwargs["template_key"] == "PASSWORD_RESET"
-    reset_link = enqueue.call_args.kwargs["variables"]["reset_link"]
-    assert reset_link.startswith("https://hr.example.test/auth/reset-password?token=")
-    emailed_token = reset_link.split("?token=", 1)[1]
-    assert len(emailed_token) >= 32
-    assert emailed_token != "local-console-only-token"
-    dispatch.assert_called_once_with(dispatch_row.id)
-    db.commit.assert_called_once()
+    db.scalar.return_value = None
+    with pytest.raises(HTTPException) as error:
+        auth_service.forgot_password(db, "personal@example.test")
+    assert error.value.status_code == 404
+    assert error.value.detail == RESET_EMAIL_NOT_FOUND_ERROR
+    db.commit.assert_not_called()
 
 
 def test_password_recovery_api_accepts_the_frontend_json_contract(

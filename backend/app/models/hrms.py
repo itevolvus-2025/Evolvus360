@@ -36,6 +36,24 @@ def _id() -> Mapped[UUID]:
     return mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
 
 
+class UserType(TimestampMixin, Base):
+    __tablename__ = "user_types"
+    __table_args__ = (
+        Index(
+            "uq_user_types_name_lower",
+            func.lower(text("type_name")),
+            unique=True,
+        ),
+        {"schema": None},
+    )
+    id: Mapped[UUID] = _id()
+    type_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    users: Mapped[list[User]] = relationship(back_populates="user_type")
+
+
 class User(TimestampMixin, SoftDeleteMixin, Base):
     __tablename__ = "users"
     __table_args__ = (
@@ -83,6 +101,10 @@ class User(TimestampMixin, SoftDeleteMixin, Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("true")
     )
+    user_type_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user_types.id", ondelete="RESTRICT")
+    )
+    user_type: Mapped[UserType | None] = relationship(back_populates="users")
     employee: Mapped[EmployeeEmploymentDetails | None] = relationship(
         back_populates="user",
         foreign_keys="EmployeeEmploymentDetails.user_id",
@@ -155,6 +177,12 @@ class Permission(Base):
     permission_name: Mapped[str] = mapped_column(String(150), nullable=False)
     module_name: Mapped[str] = mapped_column(String(100), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    is_deleted: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
     role_assignments: Mapped[list[RolePermission]] = relationship(
         back_populates="permission", cascade="all, delete-orphan"
     )
@@ -301,6 +329,32 @@ class Department(TimestampMixin, Base):
     )
 
 
+class Designation(TimestampMixin, Base):
+    __tablename__ = "designations"
+    __table_args__ = (
+        Index(
+            "uq_designations_name_lower",
+            func.lower(text("designation_name")),
+            unique=True,
+        ),
+        {"schema": None},
+    )
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    designation_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    employees: Mapped[list[EmployeeEmploymentDetails]] = relationship(
+        back_populates="designation_record"
+    )
+
+
 class Entity(TimestampMixin, Base):
     __tablename__ = "entities"
     id: Mapped[UUID] = mapped_column(
@@ -362,11 +416,26 @@ class EmployeeEmploymentDetails(TimestampMixin, SoftDeleteMixin, Base):
             "profile_status",
             postgresql_where=text("deleted_at IS NULL"),
         ),
+        Index(
+            "ix_employee_employment_reporting_manager",
+            "reporting_manager_employee_id",
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
         {"schema": None},
     )
     id: Mapped[UUID] = _id()
     department_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("departments.id", ondelete="RESTRICT")
+    )
+    designation_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("designations.id", ondelete="RESTRICT")
+    )
+    reporting_manager_employee_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(
+            "employee_employment_details.id",
+            name="fk_employee_reporting_manager",
+            ondelete="SET NULL",
+        )
     )
     entity_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("entities.id", ondelete="RESTRICT")
@@ -409,6 +478,18 @@ class EmployeeEmploymentDetails(TimestampMixin, SoftDeleteMixin, Base):
         String(30), nullable=False, server_default="ACTIVE"
     )
     department: Mapped[Department | None] = relationship(back_populates="employees")
+    designation_record: Mapped[Designation | None] = relationship(
+        back_populates="employees", foreign_keys=[designation_id]
+    )
+    reporting_manager: Mapped[EmployeeEmploymentDetails | None] = relationship(
+        remote_side="EmployeeEmploymentDetails.id",
+        foreign_keys=[reporting_manager_employee_id],
+        back_populates="direct_reports",
+    )
+    direct_reports: Mapped[list[EmployeeEmploymentDetails]] = relationship(
+        foreign_keys=[reporting_manager_employee_id],
+        back_populates="reporting_manager",
+    )
     entity: Mapped[Entity | None] = relationship(back_populates="employees")
     user: Mapped[User | None] = relationship(
         back_populates="employee", foreign_keys=[user_id]
