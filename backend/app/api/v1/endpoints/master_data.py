@@ -45,3 +45,21 @@ def roles(db: DbSession, _user: MasterDataReader):
         "Roles fetched successfully",
         [RoleItem(id=row.id, name=row.role_name, code=row.role_code) for row in rows],
     )
+
+
+@router.get(
+    "/reporting-managers", response_model=ApiResponse[list[MasterDataItem]]
+)
+def reporting_managers(db: DbSession, _user: MasterDataReader):
+    rows = employee_service.list_reporting_managers(db)
+    return success_response(
+        "Reporting managers fetched successfully",
+        [
+            MasterDataItem(
+                id=row.id,
+                name=f"{row.first_name} {row.last_name}".strip(),
+                code=row.employee_code,
+            )
+            for row in rows
+        ],
+    )

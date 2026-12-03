@@ -36,7 +36,9 @@ export class UserAddComponent {
 
   // 02 Department & Role Assignment
   readonly department = signal('');
+  readonly userType = signal('');
   readonly role = signal('');
+  readonly reportingManager = signal('');
   readonly designation = signal('');
   readonly location = signal('');
   readonly entity = signal('');
@@ -50,9 +52,16 @@ export class UserAddComponent {
   readonly departmentOptions = computed<DropdownOption[]>(() =>
     this.departments().map((d) => ({ label: d.name, value: d.id }))
   );
+  readonly userTypeOptions = computed<DropdownOption[]>(() =>
+    this.userTypes().map((t) => ({ label: t.name, value: t.id }))
+  );
   readonly roleOptions = computed<DropdownOption[]>(() =>
     this.roles().map((r) => ({ label: r.name, value: r.id }))
   );
+  readonly reportingManagerOptions = computed<DropdownOption[]>(() => [
+    { label: 'No Manager', value: '' },
+    ...this.reportingManagers().map((m) => ({ label: m.name, value: m.id })),
+  ]);
   readonly entityOptions = computed<DropdownOption[]>(() =>
     this.entities().map((e) => ({ label: e.name, value: e.id }))
   );
@@ -76,7 +85,9 @@ export class UserAddComponent {
     company_email: 'Please enter a valid company email address.',
     personal_email: 'Please enter a valid personal email address.',
     department_id: 'Please select an active department.',
+    user_type_id: 'Please select an active user type.',
     role_id: 'Please select an active role.',
+    role_ids: 'Please select at least one active role.',
     entity_id: 'Please select an active entity.',
     joining_date: 'Please select a valid joining date.',
     start_date: 'Please select a valid start date.',
@@ -88,7 +99,9 @@ export class UserAddComponent {
   }
 
   readonly departments = this.userService.departments;
+  readonly userTypes = this.userService.userTypes;
   readonly roles = this.userService.roles;
+  readonly reportingManagers = this.userService.reportingManagers;
   readonly entities = this.userService.entities;
 
   selectOption(event: Event, target: 'department' | 'role' | 'entity'): void {
@@ -100,11 +113,25 @@ export class UserAddComponent {
     this.fieldErrors.update((errors) => ({ ...errors, [field]: '' }));
   }
 
-  setDropdownOption(target: 'department' | 'role' | 'entity', value: string): void {
+  setDropdownOption(
+    target: 'department' | 'role' | 'entity' | 'userType' | 'reportingManager',
+    value: string
+  ): void {
     if (target === 'department') this.department.set(value);
     else if (target === 'role') this.role.set(value);
+    else if (target === 'userType') this.userType.set(value);
+    else if (target === 'reportingManager') this.reportingManager.set(value);
     else this.entity.set(value);
-    const field = target === 'department' ? 'department_id' : target === 'role' ? 'role_id' : 'entity_id';
+    const field =
+      target === 'department'
+        ? 'department_id'
+        : target === 'role'
+          ? 'role_id'
+          : target === 'userType'
+            ? 'user_type_id'
+            : target === 'reportingManager'
+              ? 'reporting_manager_id'
+              : 'entity_id';
     this.fieldErrors.update((errors) => ({ ...errors, [field]: '' }));
   }
 
@@ -209,7 +236,9 @@ export class UserAddComponent {
     const firstName = this.firstName().trim();
     const lastName = this.lastName().trim();
     const departmentId = this.department().trim();
+    const userTypeId = this.userType().trim();
     const roleId = this.role().trim();
+    const reportingManagerId = this.reportingManager().trim() || null;
     const designation = this.designation().trim();
     const entityId = this.entity().trim();
     const companyEmail = this.companyEmail().trim();
@@ -222,6 +251,7 @@ export class UserAddComponent {
     for (const field of fields) this.validateField(field);
     const errors = { ...this.fieldErrors() };
     if (!this.departments().some((item) => item.id === departmentId)) errors['department_id'] = this.messages['department_id'];
+    if (!this.userTypes().some((item) => item.id === userTypeId)) errors['user_type_id'] = this.messages['user_type_id'];
     if (!this.roles().some((item) => item.id === roleId)) errors['role_id'] = this.messages['role_id'];
     if (!this.entities().some((item) => item.id === entityId)) errors['entity_id'] = this.messages['entity_id'];
     const joining = joiningDate ? this.toIso(joiningDate) : '';
@@ -244,7 +274,10 @@ export class UserAddComponent {
       middle_name: this.middleName().trim() || null,
       last_name: lastName,
       department_id: departmentId,
+      user_type_id: userTypeId,
       role_id: roleId,
+      role_ids: [roleId],
+      reporting_manager_id: reportingManagerId,
       designation,
       entity_id: entityId,
       location: this.location().trim(),

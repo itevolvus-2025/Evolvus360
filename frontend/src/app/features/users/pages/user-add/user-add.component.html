@@ -115,6 +115,30 @@
             @if (fieldErrors()['role_id']) { <small class="validation-error">{{ fieldErrors()['role_id'] }}</small> }
           </div>
 
+          <div class="form-group">
+            <label class="form-label" for="user_type_id">User Type <span class="required">*</span></label>
+            <app-dropdown
+              [options]="userTypeOptions()"
+              [value]="userType()"
+              (valueChange)="setDropdownOption('userType', $event)"
+              placeholder="Select user type"
+              width="100%"
+            />
+            @if (fieldErrors()['user_type_id']) { <small class="validation-error">{{ fieldErrors()['user_type_id'] }}</small> }
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="reporting_manager_id">Reporting Manager</label>
+            <app-dropdown
+              [options]="reportingManagerOptions()"
+              [value]="reportingManager()"
+              (valueChange)="setDropdownOption('reportingManager', $event)"
+              placeholder="No Manager"
+              width="100%"
+            />
+            @if (fieldErrors()['reporting_manager_id']) { <small class="validation-error">{{ fieldErrors()['reporting_manager_id'] }}</small> }
+          </div>
+
           <!-- Row 2: Designation & Location -->
           <div class="form-group">
             <label class="form-label" for="designation">Designation <span class="required">*</span></label>

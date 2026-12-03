@@ -70,6 +70,8 @@ export const API_ENDPOINTS = {
     departments: `${BASE_URL}/master-data/departments`,
     entities: `${BASE_URL}/master-data/entities`,
     roles: `${BASE_URL}/master-data/roles`,
+    userTypes: `${BASE_URL}/organizations/user-types`,
+    reportingManagers: `${BASE_URL}/master-data/reporting-managers`,
   },
 
   /** Onboarding endpoints */
