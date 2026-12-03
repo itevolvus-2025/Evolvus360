@@ -1560,6 +1560,7 @@ def list_employees(
     *,
     search: str | None,
     role_id: UUID | None,
+    role_code: str | None,
     department_id: UUID | None,
     entity_id: UUID | None,
     profile_status: str | None,
@@ -1573,7 +1574,7 @@ def list_employees(
         )
     query = (
         select(EmployeeEmploymentDetails)
-        .join(User, EmployeeEmploymentDetails.user_id == User.id)
+        .outerjoin(User, EmployeeEmploymentDetails.user_id == User.id)
         .options(
             joinedload(EmployeeEmploymentDetails.user)
             .selectinload(User.role_assignments)
@@ -1590,6 +1591,18 @@ def list_employees(
         conditions.append(
             select(UserRole.id)
             .where(UserRole.user_id == User.id, UserRole.role_id == role_id)
+            .exists()
+        )
+    if role_code:
+        conditions.append(
+            select(UserRole.id)
+            .join(Role, UserRole.role_id == Role.id)
+            .where(
+                UserRole.user_id == User.id,
+                func.upper(Role.role_code) == role_code.strip().upper(),
+                Role.is_active.is_(True),
+                Role.is_deleted.is_(False),
+            )
             .exists()
         )
     if department_id:
