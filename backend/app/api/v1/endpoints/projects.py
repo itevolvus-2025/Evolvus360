@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_permission_codes
@@ -38,9 +38,23 @@ def create_project(payload: ProjectCreate, db: Db, actor: Writer):
 
 
 @router.get("/projects", response_model=ApiResponse[list[ProjectOut]])
-def list_projects(db: Db, _actor: Reader):
+def list_projects(
+    db: Db,
+    _actor: Reader,
+    search: str | None = None,
+    status: str | None = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+):
     return success_response(
-        "Projects fetched successfully", project_service.list_projects(db)
+        "Projects fetched successfully",
+        project_service.list_projects(
+            db,
+            search=search,
+            status_filter=status,
+            page=page,
+            page_size=page_size,
+        ),
     )
 
 
@@ -81,10 +95,25 @@ def add_managers(project_id: UUID, payload: ManagerBatch, db: Db, actor: Writer)
 
 
 @router.get("/projects/{project_id}/managers")
-def list_managers(project_id: UUID, db: Db, _actor: Reader):
+def list_managers(
+    project_id: UUID,
+    db: Db,
+    _actor: Reader,
+    search: str | None = None,
+    is_active: bool | None = True,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+):
     return success_response(
         "Project managers fetched successfully",
-        project_service.list_managers(db, project_id),
+        project_service.list_managers(
+            db,
+            project_id,
+            search=search,
+            is_active=is_active,
+            page=page,
+            page_size=page_size,
+        ),
     )
 
 
@@ -103,10 +132,25 @@ def add_members(project_id: UUID, payload: EmployeeBatch, db: Db, actor: Writer)
 
 
 @router.get("/projects/{project_id}/members")
-def list_members(project_id: UUID, db: Db, _actor: Reader):
+def list_members(
+    project_id: UUID,
+    db: Db,
+    _actor: Reader,
+    search: str | None = None,
+    is_active: bool | None = True,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+):
     return success_response(
         "Project members fetched successfully",
-        project_service.list_members(db, project_id),
+        project_service.list_members(
+            db,
+            project_id,
+            search=search,
+            is_active=is_active,
+            page=page,
+            page_size=page_size,
+        ),
     )
 
 
