@@ -13,6 +13,11 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.security import decode_access_token
 from app.database.session import get_db
 from app.models.hrms import User, UserRole
+from app.services.authorization_service import (
+    effective_permission_codes,
+    has_super_admin_role,
+    require_explicit_permissions,
+)
 
 bearer_scheme = HTTPBearer(auto_error=False, scheme_name="BearerAuth")
 
@@ -157,10 +162,43 @@ def require_roles(*role_codes: str) -> Callable:
     return dependency
 
 
-def require_permissions(*codes: str) -> Callable:
-    def dependency(user: Annotated[User, Depends(get_current_user)]) -> User:
-        if not set(codes).issubset(_permission_codes(user)):
+def require_permission_codes(*codes: str) -> Callable:
+    """Require every stable permission code granted through normalized RBAC."""
+
+    required = {code.strip().lower() for code in codes if code.strip()}
+
+    def dependency(
+        user: Annotated[User, Depends(get_current_user)],
+        db: Annotated[Session, Depends(get_db)],
+    ) -> User:
+        # Keep the established Super Admin bypass for ordinary module gates.
+        if has_super_admin_role(db, user.id):
+            return user
+        if not required.issubset(effective_permission_codes(db, user.id)):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient permission")
+        return user
+
+    return dependency
+
+
+def require_permissions(*codes: str) -> Callable:
+    """Compatibility name for the normalized permission dependency."""
+
+    return require_permission_codes(*codes)
+
+
+def require_super_admin_permission(*codes: str) -> Callable:
+    """Require both Super Admin role membership and explicit permission grants."""
+
+    required = {code.strip().lower() for code in codes if code.strip()}
+
+    def dependency(
+        user: Annotated[User, Depends(get_current_user)],
+        db: Annotated[Session, Depends(get_db)],
+    ) -> User:
+        if not has_super_admin_role(db, user.id):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Super Admin access required")
+        require_explicit_permissions(db, user.id, *required)
         return user
 
     return dependency

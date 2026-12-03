@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import require_roles
+from app.core.dependencies import require_permission_codes
 from app.database.session import get_db
 from app.models.hrms import User
 from app.schemas.auth import ApiResponse
@@ -14,13 +14,13 @@ from app.utils.responses import success_response
 
 router = APIRouter(prefix="/master-data", tags=["Employee master data"])
 DbSession = Annotated[Session, Depends(get_db)]
-AdminUser = Annotated[User, Depends(require_roles("HR", "SUPER_ADMIN"))]
+MasterDataReader = Annotated[User, Depends(require_permission_codes("master_data.view"))]
 
 
 @router.get("/departments", response_model=ApiResponse[list[MasterDataItem]])
 def departments(
     db: DbSession,
-    user: AdminUser,
+    user: MasterDataReader,
 ):
     rows = employee_service.list_departments(db, user)
     return success_response(
@@ -30,7 +30,7 @@ def departments(
 
 
 @router.get("/entities", response_model=ApiResponse[list[MasterDataItem]])
-def entities(db: DbSession, _user: AdminUser):
+def entities(db: DbSession, _user: MasterDataReader):
     rows = employee_service.list_entities(db)
     return success_response(
         "Entities fetched successfully",
@@ -39,7 +39,7 @@ def entities(db: DbSession, _user: AdminUser):
 
 
 @router.get("/roles", response_model=ApiResponse[list[RoleItem]])
-def roles(db: DbSession, _user: AdminUser):
+def roles(db: DbSession, _user: MasterDataReader):
     rows = employee_service.list_roles(db)
     return success_response(
         "Roles fetched successfully",

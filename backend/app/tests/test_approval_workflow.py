@@ -1,7 +1,6 @@
 """Focused approval-state checks without a live database or email service."""
 
 import json
-import re
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,7 +23,9 @@ from app.models.hrms import (
     EmployeeBankDetails,
     EmployeeEmploymentDetails,
     Entity,
+    Role,
     User,
+    UserRole,
 )
 from app.services import approval_service, auth_service, employee_service
 
@@ -63,7 +64,10 @@ def _employee():
         id=uuid4(),
         user=user,
         company_email=user.email,
+        personal_email=None,
+        entity_name="Evolvus 360",
         first_name="Employee",
+        last_name="Test",
         profile_status="PENDING_APPROVAL",
         onboarding_status="PENDING_APPROVAL",
         documents=[
@@ -95,6 +99,7 @@ def test_approval_activates_only_after_decision_and_never_returns_password(
 
     monkeypatch.setattr(approval_service.email_dispatch, "enqueue", enqueue)
     monkeypatch.setattr(approval_service.email_dispatch, "dispatch", lambda _id: False)
+    monkeypatch.setattr(approval_service, "assert_employee_or_user_scope", lambda *_args: employee)
 
     result = approval_service.approve(session, actor, employee.id)
 
@@ -105,11 +110,7 @@ def test_approval_activates_only_after_decision_and_never_returns_password(
     assert employee.user.must_change_password is True
     assert employee.user.temporary_password_expires_at > datetime.now(UTC)
     assert employee.user.temporary_password_used_at is None
-    temporary = re.search(
-        r"Temporary one-time password: ([^.]*)\.", queued["message_text"]
-    )
-    assert temporary is not None
-    assert verify_password(temporary.group(1), employee.user.password_hash)
+    assert verify_password(queued["temporary_password"], employee.user.password_hash)
     assert session.commits == 1
 
     with pytest.raises(HTTPException) as duplicate:
@@ -129,6 +130,7 @@ def test_rejection_keeps_account_ineligible_and_requires_reason(monkeypatch) -> 
     row = SimpleNamespace(id=uuid4())
     monkeypatch.setattr(approval_service.email_dispatch, "enqueue", lambda *a, **k: row)
     monkeypatch.setattr(approval_service.email_dispatch, "dispatch", lambda _id: False)
+    monkeypatch.setattr(approval_service, "assert_employee_or_user_scope", lambda *_args: employee)
     result = approval_service.reject(session, actor, employee.id, "Missing proof")
     assert result["onboarding_status"] == "REJECTED"
     assert result["email_dispatch_status"] == "FAILED"
@@ -254,14 +256,27 @@ def test_submission_approval_and_forced_password_change_end_to_end(
             return True
 
         monkeypatch.setattr(approval_service.email_dispatch, "dispatch", dispatch)
-        approved = approval_service.approve(session, user, employee.id)
+        admin = User(
+            email="admin@example.test",
+            first_name="Admin",
+            last_name="User",
+            account_status="ACTIVE",
+            is_active=True,
+        )
+        admin_role = Role(
+            role_code="SUPER_ADMIN",
+            role_name="Super Admin",
+            is_active=True,
+            is_deleted=False,
+        )
+        session.add_all([admin, admin_role])
+        session.flush()
+        session.add(UserRole(user_id=admin.id, role_id=admin_role.id))
+        session.commit()
+        approved = approval_service.approve(session, admin, employee.id)
         assert approved["onboarding_status"] == "APPROVED"
         assert "password" not in approved
-        temp_match = re.search(
-            r"Temporary one-time password: ([^.]*)\.", email_variables["message_text"]
-        )
-        assert temp_match is not None
-        temp_password = temp_match.group(1)
+        temp_password = email_variables["temporary_password"]
         assert verify_password(temp_password, user.password_hash)
 
         limited = auth_service.login(session, user.email, temp_password)

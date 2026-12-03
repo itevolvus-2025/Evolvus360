@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.dependencies import require_roles
+from app.core.dependencies import require_permission_codes
 from app.database.session import get_db
 from app.models.hrms import User
 from app.schemas.auth import ApiResponse
@@ -19,11 +19,16 @@ from app.utils.responses import success_response
 
 router = APIRouter(prefix="/users", tags=["Employee management"])
 DbSession = Annotated[Session, Depends(get_db)]
-AdminUser = Annotated[User, Depends(require_roles("HR", "SUPER_ADMIN"))]
+EmployeeManager = Annotated[User, Depends(require_permission_codes("employees.manage"))]
+EmployeeViewer = Annotated[User, Depends(require_permission_codes("employees.view"))]
+DocumentManager = Annotated[
+    User, Depends(require_permission_codes("employees.documents.manage"))
+]
+EmployeeApprover = Annotated[User, Depends(require_permission_codes("employees.approve"))]
 
 
 @router.post("", response_model=ApiResponse[dict], status_code=status.HTTP_201_CREATED)
-def create_employee(payload: EmployeeCreate, db: DbSession, user: AdminUser):
+def create_employee(payload: EmployeeCreate, db: DbSession, user: EmployeeManager):
     result = employee_service.create_employee(db, user, payload)
     return success_response(
         "Employee created successfully", result, status.HTTP_201_CREATED
@@ -31,7 +36,7 @@ def create_employee(payload: EmployeeCreate, db: DbSession, user: AdminUser):
 
 
 @router.post("/{user_id}/invite", response_model=ApiResponse[dict])
-def invite_employee(user_id: UUID, db: DbSession, user: AdminUser):
+def invite_employee(user_id: UUID, db: DbSession, user: EmployeeManager):
     result = employee_service.send_invitation(db, user, user_id)
     if result.get("email_dispatch_status") == "FAILED":
         return JSONResponse(
@@ -48,7 +53,7 @@ def invite_employee(user_id: UUID, db: DbSession, user: AdminUser):
 
 
 @router.post("/{user_id}/invite/retry", response_model=ApiResponse[dict])
-def retry_invitation(user_id: UUID, db: DbSession, user: AdminUser):
+def retry_invitation(user_id: UUID, db: DbSession, user: EmployeeManager):
     result = employee_service.retry_invitation(db, user, user_id)
     return success_response("Employee invitation dispatch retried", result)
 
@@ -56,7 +61,7 @@ def retry_invitation(user_id: UUID, db: DbSession, user: AdminUser):
 @router.get("", response_model=ApiResponse[dict])
 def list_employees(
     db: DbSession,
-    user: AdminUser,
+    user: EmployeeViewer,
     search: str | None = None,
     role_id: UUID | None = None,
     department_id: UUID | None = None,
@@ -82,22 +87,22 @@ def list_employees(
 
 
 @router.get("/{user_id}", response_model=ApiResponse[dict])
-def get_employee(user_id: UUID, db: DbSession, user: AdminUser):
+def get_employee(user_id: UUID, db: DbSession, user: EmployeeViewer):
     result = employee_service.employee_details(db, user, user_id)
     return success_response("User details fetched successfully", result)
 
 
 @router.put("/{user_id}", response_model=ApiResponse[dict])
 def update_employee(
-    user_id: UUID, payload: EmployeeUpdate, db: DbSession, user: AdminUser
+    user_id: UUID, payload: EmployeeUpdate, db: DbSession, user: EmployeeManager
 ):
     result = employee_service.update_employee(db, user, user_id, payload)
     return success_response("Employee updated successfully", result)
 
 
 @router.post("/{user_id}/deactivate", response_model=ApiResponse[dict])
-def deactivate_employee(user_id: UUID, db: DbSession, user: AdminUser):
-    result = employee_service.deactivate_user(db, user_id)
+def deactivate_employee(user_id: UUID, db: DbSession, user: EmployeeManager):
+    result = employee_service.deactivate_user(db, user, user_id)
     return success_response("User deactivated successfully", result)
 
 
@@ -105,7 +110,7 @@ def deactivate_employee(user_id: UUID, db: DbSession, user: AdminUser):
 async def replace_employee_documents(
     user_id: UUID,
     db: DbSession,
-    user: AdminUser,
+    user: DocumentManager,
     identity_proof: UploadFile | None = File(default=None),
     cancelled_cheque: UploadFile | None = File(default=None),
 ):
@@ -126,6 +131,6 @@ async def replace_employee_documents(
 
 
 @router.post("/{user_id}/approve", response_model=ApiResponse[dict])
-def approve_employee(user_id: UUID, db: DbSession, user: AdminUser):
+def approve_employee(user_id: UUID, db: DbSession, user: EmployeeApprover):
     result = approval_service.approve(db, user, user_id)
     return success_response("Employee profile approved successfully", result)

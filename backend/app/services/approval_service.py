@@ -22,6 +22,10 @@ from app.models.hrms import (
     UserRole,
 )
 from app.services import email_dispatch
+from app.services.authorization_service import (
+    apply_employee_scope,
+    assert_employee_or_user_scope,
+)
 
 
 def _optional_uan(encrypted_value: str | None) -> str | None:
@@ -82,6 +86,7 @@ def _queue_approval_email(
 
 def list_pending(
     db: Session,
+    actor: User,
     *,
     page: int,
     page_size: int,
@@ -129,6 +134,7 @@ def list_pending(
         except ValueError:
             pass
         query = query.where(or_(*conditions))
+    query = apply_employee_scope(db, actor.id, query)
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = db.scalars(
         query.order_by(EmployeeEmploymentDetails.updated_at.desc())
@@ -155,7 +161,8 @@ def list_pending(
     }
 
 
-def details(db: Session, employee_id: UUID) -> dict:
+def details(db: Session, actor: User, employee_id: UUID) -> dict:
+    assert_employee_or_user_scope(db, actor.id, employee_id)
     employee = db.scalar(
         select(EmployeeEmploymentDetails)
         .options(
@@ -290,6 +297,7 @@ def details(db: Session, employee_id: UUID) -> dict:
 
 def approve(db: Session, actor: User, employee_id: UUID) -> dict:
     try:
+        assert_employee_or_user_scope(db, actor.id, employee_id)
         employee = db.scalar(
             select(EmployeeEmploymentDetails)
             .options(
@@ -360,6 +368,7 @@ def reject(db: Session, actor: User, employee_id: UUID, reason: str) -> dict:
             status.HTTP_422_UNPROCESSABLE_ENTITY, "Rejection reason is required"
         )
     try:
+        assert_employee_or_user_scope(db, actor.id, employee_id)
         employee = db.scalar(
             select(EmployeeEmploymentDetails)
             .options(
@@ -432,7 +441,8 @@ def reject(db: Session, actor: User, employee_id: UUID, reason: str) -> dict:
     }
 
 
-def retry_email(db: Session, employee_id: UUID, event: str) -> dict:
+def retry_email(db: Session, actor: User, employee_id: UUID, event: str) -> dict:
+    assert_employee_or_user_scope(db, actor.id, employee_id)
     entity_type = {
         "approval": "EMPLOYEE_APPROVAL",
         "rejection": "EMPLOYEE_REJECTION",
@@ -474,6 +484,7 @@ def retry_email(db: Session, employee_id: UUID, event: str) -> dict:
 
 def regenerate_credentials(db: Session, actor: User, employee_id: UUID) -> dict:
     try:
+        assert_employee_or_user_scope(db, actor.id, employee_id)
         employee = db.scalar(
             select(EmployeeEmploymentDetails)
             .options(joinedload(EmployeeEmploymentDetails.user))

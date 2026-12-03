@@ -12,12 +12,14 @@ def test_all_hrms_models_are_registered_with_uuid_primary_keys() -> None:
     expected = {
         "users",
         "roles",
+        "user_types",
         "permissions",
         "user_roles",
         "role_permissions",
         "refresh_token_sessions",
         "employee_employment_details",
         "departments",
+        "designations",
         "entities",
         "employee_personal_details",
         "employee_contact_details",
@@ -45,6 +47,9 @@ def test_hrms_relationships_and_constraints_are_configured() -> None:
     assert employee.c.profile_status.server_default is not None
     assert employee.c.department_id.nullable is True
     assert employee.c.entity_id.nullable is True
+    assert employee.c.designation_id.nullable is True
+    assert employee.c.reporting_manager_employee_id.nullable is True
+    assert Base.metadata.tables["users"].c.user_type_id.nullable is True
     assert any(isinstance(c, ForeignKeyConstraint) for c in employee.constraints)
     personal = Base.metadata.tables["employee_personal_details"]
     assert any(

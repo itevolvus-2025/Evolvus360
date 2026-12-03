@@ -1,0 +1,590 @@
+{
+  "captured_at_utc": "2026-12-01 06:06:47.585104",
+  "link_count": 73,
+  "links": [
+    {
+      "link_id": "cc2470e4-2694-4bb9-89a1-19668e9ef8c0",
+      "role_id": "a9669b9f-8ca0-435b-acdb-cff6547b8321",
+      "role_code": "FINANNCE",
+      "permission_id": "9d9d2886-15ae-4f0a-8aec-bf44632ab0b1",
+      "permission_code": "employees.approvals.documents.view",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "0413281e-0c73-4aa1-b6bd-14231f69ed36",
+      "role_id": "a9669b9f-8ca0-435b-acdb-cff6547b8321",
+      "role_code": "FINANNCE",
+      "permission_id": "e6d16104-64ab-4670-a810-49b94e1779bc",
+      "permission_code": "employees.approvals.email.retry",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "c9bf2e46-ef2a-499d-8321-3a36874ed67c",
+      "role_id": "a9669b9f-8ca0-435b-acdb-cff6547b8321",
+      "role_code": "FINANNCE",
+      "permission_id": "63e66a07-a552-4d5f-9e5a-b3a419151d46",
+      "permission_code": "employees.approvals.view",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "b9c3a674-f7f6-4f3e-8474-4431853c1529",
+      "role_id": "a9669b9f-8ca0-435b-acdb-cff6547b8321",
+      "role_code": "FINANNCE",
+      "permission_id": "b7e43c3e-0eda-4d06-a0cd-db37e02a56fb",
+      "permission_code": "employees.approve",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "c2547071-0f52-473e-95db-910ab098acc6",
+      "role_id": "a9669b9f-8ca0-435b-acdb-cff6547b8321",
+      "role_code": "FINANNCE",
+      "permission_id": "7fc04edb-c255-4363-936a-7d1b61700839",
+      "permission_code": "employees.credentials.regenerate",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "0ea2f338-0664-4e03-a1c6-bc89dff0ce1b",
+      "role_id": "a9669b9f-8ca0-435b-acdb-cff6547b8321",
+      "role_code": "FINANNCE",
+      "permission_id": "45ccdc49-1438-4699-93e5-f5c3784e047d",
+      "permission_code": "employees.documents.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "9ebb118e-557e-4035-92e0-4429a1cb391b",
+      "role_id": "a9669b9f-8ca0-435b-acdb-cff6547b8321",
+      "role_code": "FINANNCE",
+      "permission_id": "b8fa098c-2ae3-4de6-b3f9-a3ea2b5ba1d5",
+      "permission_code": "employees.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "1267544a-36d7-4b43-ad17-7e228180661c",
+      "role_id": "a9669b9f-8ca0-435b-acdb-cff6547b8321",
+      "role_code": "FINANNCE",
+      "permission_id": "1e55165c-bba1-4956-a45c-1f5602087508",
+      "permission_code": "employees.reject",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "6102031b-dd22-4be9-9ee0-bfc9acde08cb",
+      "role_id": "a9669b9f-8ca0-435b-acdb-cff6547b8321",
+      "role_code": "FINANNCE",
+      "permission_id": "784a8ff6-92d6-4ea5-b761-43335adaa2de",
+      "permission_code": "master_data.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "eda4511c-23c4-439a-bfe7-4c83d16112ed",
+      "role_id": "a9669b9f-8ca0-435b-acdb-cff6547b8321",
+      "role_code": "FINANNCE",
+      "permission_id": "b24651ed-dc84-47bc-821d-981f40d52b6a",
+      "permission_code": "permissions.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "082eea2c-993d-4572-83bd-9fb9e187854d",
+      "role_id": "a9669b9f-8ca0-435b-acdb-cff6547b8321",
+      "role_code": "FINANNCE",
+      "permission_id": "b17d3a72-6cbb-4fa7-9d88-c36f70e65ca8",
+      "permission_code": "roles.assign",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "0d4c3c38-bddc-4dca-868c-15c2089d47c9",
+      "role_id": "a9669b9f-8ca0-435b-acdb-cff6547b8321",
+      "role_code": "FINANNCE",
+      "permission_id": "a8d9ead4-69e2-4837-83cb-b98558740cd9",
+      "permission_code": "roles.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "218d59ab-ac0b-4035-897a-32efb51276e1",
+      "role_id": "67b6c3c2-a98c-4f38-82c1-4bfcadf25929",
+      "role_code": "HR",
+      "permission_id": "9d9d2886-15ae-4f0a-8aec-bf44632ab0b1",
+      "permission_code": "employees.approvals.documents.view",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "1f9e1a10-42d9-4789-bc90-d51da25b1aef",
+      "role_id": "67b6c3c2-a98c-4f38-82c1-4bfcadf25929",
+      "role_code": "HR",
+      "permission_id": "e6d16104-64ab-4670-a810-49b94e1779bc",
+      "permission_code": "employees.approvals.email.retry",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "077ee84a-8458-4c94-b05f-cb33ffb998a1",
+      "role_id": "67b6c3c2-a98c-4f38-82c1-4bfcadf25929",
+      "role_code": "HR",
+      "permission_id": "63e66a07-a552-4d5f-9e5a-b3a419151d46",
+      "permission_code": "employees.approvals.view",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "7ac78fb8-b28e-4234-a14c-e76c30c1076a",
+      "role_id": "67b6c3c2-a98c-4f38-82c1-4bfcadf25929",
+      "role_code": "HR",
+      "permission_id": "b7e43c3e-0eda-4d06-a0cd-db37e02a56fb",
+      "permission_code": "employees.approve",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "2d37e6f0-db65-46c6-8442-e40b74035626",
+      "role_id": "67b6c3c2-a98c-4f38-82c1-4bfcadf25929",
+      "role_code": "HR",
+      "permission_id": "7fc04edb-c255-4363-936a-7d1b61700839",
+      "permission_code": "employees.credentials.regenerate",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "f45ad463-1bb6-45ee-ac81-8746d79ca940",
+      "role_id": "67b6c3c2-a98c-4f38-82c1-4bfcadf25929",
+      "role_code": "HR",
+      "permission_id": "45ccdc49-1438-4699-93e5-f5c3784e047d",
+      "permission_code": "employees.documents.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "90b70c7f-1086-4576-a165-dbf92397c43c",
+      "role_id": "67b6c3c2-a98c-4f38-82c1-4bfcadf25929",
+      "role_code": "HR",
+      "permission_id": "b8fa098c-2ae3-4de6-b3f9-a3ea2b5ba1d5",
+      "permission_code": "employees.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "7c206bcf-ffea-488f-9bf1-47462ccd6a4b",
+      "role_id": "67b6c3c2-a98c-4f38-82c1-4bfcadf25929",
+      "role_code": "HR",
+      "permission_id": "1e55165c-bba1-4956-a45c-1f5602087508",
+      "permission_code": "employees.reject",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "9548a1d1-2978-4ba3-a3f7-04e7fbb9363e",
+      "role_id": "67b6c3c2-a98c-4f38-82c1-4bfcadf25929",
+      "role_code": "HR",
+      "permission_id": "784a8ff6-92d6-4ea5-b761-43335adaa2de",
+      "permission_code": "master_data.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "a09f60eb-feeb-4fd9-a090-e53687811e75",
+      "role_id": "67b6c3c2-a98c-4f38-82c1-4bfcadf25929",
+      "role_code": "HR",
+      "permission_id": "b24651ed-dc84-47bc-821d-981f40d52b6a",
+      "permission_code": "permissions.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "88dd24d7-17d8-46be-a671-95361a5a4e66",
+      "role_id": "67b6c3c2-a98c-4f38-82c1-4bfcadf25929",
+      "role_code": "HR",
+      "permission_id": "b17d3a72-6cbb-4fa7-9d88-c36f70e65ca8",
+      "permission_code": "roles.assign",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "0be9f133-e76b-4ad8-8bca-e3a62aecf689",
+      "role_id": "67b6c3c2-a98c-4f38-82c1-4bfcadf25929",
+      "role_code": "HR",
+      "permission_id": "a8d9ead4-69e2-4837-83cb-b98558740cd9",
+      "permission_code": "roles.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "0487445b-243b-4375-881f-68e4e79e35a1",
+      "role_id": "9a486f80-49bb-4a1c-a7da-0eaceb122cbe",
+      "role_code": "IT",
+      "permission_id": "9d9d2886-15ae-4f0a-8aec-bf44632ab0b1",
+      "permission_code": "employees.approvals.documents.view",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "aca096c4-f8a9-4406-9029-404db86373ac",
+      "role_id": "9a486f80-49bb-4a1c-a7da-0eaceb122cbe",
+      "role_code": "IT",
+      "permission_id": "e6d16104-64ab-4670-a810-49b94e1779bc",
+      "permission_code": "employees.approvals.email.retry",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "dbce8fde-eb57-4e2f-821b-88e4b97bd2c7",
+      "role_id": "9a486f80-49bb-4a1c-a7da-0eaceb122cbe",
+      "role_code": "IT",
+      "permission_id": "63e66a07-a552-4d5f-9e5a-b3a419151d46",
+      "permission_code": "employees.approvals.view",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "3b9056d1-0371-459b-bed7-3c11f947cf3b",
+      "role_id": "9a486f80-49bb-4a1c-a7da-0eaceb122cbe",
+      "role_code": "IT",
+      "permission_id": "b7e43c3e-0eda-4d06-a0cd-db37e02a56fb",
+      "permission_code": "employees.approve",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "f1d82064-ab0c-47f3-a346-e5daf2ae20e6",
+      "role_id": "9a486f80-49bb-4a1c-a7da-0eaceb122cbe",
+      "role_code": "IT",
+      "permission_id": "7fc04edb-c255-4363-936a-7d1b61700839",
+      "permission_code": "employees.credentials.regenerate",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "f3ec5f5f-9759-4564-9531-34150d69a722",
+      "role_id": "9a486f80-49bb-4a1c-a7da-0eaceb122cbe",
+      "role_code": "IT",
+      "permission_id": "45ccdc49-1438-4699-93e5-f5c3784e047d",
+      "permission_code": "employees.documents.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "ebd92c77-ee6a-401a-a2fd-f34e5724e6c8",
+      "role_id": "9a486f80-49bb-4a1c-a7da-0eaceb122cbe",
+      "role_code": "IT",
+      "permission_id": "b8fa098c-2ae3-4de6-b3f9-a3ea2b5ba1d5",
+      "permission_code": "employees.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "16155e9a-9778-4532-b79c-7a8f9f1ed6df",
+      "role_id": "9a486f80-49bb-4a1c-a7da-0eaceb122cbe",
+      "role_code": "IT",
+      "permission_id": "1e55165c-bba1-4956-a45c-1f5602087508",
+      "permission_code": "employees.reject",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "2597bb0d-245b-4109-a82f-4e5c64ccfc86",
+      "role_id": "9a486f80-49bb-4a1c-a7da-0eaceb122cbe",
+      "role_code": "IT",
+      "permission_id": "784a8ff6-92d6-4ea5-b761-43335adaa2de",
+      "permission_code": "master_data.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "01107301-c062-450b-aee7-48343634bb7b",
+      "role_id": "9a486f80-49bb-4a1c-a7da-0eaceb122cbe",
+      "role_code": "IT",
+      "permission_id": "b24651ed-dc84-47bc-821d-981f40d52b6a",
+      "permission_code": "permissions.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "6e6a2688-06ab-4c11-9970-86d8a4e013e2",
+      "role_id": "9a486f80-49bb-4a1c-a7da-0eaceb122cbe",
+      "role_code": "IT",
+      "permission_id": "b17d3a72-6cbb-4fa7-9d88-c36f70e65ca8",
+      "permission_code": "roles.assign",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "fa25f7bf-5920-4c74-b255-3ef870b01ead",
+      "role_id": "9a486f80-49bb-4a1c-a7da-0eaceb122cbe",
+      "role_code": "IT",
+      "permission_id": "a8d9ead4-69e2-4837-83cb-b98558740cd9",
+      "permission_code": "roles.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "ec02c7e3-7e87-4ccc-9314-c6e221185bcb",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "9d9d2886-15ae-4f0a-8aec-bf44632ab0b1",
+      "permission_code": "employees.approvals.documents.view",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "cdd14ca9-7f38-4e7b-9135-8d62ced58c6d",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "e6d16104-64ab-4670-a810-49b94e1779bc",
+      "permission_code": "employees.approvals.email.retry",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "3b6abbf6-9baf-4965-b92f-903ee0ee9f65",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "63e66a07-a552-4d5f-9e5a-b3a419151d46",
+      "permission_code": "employees.approvals.view",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "7767f30e-7db6-49af-bc0e-63f18d125868",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "b7e43c3e-0eda-4d06-a0cd-db37e02a56fb",
+      "permission_code": "employees.approve",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "0d72e833-3281-4058-985b-6fbcb46b2260",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "7fc04edb-c255-4363-936a-7d1b61700839",
+      "permission_code": "employees.credentials.regenerate",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "3ca6db79-5b49-493a-be32-e7cc9158b216",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "45ccdc49-1438-4699-93e5-f5c3784e047d",
+      "permission_code": "employees.documents.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "9f158a86-1d88-459a-84e9-08444de058ad",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "b8fa098c-2ae3-4de6-b3f9-a3ea2b5ba1d5",
+      "permission_code": "employees.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "4f3a0863-0f35-47f7-9329-6f7ddc6d7ea3",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "1e55165c-bba1-4956-a45c-1f5602087508",
+      "permission_code": "employees.reject",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "581d605c-a9c6-44e6-a7d4-94c9557ba9e6",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "784a8ff6-92d6-4ea5-b761-43335adaa2de",
+      "permission_code": "master_data.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "dd6a02d4-3a6b-4e39-ba41-454e75d0c531",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "b24651ed-dc84-47bc-821d-981f40d52b6a",
+      "permission_code": "permissions.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "cc9e4239-eb74-4696-af5d-cbe75f814cd1",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "b17d3a72-6cbb-4fa7-9d88-c36f70e65ca8",
+      "permission_code": "roles.assign",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "a9fd9a12-4ec9-4dfd-9cf8-5839965ac184",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "800fd85b-7046-426a-bf05-b0812370842d",
+      "permission_code": "roles.assign_super_admin",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "acbb0bb7-0f9a-4bbe-b9ab-afc0b8c21445",
+      "role_id": "f0d0e3e6-8182-4550-990c-07ea3e4427bf",
+      "role_code": "SUPER_ADMIN",
+      "permission_id": "a8d9ead4-69e2-4837-83cb-b98558740cd9",
+      "permission_code": "roles.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "cbc91b6e-87db-40dc-b8c1-33f8f7fc1ae6",
+      "role_id": "7705f79a-8ecc-43d8-b345-c0bf1d22c870",
+      "role_code": "TESTING",
+      "permission_id": "9d9d2886-15ae-4f0a-8aec-bf44632ab0b1",
+      "permission_code": "employees.approvals.documents.view",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "8c11ef39-4d14-4d61-855f-b6a17c6e28fe",
+      "role_id": "7705f79a-8ecc-43d8-b345-c0bf1d22c870",
+      "role_code": "TESTING",
+      "permission_id": "e6d16104-64ab-4670-a810-49b94e1779bc",
+      "permission_code": "employees.approvals.email.retry",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "9fc44e50-6d57-4cd5-b235-083255128cfa",
+      "role_id": "7705f79a-8ecc-43d8-b345-c0bf1d22c870",
+      "role_code": "TESTING",
+      "permission_id": "63e66a07-a552-4d5f-9e5a-b3a419151d46",
+      "permission_code": "employees.approvals.view",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "93589066-75d8-45e4-923e-4194ee48b482",
+      "role_id": "7705f79a-8ecc-43d8-b345-c0bf1d22c870",
+      "role_code": "TESTING",
+      "permission_id": "b7e43c3e-0eda-4d06-a0cd-db37e02a56fb",
+      "permission_code": "employees.approve",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "1b3c8433-4e76-4b8d-afae-eed008f83037",
+      "role_id": "7705f79a-8ecc-43d8-b345-c0bf1d22c870",
+      "role_code": "TESTING",
+      "permission_id": "7fc04edb-c255-4363-936a-7d1b61700839",
+      "permission_code": "employees.credentials.regenerate",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "65b1e6af-3d48-4091-b0a0-974452353831",
+      "role_id": "7705f79a-8ecc-43d8-b345-c0bf1d22c870",
+      "role_code": "TESTING",
+      "permission_id": "45ccdc49-1438-4699-93e5-f5c3784e047d",
+      "permission_code": "employees.documents.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "2c8cc55b-176a-4f00-8e87-defb88f6ad5e",
+      "role_id": "7705f79a-8ecc-43d8-b345-c0bf1d22c870",
+      "role_code": "TESTING",
+      "permission_id": "b8fa098c-2ae3-4de6-b3f9-a3ea2b5ba1d5",
+      "permission_code": "employees.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "a404b4f9-b9b9-461b-9112-aa4b8866a66a",
+      "role_id": "7705f79a-8ecc-43d8-b345-c0bf1d22c870",
+      "role_code": "TESTING",
+      "permission_id": "1e55165c-bba1-4956-a45c-1f5602087508",
+      "permission_code": "employees.reject",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "be5c88ff-f780-42f8-8206-b73099bbe48f",
+      "role_id": "7705f79a-8ecc-43d8-b345-c0bf1d22c870",
+      "role_code": "TESTING",
+      "permission_id": "784a8ff6-92d6-4ea5-b761-43335adaa2de",
+      "permission_code": "master_data.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "598e9f49-d41e-4d0b-a60d-ed84a7ff5b81",
+      "role_id": "7705f79a-8ecc-43d8-b345-c0bf1d22c870",
+      "role_code": "TESTING",
+      "permission_id": "b24651ed-dc84-47bc-821d-981f40d52b6a",
+      "permission_code": "permissions.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "f0443fd3-2433-4ca7-8d8d-1b5998e728b1",
+      "role_id": "7705f79a-8ecc-43d8-b345-c0bf1d22c870",
+      "role_code": "TESTING",
+      "permission_id": "b17d3a72-6cbb-4fa7-9d88-c36f70e65ca8",
+      "permission_code": "roles.assign",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "6d8b9d15-bae2-4896-8cb8-39357cb5916b",
+      "role_id": "7705f79a-8ecc-43d8-b345-c0bf1d22c870",
+      "role_code": "TESTING",
+      "permission_id": "a8d9ead4-69e2-4837-83cb-b98558740cd9",
+      "permission_code": "roles.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "6b4e02db-bf3c-41c5-9222-40eae545fd6c",
+      "role_id": "f2cbee32-b646-4fd6-ba21-8ec4e33af95e",
+      "role_code": "VENDOR",
+      "permission_id": "9d9d2886-15ae-4f0a-8aec-bf44632ab0b1",
+      "permission_code": "employees.approvals.documents.view",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "a1ea75a5-e420-4262-878d-82c24c8f85fb",
+      "role_id": "f2cbee32-b646-4fd6-ba21-8ec4e33af95e",
+      "role_code": "VENDOR",
+      "permission_id": "e6d16104-64ab-4670-a810-49b94e1779bc",
+      "permission_code": "employees.approvals.email.retry",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "6149f359-80d7-4eaf-b3d7-5709d1a892bf",
+      "role_id": "f2cbee32-b646-4fd6-ba21-8ec4e33af95e",
+      "role_code": "VENDOR",
+      "permission_id": "63e66a07-a552-4d5f-9e5a-b3a419151d46",
+      "permission_code": "employees.approvals.view",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "20e90e0e-a670-4e33-9dbd-4e9972fb753b",
+      "role_id": "f2cbee32-b646-4fd6-ba21-8ec4e33af95e",
+      "role_code": "VENDOR",
+      "permission_id": "b7e43c3e-0eda-4d06-a0cd-db37e02a56fb",
+      "permission_code": "employees.approve",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "997a9eb0-6711-4bdd-8725-205bf173a0a0",
+      "role_id": "f2cbee32-b646-4fd6-ba21-8ec4e33af95e",
+      "role_code": "VENDOR",
+      "permission_id": "7fc04edb-c255-4363-936a-7d1b61700839",
+      "permission_code": "employees.credentials.regenerate",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "a6285842-5d5e-4448-8c8d-5c17f7a79311",
+      "role_id": "f2cbee32-b646-4fd6-ba21-8ec4e33af95e",
+      "role_code": "VENDOR",
+      "permission_id": "45ccdc49-1438-4699-93e5-f5c3784e047d",
+      "permission_code": "employees.documents.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "d35cfc8c-649c-46c8-bcfb-9b97a6c0a215",
+      "role_id": "f2cbee32-b646-4fd6-ba21-8ec4e33af95e",
+      "role_code": "VENDOR",
+      "permission_id": "b8fa098c-2ae3-4de6-b3f9-a3ea2b5ba1d5",
+      "permission_code": "employees.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "23165763-5588-40c7-9408-e4b78620a4d6",
+      "role_id": "f2cbee32-b646-4fd6-ba21-8ec4e33af95e",
+      "role_code": "VENDOR",
+      "permission_id": "1e55165c-bba1-4956-a45c-1f5602087508",
+      "permission_code": "employees.reject",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "6e2aaa10-ecea-4012-b7a1-636dceb76b2f",
+      "role_id": "f2cbee32-b646-4fd6-ba21-8ec4e33af95e",
+      "role_code": "VENDOR",
+      "permission_id": "784a8ff6-92d6-4ea5-b761-43335adaa2de",
+      "permission_code": "master_data.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "5018eeb9-7b95-45c7-8472-d94c9c95da52",
+      "role_id": "f2cbee32-b646-4fd6-ba21-8ec4e33af95e",
+      "role_code": "VENDOR",
+      "permission_id": "b24651ed-dc84-47bc-821d-981f40d52b6a",
+      "permission_code": "permissions.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "6e5be30e-1108-46ae-9c88-995e398c2d07",
+      "role_id": "f2cbee32-b646-4fd6-ba21-8ec4e33af95e",
+      "role_code": "VENDOR",
+      "permission_id": "b17d3a72-6cbb-4fa7-9d88-c36f70e65ca8",
+      "permission_code": "roles.assign",
+      "created_at": "2026-12-01 10:52:07.440588"
+    },
+    {
+      "link_id": "bd7e269c-f7ac-4b63-b7f8-c87d9bfe91bc",
+      "role_id": "f2cbee32-b646-4fd6-ba21-8ec4e33af95e",
+      "role_code": "VENDOR",
+      "permission_id": "a8d9ead4-69e2-4837-83cb-b98558740cd9",
+      "permission_code": "roles.manage",
+      "created_at": "2026-12-01 10:52:07.440588"
+    }
+  ]
+}\n

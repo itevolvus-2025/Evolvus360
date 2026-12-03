@@ -2,6 +2,7 @@
 
 from app.models.hrms import (
     Department,
+    Designation,
     EmailDispatchOutbox,
     EmployeeApprovalDecision,
     EmployeeBankDetails,
@@ -19,12 +20,20 @@ from app.models.hrms import (
     RolePermission,
     User,
     UserRole,
+    UserType,
+)
+from app.models.project import (
+    Project,
+    ProjectAssignmentHistory,
+    ProjectManager,
+    ProjectMember,
 )
 
 __all__ = [
     "EmployeeApprovalDecision",
     "EmailDispatchOutbox",
     "User",
+    "UserType",
     "Role",
     "Permission",
     "UserRole",
@@ -37,7 +46,12 @@ __all__ = [
     "EmployeeDocuments",
     "EmployeeSkillsAndInterests",
     "Department",
+    "Designation",
     "Entity",
     "OnboardingInvitation",
     "PasswordResetToken",
+    "Project",
+    "ProjectManager",
+    "ProjectMember",
+    "ProjectAssignmentHistory",
 ]

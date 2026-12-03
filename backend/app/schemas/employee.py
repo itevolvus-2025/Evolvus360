@@ -40,6 +40,8 @@ class EmployeeCreate(BaseModel):
     department_id: UUID
     role_id: UUID
     designation: str = Field(max_length=150)
+    designation_id: UUID | None = None
+    reporting_manager_employee_id: UUID | None = None
     entity_id: UUID
     location: str = Field(max_length=150)
     company_email: EmailStr | None = None
@@ -104,6 +106,8 @@ class EmployeeUpdate(BaseModel):
     department_id: UUID | None = None
     role_id: UUID | None = None
     designation: str | None = Field(default=None, min_length=1, max_length=150)
+    designation_id: UUID | None = None
+    reporting_manager_employee_id: UUID | None = None
     entity_id: UUID | None = None
     location: str | None = Field(default=None, max_length=150)
     company_email: EmailStr | None = None
