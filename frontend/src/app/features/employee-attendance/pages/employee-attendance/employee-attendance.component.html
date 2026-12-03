@@ -1,0 +1,293 @@
+<div class="employee-attendance-page">
+  <!-- Hidden Excel File Input Triggered from Topbar Upload Excel Button -->
+  <input
+    #excelInput
+    type="file"
+    accept=".xlsx,.xls,.csv"
+    hidden
+    (change)="onExcelSelected($event)"
+  />
+
+  <!-- 1. Top 3 KPI Summary Cards -->
+  <section class="attendance-kpi-grid" aria-label="Attendance summary cards">
+    <article class="attendance-kpi-card">
+      <div class="kpi-left">
+        <span class="kpi-value">{{ totalEmployeesCount() }}</span>
+        <span class="kpi-label">Total Employees</span>
+      </div>
+      <div class="kpi-icon-badge">
+        <app-icon name="users" [size]="18" color="#2563EB" />
+      </div>
+    </article>
+
+    <article class="attendance-kpi-card">
+      <div class="kpi-left">
+        <span class="kpi-value">{{ presentTodayCount() }}</span>
+        <span class="kpi-label">Present Today</span>
+      </div>
+      <div class="kpi-icon-badge">
+        <app-icon name="check-circle" [size]="18" color="#2563EB" />
+      </div>
+    </article>
+
+    <article class="attendance-kpi-card">
+      <div class="kpi-left">
+        <span class="kpi-value">{{ onLeaveOrAbsentCount() }}</span>
+        <span class="kpi-label">On Leave/Absent</span>
+      </div>
+      <div class="kpi-icon-badge">
+        <app-icon name="alert-circle" [size]="18" color="#2563EB" />
+      </div>
+    </article>
+  </section>
+
+  <!-- 2. Weekly Attendance Common Table -->
+  <section class="attendance-table-section">
+    <app-data-table
+      [searchable]="true"
+      searchPlaceholder="Search by Employee name..."
+      [searchQuery]="searchQuery()"
+      (searchQueryChange)="onSearchChange($event)"
+      [showToolbar]="true"
+      [showPagination]="true"
+      [pageSize]="pageSize"
+      [currentPage]="currentPage()"
+      [totalItems]="filteredRecords().length"
+      itemLabel="users"
+      (pageChange)="currentPage.set($event)"
+    >
+      <!-- Toolbar Right: Week Range Navigator -->
+      <div table-actions class="week-navigator">
+        <button
+          type="button"
+          class="week-nav-btn"
+          title="Previous Week"
+          (click)="shiftWeek(-1)"
+        >
+          <app-icon name="chevron-left" [size]="14" color="#475569" />
+        </button>
+
+        <div class="week-range-pill">
+          <app-icon name="calendar" [size]="15" color="#2563EB" />
+          <span>{{ weekRangeLabel() }}</span>
+        </div>
+
+        <button
+          type="button"
+          class="week-nav-btn"
+          title="Next Week"
+          (click)="shiftWeek(1)"
+        >
+          <app-icon name="chevron-right" [size]="14" color="#475569" />
+        </button>
+      </div>
+
+      <thead>
+        <tr>
+          <th style="min-width: 195px;">EMPLOYEE</th>
+          <th style="min-width: 90px;">PROJECT</th>
+          @for (dayCol of weekDayHeaders(); track dayCol.index) {
+            <th style="text-align: center; min-width: 92px;">{{ dayCol.label }}</th>
+          }
+          <th style="text-align: center; min-width: 76px;">ACTION</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (emp of paginatedRecords(); track emp.id) {
+          <tr>
+            <!-- Employee Avatar + Name + Code/Role -->
+            <td>
+              <div class="employee-cell">
+                <span
+                  class="employee-avatar"
+                  [style.background-color]="emp.avatarBg"
+                  [style.color]="emp.avatarColor"
+                >
+                  {{ emp.initials }}
+                </span>
+                <div class="employee-meta">
+                  <span class="employee-name">{{ emp.name }}</span>
+                  <span class="employee-sub">{{ emp.code }} &bull; {{ emp.role }}</span>
+                </div>
+              </div>
+            </td>
+
+            <!-- Project Pill -->
+            <td>
+              <span
+                class="project-pill"
+                [class.project-beta]="emp.project === 'Beta'"
+              >
+                {{ emp.project }}
+              </span>
+            </td>
+
+            <!-- 7 Day Attendance Pills -->
+            @for (dayStatus of emp.days; track $index) {
+              <td style="text-align: center;">
+                <span
+                  class="day-status-pill"
+                  [class.st-present]="dayStatus === 'Present'"
+                  [class.st-half]="dayStatus === 'Half'"
+                  [class.st-absent]="dayStatus === 'Absent'"
+                  [class.st-leave]="dayStatus === 'Leave'"
+                  [class.st-weekoff]="dayStatus === 'Week off'"
+                >
+                  {{ dayStatus }}
+                </span>
+              </td>
+            }
+
+            <!-- Edit / Request Correction Action -->
+            <td style="text-align: center;">
+              <button
+                type="button"
+                class="table-action-icon-btn"
+                title="Request Correction"
+                (click)="openCorrectionModal(emp)"
+              >
+                <app-icon name="edit" [size]="17" color="#2563EB" />
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr class="empty-row">
+            <td colspan="10" class="empty-cell">
+              <p>No employee attendance records found.</p>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </app-data-table>
+  </section>
+
+  <!-- 3. Bottom Legend Footer Card -->
+  <section class="attendance-legend-card" aria-label="Attendance status legend">
+    <div class="legend-items-row">
+      <span class="legend-heading">Legend:</span>
+
+      <span class="legend-item">
+        <span class="legend-dot dot-present"></span>
+        <span>Present (P)</span>
+      </span>
+
+      <span class="legend-item">
+        <span class="legend-dot dot-absent"></span>
+        <span>Absent (A)</span>
+      </span>
+
+      <span class="legend-item">
+        <span class="legend-dot dot-half"></span>
+        <span>Half Day (HD)</span>
+      </span>
+
+      <span class="legend-item">
+        <span class="legend-dot dot-leave"></span>
+        <span>Approved Leave (L)</span>
+      </span>
+
+      <span class="legend-item">
+        <span class="legend-dot dot-weekoff"></span>
+        <span>Weekend Off (WO)</span>
+      </span>
+    </div>
+
+    <span class="sync-timestamp">
+      Last synchronized today at {{ lastSynced() }}
+    </span>
+  </section>
+
+  <!-- 4. Request Correction Modal -->
+  @if (editingEmployee(); as emp) {
+    <div class="correction-modal-backdrop" (click)="closeCorrectionModal()">
+      <div
+        class="correction-modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="correctionModalTitle"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="modal-header-row">
+          <div class="modal-header-left">
+            <div class="modal-icon-badge">
+              <app-icon name="edit" [size]="18" color="#2563EB" />
+            </div>
+            <div class="modal-title-col">
+              <h3 id="correctionModalTitle" class="modal-title">Request Correction</h3>
+              <p class="modal-subtitle">
+                Update the time and date for attendance &bull; <strong>{{ emp.name }}</strong>
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="modal-close-btn"
+            aria-label="Close modal"
+            (click)="closeCorrectionModal()"
+          >
+            <app-icon name="close" [size]="16" color="#64748B" />
+          </button>
+        </div>
+
+        <div class="modal-form-body">
+          <!-- Day Date Field -->
+          <div class="modal-field-group">
+            <label class="modal-field-label" for="correctionDayInput">
+              <app-icon name="calendar" [size]="14" color="#2563EB" />
+              <span>Day</span>
+            </label>
+            <input
+              id="correctionDayInput"
+              type="date"
+              class="modal-field-input"
+              [value]="correctionDate()"
+              (input)="correctionDate.set($any($event.target).value)"
+            />
+          </div>
+
+          <!-- In Time & Out Time 2-Column Grid -->
+          <div class="time-fields-2col">
+            <div class="modal-field-group">
+              <label class="modal-field-label" for="correctionInTime">
+                <app-icon name="clock" [size]="14" color="#2563EB" />
+                <span>In Time</span>
+              </label>
+              <input
+                id="correctionInTime"
+                type="time"
+                class="modal-field-input"
+                [value]="correctionInTime()"
+                (input)="correctionInTime.set($any($event.target).value)"
+              />
+            </div>
+
+            <div class="modal-field-group">
+              <label class="modal-field-label" for="correctionOutTime">
+                <app-icon name="clock" [size]="14" color="#2563EB" />
+                <span>Out Time</span>
+              </label>
+              <input
+                id="correctionOutTime"
+                type="time"
+                class="modal-field-input"
+                [value]="correctionOutTime()"
+                (input)="correctionOutTime.set($any($event.target).value)"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer-actions">
+          <app-button variant="outline" (click)="closeCorrectionModal()">
+            Cancel
+          </app-button>
+          <app-button variant="primary" (click)="saveCorrection()">
+            <app-icon name="check-circle" [size]="14" color="#FFFFFF" />
+            <span>Save Changes</span>
+          </app-button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

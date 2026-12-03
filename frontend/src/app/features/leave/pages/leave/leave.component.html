@@ -1,0 +1,343 @@
+<div class="leave-management-page">
+  <!-- 1. Top 4 KPI Cards Row -->
+  <section class="leave-kpi-row" aria-label="Leave summary metrics">
+    @for (card of kpiCards; track card.key) {
+      <article class="kpi-stat-card">
+        <div class="kpi-left">
+          <span class="kpi-count">{{ card.count }}</span>
+          <span class="kpi-title">{{ card.label }}</span>
+        </div>
+
+        <div class="kpi-icon-box">
+          <app-icon [name]="card.icon" [size]="18" color="#2563EB" />
+        </div>
+      </article>
+    }
+  </section>
+
+  <!-- 2. Schedule Filter Tabs Row -->
+  <nav class="schedule-tabs-bar" aria-label="Leave schedule tabs">
+    <button
+      type="button"
+      class="schedule-tab-btn"
+      [class.active]="activeTab() === 'All'"
+      (click)="setTab('All')"
+    >
+      All ({{ allCount() }})
+    </button>
+
+    <button
+      type="button"
+      class="schedule-tab-btn"
+      [class.active]="activeTab() === 'Full Day'"
+      (click)="setTab('Full Day')"
+    >
+      Full Day ({{ fullDayCount() }})
+    </button>
+
+    <button
+      type="button"
+      class="schedule-tab-btn"
+      [class.active]="activeTab() === 'Half Day'"
+      (click)="setTab('Half Day')"
+    >
+      Half Day ({{ halfDayCount() }})
+    </button>
+
+    <button
+      type="button"
+      class="schedule-tab-btn"
+      [class.active]="activeTab() === 'Work From Home'"
+      (click)="setTab('Work From Home')"
+    >
+      Work From Home ({{ wfhCount() }})
+    </button>
+  </nav>
+
+  <!-- 3. Leave Activity Common Table -->
+  <section class="leave-activity-section">
+    <app-data-table
+      title="Leave Activity"
+      [searchable]="true"
+      searchPlaceholder="Search users by name, role, email..."
+      [searchQuery]="searchQuery()"
+      (searchQueryChange)="onSearchChange($event)"
+      [showToolbar]="true"
+      [showPagination]="true"
+      [pageSize]="pageSize"
+      [currentPage]="currentPage()"
+      [totalItems]="filteredRecords().length"
+      itemLabel="users"
+      (pageChange)="currentPage.set($event)"
+    >
+      <!-- Toolbar Right Filter Action using Common Button -->
+      <div table-actions class="filter-dropdown-wrapper">
+        <app-button
+          variant="outline"
+          size="sm"
+          (click)="toggleFilterMenu($event)"
+        >
+          <app-icon name="filter-lines" [size]="14" color="#2563EB" />
+          <span>{{ statusFilter() === 'All' ? 'Filter' : statusFilter() }}</span>
+        </app-button>
+
+        @if (showFilterMenu()) {
+          <div class="filter-popover" (click)="$event.stopPropagation()" role="menu">
+            @for (opt of statusOptions; track opt) {
+              <button
+                type="button"
+                class="filter-popover-item"
+                [class.selected]="statusFilter() === opt"
+                (click)="setStatusFilter(opt)"
+              >
+                <span>{{ opt }}</span>
+                @if (statusFilter() === opt) {
+                  <app-icon name="check" [size]="13" color="#2563EB" />
+                }
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <thead>
+        <tr>
+          <th style="width: 22%;">EMPLOYEE NAME</th>
+          <th style="width: 15%;">LEAVE TYPE</th>
+          <th style="width: 14%;">SUBMIT DATE</th>
+          <th style="width: 16%;">PERIOD</th>
+          <th style="width: 11%;">DURATION</th>
+          <th style="width: 12%; text-align: center;">STATUS</th>
+          <th style="width: 10%; text-align: center;">ACTION</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of paginatedRecords(); track item.id) {
+          <tr>
+            <!-- Employee Identity -->
+            <td>
+              <div class="employee-cell">
+                <span
+                  class="employee-avatar"
+                  [style.background-color]="item.avatarBg"
+                  [style.color]="item.avatarColor"
+                >
+                  {{ item.initials }}
+                </span>
+                <div class="employee-meta">
+                  <span class="employee-name">{{ item.employeeName }}</span>
+                  <span class="employee-code">{{ item.employeeCode }}</span>
+                </div>
+              </div>
+            </td>
+
+            <!-- Leave Type -->
+            <td class="cell-leave-type">{{ item.leaveType }}</td>
+
+            <!-- Submit Date -->
+            <td class="cell-submit-date">{{ item.submitDate }}</td>
+
+            <!-- Period -->
+            <td class="cell-period">{{ item.period }}</td>
+
+            <!-- Duration -->
+            <td class="cell-duration">{{ item.duration }}</td>
+
+            <!-- Status Pill -->
+            <td style="text-align: center;">
+              <span
+                class="status-pill"
+                [class.status-approved]="item.status === 'Approved'"
+                [class.status-pending]="item.status === 'Pending'"
+                [class.status-rejected]="item.status === 'Rejected'"
+              >
+                {{ item.status }}
+              </span>
+            </td>
+
+            <!-- Action -->
+            <td style="text-align: center;">
+              <button
+                type="button"
+                class="table-action-icon-btn"
+                title="View Leave Application Details"
+                (click)="openDetailsModal(item)"
+              >
+                <app-icon name="eye" [size]="18" color="#2563EB" />
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr class="empty-row">
+            <td colspan="7" class="empty-cell">
+              <p>No leave applications found matching your criteria.</p>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </app-data-table>
+  </section>
+
+  <!-- 4. Leave Application Details Modal -->
+  @if (selectedApplication(); as app) {
+    <div class="details-modal-backdrop" (click)="closeDetailsModal()">
+      <div
+        class="details-modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="leaveDetailsModalTitle"
+        (click)="$event.stopPropagation()"
+      >
+        <!-- Header -->
+        <div class="modal-header-row">
+          <div class="modal-title-group">
+            <div class="modal-doc-badge">
+              <app-icon name="file-text" [size]="18" color="#2563EB" />
+            </div>
+            <h3 id="leaveDetailsModalTitle" class="modal-title">
+              Leave Application Details
+            </h3>
+          </div>
+
+          <button
+            type="button"
+            class="modal-close-btn"
+            aria-label="Close modal"
+            (click)="closeDetailsModal()"
+          >
+            <app-icon name="close" [size]="16" color="#64748B" />
+          </button>
+        </div>
+
+        <div class="modal-body-stack">
+          <!-- Employee Identity Summary Card -->
+          <div class="employee-summary-card">
+            <div class="summary-left">
+              <div class="summary-avatar">{{ app.initials }}</div>
+              <div class="summary-info">
+                <div class="summary-name-row">
+                  <span class="summary-name">{{ app.employeeName }}</span>
+                  <span class="summary-code-pill">{{ app.employeeCode }}</span>
+                </div>
+                <span class="summary-role-dept">
+                  {{ app.designation }} &bull; {{ app.department }}
+                </span>
+              </div>
+            </div>
+
+            <div class="summary-right">
+              <span
+                class="modal-status-pill"
+                [class.status-approved]="app.status === 'Approved'"
+                [class.status-pending]="app.status === 'Pending'"
+                [class.status-rejected]="app.status === 'Rejected'"
+              >
+                <span class="pill-dot"></span>
+                <span>{{ app.status === 'Pending' ? 'Pending Approval' : app.status }}</span>
+              </span>
+              <span class="summary-submitted-at">{{ app.submittedAt }}</span>
+            </div>
+          </div>
+
+          <!-- 3 Meta Tiles -->
+          <div class="meta-tiles-grid">
+            <div class="meta-tile-card">
+              <span class="tile-label">Leave Type</span>
+              <span class="tile-value">{{ app.leaveType }}</span>
+            </div>
+
+            <div class="meta-tile-card">
+              <span class="tile-label">Schedule</span>
+              <span
+                class="tile-value schedule-text"
+                [class.is-half]="app.schedule === 'Half Day'"
+                [class.is-wfh]="app.schedule === 'Work From Home'"
+              >
+                <span class="schedule-dot"></span>
+                <span>{{ app.schedule }}</span>
+              </span>
+            </div>
+
+            <div class="meta-tile-card">
+              <span class="tile-label">Duration</span>
+              <span class="tile-value">{{ app.durationWorkingDays }}</span>
+            </div>
+          </div>
+
+          <!-- Requested Period & Return to Office -->
+          <div class="period-summary-card">
+            <div class="period-left">
+              <div class="period-icon-box">
+                <app-icon name="calendar" [size]="16" color="#2563EB" />
+              </div>
+              <div class="period-text">
+                <span class="period-label">Requested Period</span>
+                <span class="period-value">{{ app.period }}</span>
+              </div>
+            </div>
+
+            <div class="period-divider"></div>
+
+            <div class="period-right">
+              <span class="period-label">Return to Office</span>
+              <span class="period-value">{{ app.returnDate }}</span>
+            </div>
+          </div>
+
+          <!-- Justification / Reason -->
+          <div class="modal-section-block">
+            <span class="section-caption">EMPLOYEE JUSTIFICATION / REASON</span>
+            <div class="justification-box">
+              {{ app.reason }}
+            </div>
+          </div>
+
+          <!-- Supporting Document -->
+          @if (app.attachment; as doc) {
+            <div class="modal-section-block">
+              <span class="section-caption">ATTACHED SUPPORTING DOCUMENT (1)</span>
+              <div class="attachment-card">
+                <div class="attachment-left">
+                  <span class="pdf-badge">PDF</span>
+                  <div class="attachment-meta">
+                    <div class="attachment-name-row">
+                      <span class="attachment-name">{{ doc.fileName }}</span>
+                      <app-icon name="check-circle" [size]="14" color="#16A34A" />
+                    </div>
+                    <span class="attachment-sub">{{ doc.meta }}</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  class="attachment-download-btn"
+                  title="Download Attachment"
+                  (click)="downloadAttachment(doc.fileName)"
+                >
+                  <app-icon name="download" [size]="15" color="#64748B" />
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+
+        <!-- Footer Actions -->
+        <div class="modal-footer-actions">
+          @if (app.status === 'Pending') {
+            <app-button variant="danger-outline" (click)="rejectSelected()">
+              Reject Request
+            </app-button>
+            <app-button variant="primary" (click)="approveSelected()">
+              <app-icon name="check" [size]="14" color="#FFFFFF" />
+              <span>Approve Leave</span>
+            </app-button>
+          } @else {
+            <app-button variant="secondary" (click)="closeDetailsModal()">
+              Close
+            </app-button>
+          }
+        </div>
+      </div>
+    </div>
+  }
+</div>

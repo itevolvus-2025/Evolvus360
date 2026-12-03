@@ -1,131 +1,273 @@
-<div class="projects-container">
-  <!-- Stats Cards Row -->
-  <section class="stats-row">
-    <div class="stat-card">
-      <div class="stat-meta">
-        <span class="stat-value">{{ projects().length }}</span>
-        <span class="stat-label">Total Projects</span>
-      </div>
-      <div class="stat-icon-wrap stat-icon-blue">
-        <app-icon name="folder" [size]="20" color="#2563EB" />
-      </div>
-    </div>
+<div class="projects-management-page">
+  <!-- 1. Top 3 KPI Summary Cards -->
+  <section class="projects-kpi-grid" aria-label="Project summary cards">
+    <article class="project-kpi-card">
+      <span class="kpi-value">{{ totalProjectsCount() | number: '2.0-0' }}</span>
+      <span class="kpi-label">Total Project</span>
+    </article>
 
-    <div class="stat-card">
-      <div class="stat-meta">
-        <span class="stat-value">{{ activeProjectsCount() }}</span>
-        <span class="stat-label">Active / In Progress</span>
-      </div>
-      <div class="stat-icon-wrap stat-icon-green">
-        <app-icon name="check-circle" [size]="20" color="#10B981" />
-      </div>
-    </div>
+    <article class="project-kpi-card">
+      <span class="kpi-value">{{ activeProjectsCount() | number: '2.0-0' }}</span>
+      <span class="kpi-label">Active Project</span>
+    </article>
 
-    <div class="stat-card">
-      <div class="stat-meta">
-        <span class="stat-value">{{ planningProjectsCount() }}</span>
-        <span class="stat-label">Planning Phase</span>
-      </div>
-      <div class="stat-icon-wrap stat-icon-purple">
-        <app-icon name="clock" [size]="20" color="#8B5CF6" />
-      </div>
-    </div>
-
-    <div class="stat-card">
-      <div class="stat-meta">
-        <span class="stat-value">{{ completedProjectsCount() }}</span>
-        <span class="stat-label">Completed Delivery</span>
-      </div>
-      <div class="stat-icon-wrap stat-icon-gray">
-        <app-icon name="check-circle" [size]="20" color="#64748B" />
-      </div>
-    </div>
+    <article class="project-kpi-card">
+      <span class="kpi-value">{{ completedProjectsCount() | number: '2.0-0' }}</span>
+      <span class="kpi-label">Completed Project</span>
+    </article>
   </section>
 
-  <!-- Filter & Search Toolbar -->
-  <section class="filter-toolbar">
-    <div class="search-wrap">
-      <app-icon name="search" [size]="16" color="#94A3B8" class="search-icon" />
-      <input
-        type="text"
-        class="search-input"
-        placeholder="Search projects by name, code, client, or team lead..."
-        [value]="searchQuery()"
-        (input)="searchQuery.set($any($event.target).value)"
-      />
-    </div>
+  <!-- 2. Projects Common Table -->
+  <section class="projects-table-section">
+    <app-data-table
+      [searchable]="true"
+      searchPlaceholder="Search projects by name, manager..."
+      [searchQuery]="searchQuery()"
+      (searchQueryChange)="onSearchChange($event)"
+      [showToolbar]="true"
+      [showPagination]="true"
+      [pageSize]="pageSize"
+      [currentPage]="currentPage()"
+      [totalItems]="filteredProjects().length"
+      itemLabel="projects"
+      (pageChange)="currentPage.set($event)"
+    >
+      <!-- Toolbar Right: Filter Button -->
+      <div table-actions class="filter-dropdown-wrapper">
+        <app-button
+          variant="outline"
+          size="sm"
+          (click)="toggleFilterMenu($event)"
+        >
+          <app-icon name="filter-lines" [size]="14" color="#2563EB" />
+          <span>{{ statusFilter() === 'All' ? 'Filter' : statusFilter() }}</span>
+        </app-button>
 
-    <div class="filter-actions">
-      <app-dropdown
-        [options]="statusOptions"
-        [value]="statusFilter()"
-        (valueChange)="statusFilter.set($event)"
-        variant="filter"
-        width="160px"
-      />
-    </div>
-  </section>
-
-  <!-- Projects Grid -->
-  <section class="projects-grid">
-    @for (project of filteredProjects(); track project.id) {
-      <div class="project-card">
-        <div class="card-header">
-          <div class="project-title-area">
-            <span class="project-code">{{ project.code }}</span>
-            <h3 class="project-name">{{ project.name }}</h3>
-            <span class="client-name">Client: {{ project.client }}</span>
+        @if (showFilterMenu()) {
+          <div class="filter-popover" (click)="$event.stopPropagation()" role="menu">
+            @for (opt of statusOptions; track opt) {
+              <button
+                type="button"
+                class="filter-popover-item"
+                [class.selected]="statusFilter() === opt"
+                (click)="setStatusFilter(opt)"
+              >
+                <span>{{ opt }}</span>
+                @if (statusFilter() === opt) {
+                  <app-icon name="check" [size]="13" color="#2563EB" />
+                }
+              </button>
+            }
           </div>
-          <span
-            class="status-pill"
-            [class.status-in-progress]="project.status === 'In Progress'"
-            [class.status-completed]="project.status === 'Completed'"
-            [class.status-planning]="project.status === 'Planning'"
-            [class.status-on-hold]="project.status === 'On Hold'"
+        }
+      </div>
+
+      <thead>
+        <tr>
+          <th style="width: 24%;">PROJECT NAME</th>
+          <th style="width: 20%;">PROJECT MANAGER</th>
+          <th style="width: 20%;">TIMELINE</th>
+          <th style="width: 16%;">ASSIGNED EMPLOYEES</th>
+          <th style="width: 10%; text-align: center;">STATUS</th>
+          <th style="width: 10%; text-align: center;">ACTIONS</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (project of paginatedProjects(); track project.id) {
+          <tr>
+            <!-- Project Name -->
+            <td class="cell-project-name">{{ project.name }}</td>
+
+            <!-- Project Manager Pills -->
+            <td>
+              <div class="manager-pills-wrap">
+                @for (mgr of project.managers; track mgr) {
+                  <span class="manager-pill">{{ mgr }}</span>
+                } @empty {
+                  <span class="muted-dash">—</span>
+                }
+              </div>
+            </td>
+
+            <!-- Timeline -->
+            <td class="cell-timeline">{{ project.timelineDisplay }}</td>
+
+            <!-- Assigned Employees Overlapping Avatar Stack -->
+            <td>
+              @if (project.allocations.length > 0) {
+                <div class="avatar-stack">
+                  @for (emp of project.allocations.slice(0, 4); track emp.id) {
+                    <span
+                      class="stack-avatar"
+                      [style.background-color]="emp.avatarBg"
+                      [style.color]="emp.avatarColor"
+                      [title]="emp.employeeName"
+                    >
+                      {{ emp.initials }}
+                    </span>
+                  }
+                  @if (project.allocations.length > 4) {
+                    <span class="stack-avatar stack-more">
+                      +{{ project.allocations.length - 4 }}
+                    </span>
+                  }
+                </div>
+              } @else {
+                <span class="no-members-note">Unassigned</span>
+              }
+            </td>
+
+            <!-- Status Pill -->
+            <td style="text-align: center;">
+              <span
+                class="project-status-pill"
+                [class.status-active]="project.status === 'Active'"
+                [class.status-completed]="project.status === 'Completed'"
+              >
+                {{ project.status }}
+              </span>
+            </td>
+
+            <!-- Actions: Edit Project & Assign Employee -->
+            <td style="text-align: center;">
+              <div class="project-actions-row">
+                <a
+                  [routerLink]="['/projects/edit', project.id]"
+                  class="table-action-icon-btn"
+                  title="Edit Project"
+                >
+                  <app-icon name="edit" [size]="17" color="#2563EB" />
+                </a>
+
+                <button
+                  type="button"
+                  class="table-action-icon-btn"
+                  title="Assign Employee"
+                  (click)="openAssignModal(project)"
+                >
+                  <app-icon name="user-plus" [size]="17" color="#2563EB" />
+                </button>
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          <tr class="empty-row">
+            <td colspan="6" class="empty-cell">
+              <p>No projects match your current filter.</p>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </app-data-table>
+  </section>
+
+  <!-- 3. Assign Employee Modal -->
+  @if (assigningProject(); as project) {
+    <div class="assign-modal-backdrop" (click)="closeAssignModal()">
+      <div
+        class="assign-modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="assignEmployeeTitle"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="assign-modal-header">
+          <div class="assign-title-col">
+            <h3 id="assignEmployeeTitle" class="assign-modal-title">Assign Employee</h3>
+            <p class="assign-modal-subtitle">
+              Select employee(s) to assign for <strong>{{ project.name }}</strong>.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            class="assign-close-btn"
+            aria-label="Close modal"
+            (click)="closeAssignModal()"
           >
-            {{ project.status }}
+            <app-icon name="close" [size]="15" color="#64748B" />
+          </button>
+        </div>
+
+        <!-- Search Input -->
+        <div class="assign-search-wrap">
+          <app-icon name="search" [size]="15" color="#94A3B8" class="assign-search-icon" />
+          <input
+            type="text"
+            class="assign-search-input"
+            placeholder="Search employee..."
+            [value]="employeeSearchQuery()"
+            (input)="employeeSearchQuery.set($any($event.target).value)"
+          />
+        </div>
+
+        <!-- Selectable Employee Table -->
+        <div class="assign-table-wrap">
+          <table class="assign-employee-table">
+            <thead>
+              <tr>
+                <th style="width: 44px; text-align: center;">
+                  <input
+                    type="checkbox"
+                    class="assign-checkbox"
+                    [checked]="areAllFilteredSelected()"
+                    (change)="toggleSelectAllFiltered()"
+                    aria-label="Select all employees"
+                  />
+                </th>
+                <th>Employee Name</th>
+                <th>Employee ID</th>
+                <th>Designation</th>
+                <th>Department</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (emp of filteredDirectoryEmployees(); track emp.id) {
+                <tr
+                  class="assign-row"
+                  [class.selected]="isEmployeeSelected(emp.employeeCode)"
+                  (click)="toggleEmployeeSelection(emp.employeeCode)"
+                >
+                  <td style="text-align: center;" (click)="$event.stopPropagation()">
+                    <input
+                      type="checkbox"
+                      class="assign-checkbox"
+                      [checked]="isEmployeeSelected(emp.employeeCode)"
+                      (change)="toggleEmployeeSelection(emp.employeeCode)"
+                      [attr.aria-label]="'Select ' + emp.name"
+                    />
+                  </td>
+                  <td class="emp-name-col">{{ emp.name }}</td>
+                  <td class="emp-id-col">{{ emp.employeeCode }}</td>
+                  <td>{{ emp.designation }}</td>
+                  <td>{{ emp.department }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5" class="assign-empty-row">No matching employees found.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Footer -->
+        <div class="assign-modal-footer">
+          <span class="selected-counter-text">
+            {{ selectedEmployeeCodes().length }}
+            {{ selectedEmployeeCodes().length === 1 ? 'employee' : 'employees' }} selected
           </span>
-        </div>
 
-        <div class="card-progress">
-          <div class="progress-labels">
-            <span class="progress-title">Progress</span>
-            <span class="progress-val">{{ project.progress }}%</span>
-          </div>
-          <div class="progress-bar-track">
-            <div
-              class="progress-bar-fill"
-              [style.width.%]="project.progress"
-              [class.bg-green]="project.progress === 100"
-            ></div>
-          </div>
-        </div>
-
-        <div class="card-meta-grid">
-          <div class="meta-item">
-            <span class="meta-label">Team Lead</span>
-            <span class="meta-val">{{ project.lead }}</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">Team Size</span>
-            <span class="meta-val">{{ project.teamSize }} members</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">Due Date</span>
-            <span class="meta-val">{{ project.dueDate }}</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">Budget</span>
-            <span class="meta-val">{{ project.budget }}</span>
+          <div class="assign-footer-btns">
+            <app-button variant="outline" (click)="closeAssignModal()">
+              Cancel
+            </app-button>
+            <app-button variant="primary" (click)="confirmAssignEmployees()">
+              Assign Employee
+            </app-button>
           </div>
         </div>
       </div>
-    } @empty {
-      <div class="empty-state">
-        <app-icon name="folder" [size]="40" color="#94A3B8" />
-        <h4 class="empty-title">No projects match criteria</h4>
-        <p class="empty-desc">Try clearing your filters or search keywords.</p>
-      </div>
-    }
-  </section>
+    </div>
+  }
 </div>

@@ -1,167 +1,286 @@
-<div class="leave-request-container">
-  <!-- Leave Balances Cards -->
-  <section class="balances-row">
-    @for (bal of leaveBalances; track bal.type) {
-      <div class="balance-card">
-        <div class="balance-meta">
-          <span class="balance-type">{{ bal.type }}</span>
-          <div class="balance-values">
-            <span class="days-remaining">{{ bal.remaining }}</span>
-            <span class="days-label">days remaining</span>
+<div class="leave-request-page">
+  <!-- 8 Leave Summary & KPI Cards (2 rows x 4 columns) -->
+  <section class="leave-kpi-grid" aria-label="Leave summary cards">
+    @for (card of summaryCards; track card.key) {
+      <article class="leave-kpi-card">
+        <div class="kpi-left">
+          <div class="kpi-value-row">
+            <span class="kpi-count">{{ card.count }}</span>
+            <span class="kpi-meta">{{ card.meta }}</span>
           </div>
-          <span class="quota-note">{{ bal.used }} used of {{ bal.total }} days quota</span>
+          <span class="kpi-label">{{ card.label }}</span>
         </div>
-        <div class="balance-badge" [style.background-color]="bal.color + '15'" [style.color]="bal.color">
-          <app-icon [name]="bal.icon" [size]="20" [color]="bal.color" />
+
+        <div
+          class="kpi-icon-badge"
+          [style.background-color]="card.iconBg"
+          [style.color]="card.iconColor"
+        >
+          <app-icon [name]="card.icon" [size]="18" [color]="card.iconColor" />
         </div>
-      </div>
+      </article>
     }
   </section>
 
-  <!-- Toolbar / Action Bar -->
-  <section class="request-toolbar">
-    <div class="toolbar-info">
-      <h2 class="section-heading">My Leave Applications</h2>
-      <p class="section-subheading">Track your pending requests and leave history</p>
-    </div>
+  <!-- Middle 2-Column Section: Upcoming Holidays & Leave Policy Rules -->
+  <section class="info-panels-grid">
+    <!-- Left Card: Upcoming Holidays -->
+    <article class="info-card">
+      <div class="info-card-header">
+        <h2 class="info-card-title">Upcoming Holidays</h2>
+        <button
+          type="button"
+          class="pdf-download-btn"
+          (click)="downloadPdf('Upcoming Holidays')"
+        >
+          <app-icon name="download" [size]="13" color="#2563EB" />
+          <span>Download Pdf</span>
+        </button>
+      </div>
 
-    <button type="button" class="btn-new-request" (click)="openApplyModal()">
-      <app-icon name="plus" [size]="14" color="#FFFFFF" />
-      <span>Apply for Leave</span>
-    </button>
+      <div class="info-card-list">
+        @for (holiday of upcomingHolidays; track holiday.id) {
+          <div class="holiday-item-row">
+            <div class="holiday-left">
+              <div class="holiday-date-box" [attr.data-theme]="holiday.theme">
+                <span class="holiday-month">{{ holiday.month }}</span>
+                <span class="holiday-day">{{ holiday.day }}</span>
+              </div>
+
+              <div class="holiday-text">
+                <h3 class="holiday-name">{{ holiday.title }}</h3>
+                <p class="holiday-meta">{{ holiday.subtitle }}</p>
+              </div>
+            </div>
+
+            <span class="holiday-badge" [attr.data-theme]="holiday.theme">
+              {{ holiday.badge }}
+            </span>
+          </div>
+        }
+      </div>
+    </article>
+
+    <!-- Right Card: Leave Policy Rules -->
+    <article class="info-card">
+      <div class="info-card-header">
+        <h2 class="info-card-title">Leave Policy Rules</h2>
+        <button
+          type="button"
+          class="pdf-download-btn"
+          (click)="downloadPdf('Leave Policy Rules')"
+        >
+          <app-icon name="download" [size]="13" color="#2563EB" />
+          <span>Download Pdf</span>
+        </button>
+      </div>
+
+      <div class="info-card-list">
+        @for (rule of leavePolicyRules; track rule.id) {
+          <div class="policy-item-row">
+            <div class="policy-title-row">
+              <app-icon [name]="rule.icon" [size]="15" [color]="rule.iconColor" />
+              <span class="policy-title">{{ rule.title }}</span>
+            </div>
+            <p class="policy-desc">{{ rule.description }}</p>
+          </div>
+        }
+      </div>
+    </article>
   </section>
 
-  <!-- Leave Applications Table Card -->
-  <section class="table-card">
-    <div class="table-responsive">
-      <table class="applications-table">
-        <thead>
+  <!-- Bottom Section: Recent Leave Applications & History (Common Table) -->
+  <section class="leave-history-section">
+    <app-data-table
+      title="Recent Leave Applications & History"
+      subtitle="Track submission status, approver feedback, and payroll sync"
+      [searchable]="false"
+      [showToolbar]="true"
+      [showPagination]="true"
+      [pageSize]="pageSize"
+      [currentPage]="currentPage()"
+      [totalItems]="filteredRequests().length"
+      itemLabel="users"
+      (pageChange)="currentPage.set($event)"
+    >
+      <!-- Toolbar Right Filter Action using Common Button -->
+      <div table-actions class="filter-menu-wrapper">
+        <app-button
+          variant="outline"
+          size="sm"
+          (click)="toggleFilterMenu($event)"
+        >
+          <app-icon name="filter-lines" [size]="14" color="#2563EB" />
+          <span>{{ selectedStatusFilter() === 'All' ? 'Filter' : selectedStatusFilter() }}</span>
+        </app-button>
+
+        @if (showFilterMenu()) {
+          <div class="filter-popover" (click)="$event.stopPropagation()" role="menu">
+            @for (opt of filterOptions; track opt) {
+              <button
+                type="button"
+                class="filter-popover-item"
+                [class.selected]="selectedStatusFilter() === opt"
+                (click)="applyStatusFilter(opt)"
+              >
+                <span>{{ opt }}</span>
+                @if (selectedStatusFilter() === opt) {
+                  <app-icon name="check" [size]="13" color="#2563EB" />
+                }
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Projected Table Columns & Dummy Data Rows -->
+      <thead>
+        <tr>
+          <th style="width: 14%;">LEAVE TYPE</th>
+          <th style="width: 24%;">DURATION/DATE</th>
+          <th style="width: 32%;">REASON</th>
+          <th style="width: 18%; text-align: center;">STATUS</th>
+          <th style="width: 12%; text-align: center;">ACTION</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (req of paginatedRequests(); track req.id) {
           <tr>
-            <th>Request ID</th>
-            <th>Leave Type</th>
-            <th>Dates</th>
-            <th>Duration</th>
-            <th>Reason</th>
-            <th>Approver</th>
-            <th>Status</th>
+            <td>
+              <span
+                class="leave-type-pill"
+                [class.type-casual]="req.leaveType === 'Casual'"
+                [class.type-sick]="req.leaveType === 'Sick'"
+                [class.type-privilege]="req.leaveType === 'Privilege'"
+                [class.type-wfh]="req.leaveType === 'Work From Home'"
+              >
+                {{ req.leaveType }}
+              </span>
+            </td>
+
+            <td>
+              <div class="duration-cell">
+                <span class="duration-dates">{{ req.dateRange }}</span>
+                <span class="duration-meta">{{ req.durationMeta }}</span>
+              </div>
+            </td>
+
+            <td>
+              <span class="reason-text" [title]="req.reason">{{ req.reason }}</span>
+            </td>
+
+            <td style="text-align: center;">
+              <span
+                class="status-pill"
+                [class.status-pending]="req.status === 'Pending Approval'"
+                [class.status-approved]="req.status === 'Approved'"
+                [class.status-rejected]="req.status === 'Rejected'"
+              >
+                {{ req.status }}
+              </span>
+            </td>
+
+            <td style="text-align: center;">
+              <div class="action-icons-row">
+                @if (req.status === 'Pending Approval') {
+                  <button
+                    type="button"
+                    class="table-action-icon-btn"
+                    title="Cancel Request"
+                    (click)="cancelRequest(req)"
+                  >
+                    <app-icon name="x-circle" [size]="17" color="#2563EB" />
+                  </button>
+                  <button
+                    type="button"
+                    class="table-action-icon-btn"
+                    title="View Application"
+                    (click)="viewRequest(req)"
+                  >
+                    <app-icon name="eye" [size]="17" color="#2563EB" />
+                  </button>
+                } @else if (req.status === 'Approved') {
+                  <button
+                    type="button"
+                    class="table-action-icon-btn"
+                    title="View Application"
+                    (click)="viewRequest(req)"
+                  >
+                    <app-icon name="eye" [size]="17" color="#2563EB" />
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="table-action-icon-btn"
+                    title="Re-apply Leave"
+                    (click)="reapplyLeave(req)"
+                  >
+                    <app-icon name="rotate-ccw" [size]="17" color="#2563EB" />
+                  </button>
+                }
+              </div>
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          @for (req of myRequests(); track req.id) {
-            <tr>
-              <td><span class="req-id">{{ req.id }}</span></td>
-              <td><span class="req-type">{{ req.leaveType }}</span></td>
-              <td>
-                <span class="req-dates">{{ req.fromDate }} &rarr; {{ req.toDate }}</span>
-                <span class="applied-date">Applied: {{ req.appliedOn }}</span>
-              </td>
-              <td><span class="duration-badge">{{ req.days }} day{{ req.days > 1 ? 's' : '' }}</span></td>
-              <td><span class="req-reason">{{ req.reason }}</span></td>
-              <td><span class="req-approver">{{ req.approver }}</span></td>
-              <td>
-                <span
-                  class="status-pill"
-                  [class.status-pending]="req.status === 'Pending'"
-                  [class.status-approved]="req.status === 'Approved'"
-                  [class.status-rejected]="req.status === 'Rejected'"
-                >
-                  {{ req.status }}
-                </span>
-              </td>
-            </tr>
-          } @empty {
-            <tr>
-              <td colspan="7" class="empty-cell">No leave requests found.</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+        } @empty {
+          <tr class="empty-row">
+            <td colspan="5" class="empty-cell">
+              <p>No leave applications match the selected filter.</p>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </app-data-table>
   </section>
 
-  <!-- Apply Leave Modal -->
-  @if (showApplyModal()) {
-    <div class="modal-backdrop" (click)="closeApplyModal()">
+  <!-- View Leave Details Modal -->
+  @if (selectedRequest(); as req) {
+    <div class="modal-backdrop" (click)="closeViewModal()">
       <div class="modal-dialog" (click)="$event.stopPropagation()">
         <div class="modal-header">
-          <h3 class="modal-title">Apply for Leave</h3>
-          <button type="button" class="btn-close" (click)="closeApplyModal()">
-            <app-icon name="times" [size]="16" color="#64748B" />
+          <h3 class="modal-title">Leave Application Details</h3>
+          <button type="button" class="btn-close-modal" (click)="closeViewModal()" aria-label="Close modal">
+            <app-icon name="close" [size]="16" color="#64748B" />
           </button>
         </div>
 
-        <form (ngSubmit)="submitLeaveRequest()" class="modal-form">
-          <div class="form-group">
-            <label class="form-label" for="leaveTypeSelect">Leave Type <span class="required">*</span></label>
-            <app-dropdown
-              [options]="leaveTypeOptions"
-              [value]="leaveType()"
-              (valueChange)="leaveType.set($event)"
-              placeholder="Select leave type"
-              width="100%"
-            />
-          </div>
-
-          <div class="form-row-2col">
-            <div class="form-group">
-              <label class="form-label" for="fromDateInput">From Date <span class="required">*</span></label>
-              <input
-                id="fromDateInput"
-                type="date"
-                class="form-input"
-                [value]="fromDate()"
-                (input)="fromDate.set($any($event.target).value)"
-                required
-              />
+        <div class="detail-modal-body">
+          <div class="detail-grid">
+            <div class="detail-field">
+              <span class="detail-label">Leave Type</span>
+              <span class="detail-value">{{ req.leaveType }} Leave</span>
             </div>
-
-            <div class="form-group">
-              <label class="form-label" for="toDateInput">To Date <span class="required">*</span></label>
-              <input
-                id="toDateInput"
-                type="date"
-                class="form-input"
-                [value]="toDate()"
-                (input)="toDate.set($any($event.target).value)"
-                required
-              />
+            <div class="detail-field">
+              <span class="detail-label">Status</span>
+              <span class="detail-value">{{ req.status }}</span>
+            </div>
+            <div class="detail-field">
+              <span class="detail-label">Duration / Dates</span>
+              <span class="detail-value">{{ req.dateRange }} ({{ req.durationMeta }})</span>
+            </div>
+            <div class="detail-field">
+              <span class="detail-label">Approver</span>
+              <span class="detail-value">{{ req.approver }}</span>
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label" for="daysInput">Number of Days <span class="required">*</span></label>
-            <input
-              id="daysInput"
-              type="number"
-              min="1"
-              max="60"
-              class="form-input"
-              [value]="daysCount()"
-              (input)="daysCount.set(+$any($event.target).value)"
-              required
-            />
+          <div class="detail-field">
+            <span class="detail-label">Reason</span>
+            <p class="detail-paragraph">{{ req.reason }}</p>
           </div>
 
-          <div class="form-group">
-            <label class="form-label" for="reasonInput">Reason for Leave <span class="required">*</span></label>
-            <textarea
-              id="reasonInput"
-              class="form-textarea"
-              rows="3"
-              placeholder="State the purpose of your leave application..."
-              [value]="reason()"
-              (input)="reason.set($any($event.target).value)"
-              required
-            ></textarea>
-          </div>
+          @if (req.remarks) {
+            <div class="detail-field">
+              <span class="detail-label">Approver Remarks</span>
+              <p class="detail-paragraph">{{ req.remarks }}</p>
+            </div>
+          }
 
           <div class="modal-actions">
-            <button type="button" class="btn-cancel" (click)="closeApplyModal()">Cancel</button>
-            <button type="submit" class="btn-submit" [disabled]="isSubmitting()">
-              {{ isSubmitting() ? 'Submitting...' : 'Submit Request' }}
-            </button>
+            <app-button variant="primary" (click)="closeViewModal()">
+              Close
+            </app-button>
           </div>
-        </form>
+        </div>
       </div>
     </div>
   }

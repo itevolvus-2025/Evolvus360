@@ -4,6 +4,7 @@
  */
 export const environment = {
   production: true,
+  // Use the same-origin Nginx reverse proxy, which forwards /api/v1 to FastAPI.
   apiUrl: 'http://3.111.89.13:7006/api/v1',
   deploymentUrl: 'http://3.111.89.13:7006/',
   appName: 'Evolvus360 HRMS',

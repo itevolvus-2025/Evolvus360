@@ -10,6 +10,9 @@ export const AVAILABLE_PERMISSIONS: readonly string[] = [
   'Project',
   'Leave Request',
   'Leave Management',
+  'Session Management',
+  'Employee Attendance',
+  'My Attendance',
 ] as const;
 
 export type SystemPermission = (typeof AVAILABLE_PERMISSIONS)[number];

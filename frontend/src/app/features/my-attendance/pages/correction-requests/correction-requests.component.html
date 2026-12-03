@@ -1,0 +1,224 @@
+<div class="correction-requests-page">
+  <!-- 1. Summary KPI Cards -->
+  <section class="cr-kpi-grid" aria-label="Correction request metrics">
+    <article class="cr-kpi-card">
+      <div class="kpi-left">
+        <span class="kpi-value">{{ totalCount() }}</span>
+        <span class="kpi-label">Total Requests</span>
+      </div>
+      <div class="kpi-icon-badge">
+        <app-icon name="file-text" [size]="18" color="#2563EB" />
+      </div>
+    </article>
+
+    <article class="cr-kpi-card">
+      <div class="kpi-left">
+        <span class="kpi-value">{{ pendingCount() }}</span>
+        <span class="kpi-label">Pending Approval</span>
+      </div>
+      <div class="kpi-icon-badge">
+        <app-icon name="clock" [size]="18" color="#2563EB" />
+      </div>
+    </article>
+
+    <article class="cr-kpi-card">
+      <div class="kpi-left">
+        <span class="kpi-value">{{ approvedCount() }}</span>
+        <span class="kpi-label">Approved</span>
+      </div>
+      <div class="kpi-icon-badge">
+        <app-icon name="check-circle" [size]="18" color="#2563EB" />
+      </div>
+    </article>
+  </section>
+
+  <!-- 2. Correction Requests Table -->
+  <section class="cr-table-section">
+    <app-data-table
+      title="Correction Requests History"
+      subtitle="Track attendance time adjustment submissions and approval status"
+      [searchable]="true"
+      searchPlaceholder="Search by date, reason, or approver..."
+      [searchQuery]="searchQuery()"
+      (searchQueryChange)="onSearchChange($event)"
+      [showToolbar]="true"
+      [showPagination]="true"
+      [pageSize]="pageSize"
+      [currentPage]="currentPage()"
+      [totalItems]="filteredRequests().length"
+      itemLabel="requests"
+      (pageChange)="currentPage.set($event)"
+    >
+      <div table-actions class="filter-dropdown-wrapper">
+        <app-button
+          variant="outline"
+          size="sm"
+          (click)="toggleFilterMenu($event)"
+        >
+          <app-icon name="filter-lines" [size]="14" color="#2563EB" />
+          <span>{{ statusFilter() === 'All' ? 'Filter' : statusFilter() }}</span>
+        </app-button>
+
+        @if (showFilterMenu()) {
+          <div class="filter-popover" (click)="$event.stopPropagation()" role="menu">
+            @for (opt of statusOptions; track opt) {
+              <button
+                type="button"
+                class="filter-popover-item"
+                [class.selected]="statusFilter() === opt"
+                (click)="setStatusFilter(opt)"
+              >
+                <span>{{ opt }}</span>
+                @if (statusFilter() === opt) {
+                  <app-icon name="check" [size]="13" color="#2563EB" />
+                }
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <thead>
+        <tr>
+          <th style="width: 15%;">CORRECT DATE</th>
+          <th style="width: 19%;">TIME WINDOW</th>
+          <th style="width: 32%;">REASON</th>
+          <th style="width: 14%;">APPROVER</th>
+          <th style="width: 12%; text-align: center;">STATUS</th>
+          <th style="width: 8%; text-align: center;">ACTION</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of paginatedRequests(); track item.id) {
+          <tr>
+            <td class="cell-date">{{ item.displayDate }}</td>
+            <td class="cell-time">{{ item.startTime }} – {{ item.endTime }}</td>
+            <td>
+              <span class="cell-reason" [title]="item.reason">{{ item.reason }}</span>
+            </td>
+            <td class="cell-approver">{{ item.approver }}</td>
+            <td style="text-align: center;">
+              <span
+                class="status-pill"
+                [class.status-pending]="item.status === 'Pending Approval'"
+                [class.status-approved]="item.status === 'Approved'"
+                [class.status-rejected]="item.status === 'Rejected'"
+              >
+                {{ item.status }}
+              </span>
+            </td>
+            <td style="text-align: center;">
+              @if (item.status === 'Pending Approval') {
+                <button
+                  type="button"
+                  class="table-action-icon-btn"
+                  title="Withdraw Request"
+                  (click)="cancelRequest(item)"
+                >
+                  <app-icon name="x-circle" [size]="17" color="#2563EB" />
+                </button>
+              } @else {
+                <span class="no-action-dash">—</span>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr class="empty-row">
+            <td colspan="6" class="empty-cell">
+              <p>No correction requests found.</p>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </app-data-table>
+  </section>
+
+  <!-- 3. Request Correction Modal -->
+  @if (showCorrectionModal()) {
+    <div class="correction-modal-backdrop" (click)="closeCorrectionModal()">
+      <div
+        class="correction-modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="subpageCorrectionTitle"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="modal-header-row">
+          <h3 id="subpageCorrectionTitle" class="modal-title">Request correction</h3>
+          <button
+            type="button"
+            class="modal-close-btn"
+            aria-label="Close modal"
+            (click)="closeCorrectionModal()"
+          >
+            <app-icon name="close" [size]="16" color="#64748B" />
+          </button>
+        </div>
+
+        <div class="modal-body-stack">
+          <div class="modal-field-group">
+            <label class="modal-field-label" for="subCorrectDate">Correct Date</label>
+            <input
+              id="subCorrectDate"
+              type="date"
+              class="modal-field-input"
+              [value]="correctDate()"
+              (input)="correctDate.set($any($event.target).value)"
+            />
+          </div>
+
+          <div class="time-fields-2col">
+            <div class="modal-field-group">
+              <label class="modal-field-label" for="subStartTime">Start Time</label>
+              <input
+                id="subStartTime"
+                type="time"
+                class="modal-field-input"
+                [value]="startTime()"
+                (input)="startTime.set($any($event.target).value)"
+              />
+            </div>
+
+            <div class="modal-field-group">
+              <label class="modal-field-label" for="subEndTime">End Time</label>
+              <input
+                id="subEndTime"
+                type="time"
+                class="modal-field-input"
+                [value]="endTime()"
+                (input)="endTime.set($any($event.target).value)"
+              />
+            </div>
+          </div>
+
+          <div class="modal-field-group">
+            <label class="modal-field-label" for="subCorrectionReason">
+              Reason <span class="required">*</span>
+            </label>
+            <textarea
+              id="subCorrectionReason"
+              class="modal-field-textarea"
+              [class.invalid]="!!reasonError()"
+              rows="4"
+              placeholder="Please explain why attendance correction is needed..."
+              [value]="reason()"
+              (input)="reason.set($any($event.target).value); reasonError.set('')"
+            ></textarea>
+            @if (reasonError()) {
+              <small class="field-error-text">{{ reasonError() }}</small>
+            }
+          </div>
+        </div>
+
+        <div class="modal-footer-actions">
+          <button type="button" class="btn-modal-cancel" (click)="closeCorrectionModal()">
+            Cancel
+          </button>
+          <app-button variant="primary" (click)="submitCorrection()">
+            Submit to approver
+          </app-button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

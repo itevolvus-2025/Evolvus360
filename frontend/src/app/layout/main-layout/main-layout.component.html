@@ -67,6 +67,23 @@
       </div>
     </nav>
 
+    <!-- Live Running Session Badge (Menu Bar) -->
+    @if (sessionService.isRunning()) {
+      <div class="sidebar-session-status">
+        <a
+          routerLink="/session-management"
+          class="session-running-badge"
+          [title]="'Session Running (' + sessionService.timerDisplay() + ') — View Session Management'"
+        >
+          <span class="session-badge-left">
+            <span class="session-live-dot" aria-hidden="true"></span>
+            <span class="session-badge-label">Session Running</span>
+          </span>
+          <app-icon name="clock" [size]="17" color="#059669" class="session-badge-clock" />
+        </a>
+      </div>
+    }
+
     <!-- Sidebar Footer (User Profile Pill + Logout) -->
     <div class="sidebar-foot">
       <div
@@ -147,7 +164,9 @@
                 }
               </div>
             }
-            <p class="page-main-subtitle">{{ activePageSubtitle() }}</p>
+            @if (activePageSubtitle()) {
+              <p class="page-main-subtitle">{{ activePageSubtitle() }}</p>
+            }
           </div>
         }
       </div>
@@ -162,6 +181,13 @@
             <app-icon name="plus" [size]="14" color="#FFFFFF" />
             <span>{{ actionLabel() }}</span>
           </a>
+        }
+
+        <!-- Main Page: Apply Leave -->
+        @if (actionType() === 'leave-apply') {
+          <app-button variant="primary" (click)="triggerLeaveApply()">
+            <span>{{ actionLabel() }}</span>
+          </app-button>
         }
 
         <!-- Subpage: Add User -->
@@ -228,7 +254,62 @@
           </div>
         }
 
-        @if (actionType() !== 'approval-review') {
+        <!-- Main Page: Project Management Add New Project -->
+        @if (actionType() === 'project-create') {
+          <app-button variant="primary" (click)="navigateTo('/projects/new')">
+            <app-icon name="plus" [size]="14" color="#FFFFFF" />
+            <span>{{ actionLabel() }}</span>
+          </app-button>
+        }
+
+        <!-- Subpage: Add New Project -->
+        @if (actionType() === 'project-add') {
+          <app-button variant="primary" (click)="triggerProjectSubmit()">
+            Submit
+          </app-button>
+        }
+
+        <!-- Subpage: Edit Project (Update Project / + Add Allocation) -->
+        @if (actionType() === 'project-edit') {
+          <app-button variant="primary" (click)="triggerProjectEditPrimaryAction()">
+            @if (isProjectAllocationTab()) {
+              <app-icon name="plus" [size]="14" color="#FFFFFF" />
+              <span>Add Allocation</span>
+            } @else {
+              <span>Update Project</span>
+            }
+          </app-button>
+        }
+
+        <!-- Main Page / Subpage: My Attendance Request Correction -->
+        @if (actionType() === 'my-attendance-correction') {
+          <app-button variant="primary" (click)="triggerRequestCorrection()">
+            <app-icon name="plus" [size]="14" color="#FFFFFF" />
+            <span>{{ actionLabel() }}</span>
+          </app-button>
+        }
+
+        <!-- Main Page: Employee Attendance Upload Excel -->
+        @if (actionType() === 'employee-attendance-upload') {
+          <app-button variant="primary" (click)="triggerUploadExcel()">
+            <app-icon name="file-text" [size]="15" color="#FFFFFF" />
+            <span>{{ actionLabel() }}</span>
+          </app-button>
+        }
+
+        <!-- Subpage: Apply for Leave -->
+        @if (actionType() === 'leave-apply-form') {
+          <div class="topbar-subpage-actions">
+            <app-button variant="outline" (click)="navigateTo('/leave/request')">
+              Cancel
+            </app-button>
+            <app-button variant="primary" (click)="triggerLeaveSubmit()">
+              Request Now
+            </app-button>
+          </div>
+        }
+
+        @if (actionType() !== 'approval-review' && actionType() !== 'leave-apply-form' && actionType() !== 'project-add' && actionType() !== 'project-edit') {
           <div class="topbar-utility-actions">
             <app-notification-dropdown />
           </div>

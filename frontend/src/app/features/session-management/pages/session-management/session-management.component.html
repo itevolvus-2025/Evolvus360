@@ -1,0 +1,208 @@
+<div class="session-management-page">
+  <!-- 1. Live Work Session Timer Card -->
+  <section class="work-session-card" aria-label="Work session tracker">
+    <div class="session-card-top">
+      <!-- Left: Timer & Running Badge -->
+      <div class="session-timer-col">
+        <h2 class="session-card-title">Work session</h2>
+        <div class="session-clock-readout" aria-live="polite">
+          {{ sessionService.timerDisplay() }}
+        </div>
+
+        <div class="session-status-row">
+          @if (sessionService.isRunning()) {
+            <span class="session-state-pill is-running">
+              <span class="state-dot"></span>
+              <span>Running</span>
+            </span>
+          } @else {
+            <span class="session-state-pill is-idle">
+              <span class="state-dot"></span>
+              <span>Not running</span>
+            </span>
+          }
+        </div>
+      </div>
+
+      <!-- Right: Work Location Dropdown + Start / Stop Session Button -->
+      <div class="session-controls-col">
+        <div class="location-select-group">
+          <label class="location-label">Work location</label>
+          <app-dropdown
+            [options]="locationOptions"
+            [value]="selectedLocation()"
+            [disabled]="sessionService.isRunning()"
+            (valueChange)="selectedLocation.set($event)"
+            placeholder="Select location"
+            width="190px"
+          />
+        </div>
+
+        <div class="session-action-btn-wrap">
+          @if (sessionService.isRunning()) {
+            <app-button variant="danger" (click)="openOtpModal('stop')">
+              <app-icon name="stop-circle" [size]="15" color="#FFFFFF" />
+              <span>Stop session</span>
+            </app-button>
+          } @else {
+            <app-button variant="primary" (click)="openOtpModal('start')">
+              <span>Start session</span>
+            </app-button>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Info Banner -->
+    <div class="session-info-banner">
+      <app-icon name="info-circle" [size]="16" color="#2563EB" />
+      <span>
+        Only one session can run at a time. Forgotten sessions are auto-closed at end of day and flagged for correction.
+      </span>
+    </div>
+  </section>
+
+  <!-- 2. Session History Common Table -->
+  <section class="session-history-section">
+    <app-data-table
+      title="Session History"
+      subtitle="Recent work sessions merged into your daily attendance record"
+      [searchable]="false"
+      [showToolbar]="true"
+      [showPagination]="false"
+      [totalItems]="sessionService.sessionHistory().length"
+    >
+      <div table-actions>
+        <span class="sessions-count-pill">
+          {{ sessionService.sessionHistory().length }} sessions
+        </span>
+      </div>
+
+      <thead>
+        <tr>
+          <th style="width: 17%;">DATE</th>
+          <th style="width: 16%;">START TIME</th>
+          <th style="width: 16%;">END TIME</th>
+          <th style="width: 16%;">DURATION</th>
+          <th style="width: 20%;">LOCATION</th>
+          <th style="width: 15%;">STATUS</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of sessionService.sessionHistory(); track item.id) {
+          <tr>
+            <td class="cell-date">{{ item.date }}</td>
+            <td class="cell-mono">{{ item.startTime }}</td>
+            <td class="cell-mono">{{ item.endTime }}</td>
+            <td class="cell-duration">{{ item.duration }}</td>
+            <td class="cell-location">{{ item.location }}</td>
+            <td>
+              <span
+                class="history-status-pill"
+                [class.status-completed]="item.status === 'Completed'"
+                [class.status-autoclosed]="item.status === 'Auto-Closed'"
+              >
+                {{ item.status }}
+              </span>
+            </td>
+          </tr>
+        } @empty {
+          <tr class="empty-row">
+            <td colspan="6" class="empty-cell">
+              <p>No session history available yet.</p>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </app-data-table>
+  </section>
+
+  <!-- 3. Enter Verification OTP Modal -->
+  @if (showOtpModal()) {
+    <div class="otp-modal-backdrop" (click)="closeOtpModal()">
+      <div
+        class="otp-modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="otpModalTitle"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="otp-modal-header">
+          <div class="otp-shield-badge">
+            <app-icon name="shield-check" [size]="20" color="#0037B0" />
+          </div>
+
+          <div class="otp-header-copy">
+            <h3 id="otpModalTitle" class="otp-modal-title">Enter verification OTP</h3>
+            <p class="otp-modal-subtitle">
+              @if (otpMode() === 'stop') {
+                Enter the 6-digit code sent to your email to verify and stop your
+                <strong>{{ sessionService.activeLocation() }}</strong> work session.
+              } @else {
+                Enter the 6-digit code sent to your email to verify and start your
+                <strong>{{ selectedLocation() }}</strong> work session.
+              }
+            </p>
+          </div>
+        </div>
+
+        <div class="otp-inputs-grid" (paste)="onOtpPaste($event)">
+          @for (digit of otpDigits(); track $index) {
+            <input
+              #otpInput
+              type="text"
+              inputmode="numeric"
+              maxlength="1"
+              class="otp-digit-box"
+              [class.filled]="!!digit"
+              placeholder="•"
+              [value]="digit"
+              (input)="onOtpInput($index, $event)"
+              (keydown)="onOtpKeydown($index, $event)"
+              [attr.aria-label]="'OTP digit ' + ($index + 1)"
+            />
+          }
+        </div>
+
+        @if (otpError()) {
+          <p class="otp-error-msg">{{ otpError() }}</p>
+        }
+
+        <div class="otp-meta-row">
+          <span class="otp-expiry-text">
+            Code expires in <strong>{{ formattedOtpCountdown() }}</strong>
+          </span>
+
+          <button type="button" class="resend-otp-btn" (click)="resendOtp()">
+            Resend OTP
+          </button>
+        </div>
+
+        <div class="otp-modal-divider"></div>
+
+        <div class="otp-modal-actions">
+          <app-button variant="secondary" (click)="closeOtpModal()">
+            Cancel
+          </app-button>
+          @if (otpMode() === 'stop') {
+            <app-button
+              variant="danger"
+              [disabled]="!isOtpComplete()"
+              (click)="verifyAndConfirmOtp()"
+            >
+              Verify &amp; Stop Session
+            </app-button>
+          } @else {
+            <app-button
+              variant="primary"
+              [disabled]="!isOtpComplete()"
+              (click)="verifyAndConfirmOtp()"
+            >
+              Verify &amp; Start Session
+            </app-button>
+          }
+        </div>
+      </div>
+    </div>
+  }
+</div>

@@ -1,7 +1,18 @@
 <div class="common-table-card">
-  <!-- Top Toolbar Area (Search & Filters) -->
-  @if (searchable() ) {
+  <!-- Top Toolbar Area (Header, Search & Filters) -->
+  @if (searchable() || title() || subtitle() || showToolbar()) {
     <div class="table-toolbar">
+      @if (title() || subtitle()) {
+        <div class="table-header-info">
+          @if (title()) {
+            <h3 class="table-header-title">{{ title() }}</h3>
+          }
+          @if (subtitle()) {
+            <p class="table-header-subtitle">{{ subtitle() }}</p>
+          }
+        </div>
+      }
+
       <!-- Search Input (Left) -->
       @if (searchable()) {
         <div class="table-search-wrap">
@@ -27,11 +38,9 @@
       }
 
       <!-- Custom Toolbar Actions Slot -->
-      <div class="table-toolbar-center">
+      <div class="table-toolbar-actions">
         <ng-content select="[table-actions]" />
       </div>
-
-    
     </div>
   }
 

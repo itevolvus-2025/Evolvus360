@@ -19,6 +19,8 @@ import { ThemeService } from '../../core/services/theme.service';
 import { NotificationDropdownComponent } from '../../shared/components/notification-dropdown/notification-dropdown.component';
 import { LogoutModalComponent } from '../../shared/components/logout-modal/logout-modal.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
+import { ButtonComponent } from '../../shared/ui/button/button.component';
+import { SessionManagementService } from '../../features/session-management/data-access/session-management.service';
 
 export type SubpageActionType =
   | 'none'
@@ -28,7 +30,14 @@ export type SubpageActionType =
   | 'user-edit'
   | 'role-add'
   | 'role-edit'
-  | 'approval-review';
+  | 'approval-review'
+  | 'leave-apply'
+  | 'leave-apply-form'
+  | 'employee-attendance-upload'
+  | 'my-attendance-correction'
+  | 'project-create'
+  | 'project-add'
+  | 'project-edit';
 
 interface WorkspaceNavItem {
   label: string;
@@ -59,6 +68,7 @@ interface PageState {
     NotificationDropdownComponent,
     LogoutModalComponent,
     IconComponent,
+    ButtonComponent,
   ],
   templateUrl: './main-layout.component.html',
   styleUrl: './main-layout.component.scss',
@@ -67,6 +77,7 @@ interface PageState {
 export class MainLayoutComponent implements OnInit {
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
+  readonly sessionService = inject(SessionManagementService);
   private readonly router = inject(Router);
 
   /** Whether the sidebar is collapsed */
@@ -107,9 +118,12 @@ export class MainLayoutComponent implements OnInit {
     },
     { label: 'Users Management', path: '/users', icon: 'users', permission: 'User Management' },
     { label: 'Approval Hub', path: '/approval-hub', icon: 'approval-hub', permission: 'Approval' },
-    { label: 'Projects', path: '/projects', icon: 'folder', permission: 'Project' },
+    { label: 'Project Management', path: '/projects', icon: 'folder', permission: 'Project' },
     { label: 'Leave Request', path: '/leave/request', icon: 'calendar-plus', permission: 'Leave Request' },
     { label: 'Leave Management', path: '/leave', icon: 'calendar', permission: 'Leave Management' },
+    { label: 'My Attendance', path: '/my-attendance', icon: 'my-attendance', permission: 'My Attendance' },
+    { label: 'Employee Attendance', path: '/employee-attendance', icon: 'employee-attendance', permission: 'Employee Attendance' },
+    { label: 'Session Management', path: '/session-management', icon: 'session', permission: 'Session Management' },
   ];
 
   /** Reactive navigation items filtered dynamically based on the logged-in user's permissions */
@@ -260,13 +274,51 @@ export class MainLayoutComponent implements OnInit {
       };
     }
 
-    // Projects
-    if (url === '/projects' || url.startsWith('/projects/')) {
+    // Projects: Add New Project
+    if (url === '/projects/new') {
+      return {
+        isSubpage: true,
+        parentLabel: 'Project Management',
+        parentPath: '/projects',
+        currentLabel: 'Add New Project',
+        subtitle: 'Discover, create, and manage projects with ease, from initiation to completion.',
+        actionType: 'project-add',
+      };
+    }
+
+    // Projects: Edit Project
+    if (url.startsWith('/projects/edit/')) {
+      return {
+        isSubpage: true,
+        parentLabel: 'Project Management',
+        parentPath: '/projects',
+        currentLabel: 'Edit Project',
+        subtitle: 'Update project details and manage project information.',
+        actionType: 'project-edit',
+      };
+    }
+
+    // Projects Main List
+    if (url === '/projects') {
       return {
         isSubpage: false,
-        title: 'Projects',
-        subtitle: 'Manage organizational projects, delivery milestones, and team assignments.',
-        actionType: 'none',
+        title: 'Project Management',
+        subtitle: 'Create a Project, manage project details, and track progress with ease.',
+        actionType: 'project-create',
+        actionLabel: 'Add New Project',
+        actionRoute: '/projects/new',
+      };
+    }
+
+    // Leave Request: Apply Subpage
+    if (url === '/leave/request/apply' || url === '/leave/request/new') {
+      return {
+        isSubpage: true,
+        parentLabel: 'Leave Request',
+        parentPath: '/leave/request',
+        currentLabel: 'Apply for leave',
+        subtitle: 'Submit a leave application and track its approval status.',
+        actionType: 'leave-apply-form',
       };
     }
 
@@ -275,8 +327,9 @@ export class MainLayoutComponent implements OnInit {
       return {
         isSubpage: false,
         title: 'Leave Request',
-        subtitle: 'Apply for time off and track status of personal leave applications.',
-        actionType: 'none',
+        subtitle: 'Submit a leave application and track its approval status.',
+        actionType: 'leave-apply',
+        actionLabel: 'Apply Leave',
       };
     }
 
@@ -285,7 +338,52 @@ export class MainLayoutComponent implements OnInit {
       return {
         isSubpage: false,
         title: 'Leave Management',
-        subtitle: 'Track balances, review leave requests, and manage approval workflows.',
+        subtitle: 'View, track, and manage employee leave requests in one place.',
+        actionType: 'none',
+      };
+    }
+
+    // My Attendance: Correction Requests Subpage
+    if (url === '/my-attendance/corrections') {
+      return {
+        isSubpage: true,
+        parentLabel: 'My Attendance',
+        parentPath: '/my-attendance',
+        currentLabel: 'Correction Requests',
+        subtitle: 'Submit and track attendance time correction applications.',
+        actionType: 'my-attendance-correction',
+        actionLabel: 'Request Correction',
+      };
+    }
+
+    // My Attendance
+    if (url === '/my-attendance') {
+      return {
+        isSubpage: false,
+        title: 'My Attendance',
+        subtitle: 'Punching machine and work sessions merged into one record per day.',
+        actionType: 'my-attendance-correction',
+        actionLabel: 'Request Correction',
+      };
+    }
+
+    // Employee Attendance
+    if (url === '/employee-attendance' || url.startsWith('/employee-attendance/')) {
+      return {
+        isSubpage: false,
+        title: 'Employee Attendance',
+        subtitle: 'Track and manage weekly team attendance & leave status',
+        actionType: 'employee-attendance-upload',
+        actionLabel: 'Upload Excel',
+      };
+    }
+
+    // Session Management
+    if (url === '/session-management' || url.startsWith('/session-management/')) {
+      return {
+        isSubpage: false,
+        title: 'Session Management',
+        subtitle: 'Track your work sessions, manage breaks, and monitor productivity.',
         actionType: 'none',
       };
     }
@@ -427,6 +525,64 @@ export class MainLayoutComponent implements OnInit {
     const comp = this.activeChildComponent();
     if (comp && typeof comp.rejectReviewed === 'function') {
       comp.rejectReviewed();
+    }
+  }
+
+  navigateTo(path: string): void {
+    void this.router.navigateByUrl(path);
+  }
+
+  triggerLeaveApply(): void {
+    void this.router.navigateByUrl('/leave/request/apply');
+  }
+
+  triggerLeaveSubmit(): void {
+    const comp = this.activeChildComponent();
+    if (comp && typeof comp.submitRequest === 'function') {
+      comp.submitRequest();
+    }
+  }
+
+  triggerUploadExcel(): void {
+    const comp = this.activeChildComponent();
+    if (comp && typeof comp.triggerExcelUpload === 'function') {
+      comp.triggerExcelUpload();
+    }
+  }
+
+  triggerRequestCorrection(): void {
+    const comp = this.activeChildComponent();
+    if (comp && typeof comp.openCorrectionModal === 'function') {
+      comp.openCorrectionModal();
+    }
+  }
+
+  triggerProjectSubmit(): void {
+    const comp = this.activeChildComponent();
+    if (comp && typeof comp.submitProject === 'function') {
+      comp.submitProject();
+    }
+  }
+
+  readonly isProjectAllocationTab = computed(() => {
+    const comp = this.activeChildComponent();
+    if (comp && typeof comp.activeTab === 'function') {
+      return comp.activeTab() === 'allocation';
+    }
+    return false;
+  });
+
+  triggerProjectEditPrimaryAction(): void {
+    const comp = this.activeChildComponent();
+    if (!comp) return;
+    if (typeof comp.activeTab === 'function' && comp.activeTab() === 'allocation') {
+      if (typeof comp.openAddAllocationModal === 'function') {
+        comp.openAddAllocationModal();
+      }
+      return;
+    }
+    if (typeof comp.updateProject === 'function') {
+      comp.updateProject();
     }
   }
 }

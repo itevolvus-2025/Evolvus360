@@ -1,127 +1,171 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  HostListener,
   computed,
+  inject,
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
-import { DropdownComponent } from '../../../../shared/ui/dropdown';
-
-export interface ProjectItem {
-  id: number;
-  name: string;
-  code: string;
-  client: string;
-  lead: string;
-  teamSize: number;
-  progress: number;
-  status: 'In Progress' | 'Completed' | 'Planning' | 'On Hold';
-  dueDate: string;
-  budget: string;
-}
+import { ButtonComponent } from '../../../../shared/ui/button/button.component';
+import { DataTableComponent } from '../../../../shared/ui/data-table';
+import { NotificationService } from '../../../../core/services/notification.service';
+import {
+  ProjectEmployeeDirectoryItem,
+  ProjectManagementService,
+  ProjectRecord,
+  ProjectStatus,
+} from '../../data-access/project-management.service';
 
 @Component({
   selector: 'app-projects',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, DropdownComponent],
+  imports: [CommonModule, RouterLink, IconComponent, ButtonComponent, DataTableComponent],
   templateUrl: './projects.component.html',
   styleUrl: './projects.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectsComponent {
+  readonly projectService = inject(ProjectManagementService);
+  private readonly notification = inject(NotificationService);
+
   readonly searchQuery = signal('');
-  readonly statusFilter = signal('All');
+  readonly statusFilter = signal<'All' | ProjectStatus>('All');
+  readonly statusOptions: Array<'All' | ProjectStatus> = ['All', 'Active', 'Completed'];
+  readonly showFilterMenu = signal(false);
+  readonly currentPage = signal(1);
+  readonly pageSize = 10;
 
-  readonly statusOptions = [
-    { label: 'All Statuses', value: 'All' },
-    { label: 'In Progress', value: 'In Progress' },
-    { label: 'Planning', value: 'Planning' },
-    { label: 'Completed', value: 'Completed' },
-    { label: 'On Hold', value: 'On Hold' },
-  ];
+  readonly projects = this.projectService.projects;
 
-  readonly projects = signal<ProjectItem[]>([
-    {
-      id: 1,
-      name: 'Evolvus HRMS Core Modernization',
-      code: 'PRJ-101',
-      client: 'Internal Enterprise',
-      lead: 'Ananya Sharma',
-      teamSize: 8,
-      progress: 85,
-      status: 'In Progress',
-      dueDate: '15 Dec 2026',
-      budget: '$45,000',
-    },
-    {
-      id: 2,
-      name: 'Global Workforce Analytics Hub',
-      code: 'PRJ-102',
-      client: 'Evolvus Global',
-      lead: 'Rahul Mehta',
-      teamSize: 5,
-      progress: 60,
-      status: 'In Progress',
-      dueDate: '20 Jan 2027',
-      budget: '$32,000',
-    },
-    {
-      id: 3,
-      name: 'Automated Payroll Engine & Tax Compliance',
-      code: 'PRJ-103',
-      client: 'Finance Group',
-      lead: 'Priya Nair',
-      teamSize: 6,
-      progress: 100,
-      status: 'Completed',
-      dueDate: '10 Nov 2026',
-      budget: '$28,000',
-    },
-    {
-      id: 4,
-      name: 'Employee Self-Service Mobile Portal',
-      code: 'PRJ-104',
-      client: 'Operations Hub',
-      lead: 'Sanya Kapoor',
-      teamSize: 4,
-      progress: 25,
-      status: 'Planning',
-      dueDate: '28 Feb 2027',
-      budget: '$18,500',
-    },
-  ]);
-
+  readonly totalProjectsCount = computed(() => this.projects().length);
   readonly activeProjectsCount = computed(
-    () => this.projects().filter((p) => p.status === 'In Progress').length
+    () => this.projects().filter((p) => p.status === 'Active').length
   );
   readonly completedProjectsCount = computed(
     () => this.projects().filter((p) => p.status === 'Completed').length
   );
-  readonly planningProjectsCount = computed(
-    () => this.projects().filter((p) => p.status === 'Planning').length
-  );
 
   readonly filteredProjects = computed(() => {
-    let list = this.projects();
-    const filter = this.statusFilter();
     const query = this.searchQuery().trim().toLowerCase();
+    const filter = this.statusFilter();
 
-    if (filter !== 'All') {
-      list = list.filter((p) => p.status === filter);
-    }
-
-    if (query) {
-      list = list.filter(
-        (p) =>
-          p.name.toLowerCase().includes(query) ||
-          p.code.toLowerCase().includes(query) ||
-          p.lead.toLowerCase().includes(query) ||
-          p.client.toLowerCase().includes(query)
-      );
-    }
-
-    return list;
+    return this.projects().filter((p) => {
+      if (filter !== 'All' && p.status !== filter) return false;
+      if (query) {
+        const hay = `${p.name} ${p.managers.join(' ')} ${p.description} ${p.status}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
   });
+
+  readonly paginatedProjects = computed(() => {
+    const start = (this.currentPage() - 1) * this.pageSize;
+    return this.filteredProjects().slice(start, start + this.pageSize);
+  });
+
+  // Assign Employee Modal state
+  readonly assigningProject = signal<ProjectRecord | null>(null);
+  readonly employeeSearchQuery = signal('');
+  readonly selectedEmployeeCodes = signal<string[]>([]);
+
+  readonly filteredDirectoryEmployees = computed(() => {
+    const q = this.employeeSearchQuery().trim().toLowerCase();
+    const list = this.projectService.employeeDirectory;
+    if (!q) return list;
+    return list.filter((emp) =>
+      `${emp.name} ${emp.employeeCode} ${emp.designation} ${emp.department}`
+        .toLowerCase()
+        .includes(q)
+    );
+  });
+
+  readonly areAllFilteredSelected = computed(() => {
+    const visible = this.filteredDirectoryEmployees();
+    if (visible.length === 0) return false;
+    const selected = this.selectedEmployeeCodes();
+    return visible.every((emp) => selected.includes(emp.employeeCode));
+  });
+
+  @HostListener('document:click')
+  onDocumentClick(): void {
+    if (this.showFilterMenu()) {
+      this.showFilterMenu.set(false);
+    }
+  }
+
+  onSearchChange(val: string): void {
+    this.searchQuery.set(val);
+    this.currentPage.set(1);
+  }
+
+  toggleFilterMenu(event: Event): void {
+    event.stopPropagation();
+    this.showFilterMenu.update((v) => !v);
+  }
+
+  setStatusFilter(status: 'All' | ProjectStatus): void {
+    this.statusFilter.set(status);
+    this.currentPage.set(1);
+    this.showFilterMenu.set(false);
+  }
+
+  openAssignModal(project: ProjectRecord): void {
+    this.assigningProject.set(project);
+    this.employeeSearchQuery.set('');
+    this.selectedEmployeeCodes.set(
+      project.allocations.map((a) => a.employeeCode)
+    );
+  }
+
+  closeAssignModal(): void {
+    this.assigningProject.set(null);
+    this.employeeSearchQuery.set('');
+    this.selectedEmployeeCodes.set([]);
+  }
+
+  isEmployeeSelected(code: string): boolean {
+    return this.selectedEmployeeCodes().includes(code);
+  }
+
+  toggleEmployeeSelection(code: string): void {
+    this.selectedEmployeeCodes.update((list) =>
+      list.includes(code) ? list.filter((c) => c !== code) : [...list, code]
+    );
+  }
+
+  toggleSelectAllFiltered(): void {
+    const visibleCodes = this.filteredDirectoryEmployees().map((e) => e.employeeCode);
+    if (this.areAllFilteredSelected()) {
+      this.selectedEmployeeCodes.update((list) =>
+        list.filter((c) => !visibleCodes.includes(c))
+      );
+      return;
+    }
+    this.selectedEmployeeCodes.update((list) => {
+      const merged = new Set([...list, ...visibleCodes]);
+      return Array.from(merged);
+    });
+  }
+
+  confirmAssignEmployees(): void {
+    const project = this.assigningProject();
+    if (!project) return;
+
+    const selectedCodes = this.selectedEmployeeCodes();
+    const chosenEmployees: ProjectEmployeeDirectoryItem[] =
+      this.projectService.employeeDirectory.filter((emp) =>
+        selectedCodes.includes(emp.employeeCode)
+      );
+
+    this.projectService.assignEmployeesToProject(project.id, chosenEmployees);
+    this.notification.show(
+      `Assigned ${selectedCodes.length} employee(s) to ${project.name}.`,
+      'success'
+    );
+    this.closeAssignModal();
+  }
 }

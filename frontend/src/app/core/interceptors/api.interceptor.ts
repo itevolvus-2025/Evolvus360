@@ -50,6 +50,7 @@ export const apiInterceptor: HttpInterceptorFn = (request, next) => {
               });
               return next(retryRequest);
             }
+            authService.logout();
             return throwError(() => error);
           }),
           catchError((refreshErr) => {

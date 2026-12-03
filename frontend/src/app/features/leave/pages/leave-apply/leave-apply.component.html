@@ -1,0 +1,454 @@
+<div class="leave-apply-page">
+  <!-- 1. Day Schedule / Session Type Segmented Tab Card -->
+  <section class="apply-card tab-card" aria-label="Day Schedule / Session Type">
+    <h2 class="card-section-label">Day Schedule / Session Type</h2>
+
+    <div class="session-tabs-track" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        class="session-tab-btn"
+        [class.active]="activeTab() === 'full-day'"
+        [attr.aria-selected]="activeTab() === 'full-day'"
+        (click)="switchTab('full-day')"
+      >
+        @if (activeTab() === 'full-day') {
+          <span class="active-dot" aria-hidden="true"></span>
+        }
+        <span>Full Day</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="session-tab-btn"
+        [class.active]="activeTab() === 'half-day'"
+        [attr.aria-selected]="activeTab() === 'half-day'"
+        (click)="switchTab('half-day')"
+      >
+        @if (activeTab() === 'half-day') {
+          <span class="active-dot" aria-hidden="true"></span>
+        }
+        <span>Half Day</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="session-tab-btn"
+        [class.active]="activeTab() === 'wfh'"
+        [attr.aria-selected]="activeTab() === 'wfh'"
+        (click)="switchTab('wfh')"
+      >
+        @if (activeTab() === 'wfh') {
+          <span class="active-dot" aria-hidden="true"></span>
+        }
+        <span>Work From Home</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- 2. Dynamic Form Card (Switches per Active Tab) -->
+  <section class="apply-card form-card">
+    @switch (activeTab()) {
+      <!-- ================================================================
+           TAB 1: FULL DAY
+           ================================================================ -->
+      @case ('full-day') {
+        <form (ngSubmit)="submitRequest()" class="leave-form-stack">
+          <div class="form-field-block">
+            <label class="field-heading upper">
+              LEAVE TYPE <span class="required">*</span>
+            </label>
+            <app-dropdown
+              [options]="fullDayLeaveTypeOptions"
+              [value]="fullDayLeaveType()"
+              (valueChange)="fullDayLeaveType.set($event)"
+              placeholder="Select leave type"
+              width="100%"
+            />
+          </div>
+
+          <div class="form-field-block">
+            <div class="field-label-row">
+              <label class="field-heading upper">
+                DATES <span class="required">*</span>
+              </label>
+              <span class="working-days-link">
+                {{ fullDayWorkingDays() }} Working {{ fullDayWorkingDays() === 1 ? 'Day' : 'Days' }} selected
+              </span>
+            </div>
+
+            <div class="dates-2col-grid">
+              <div class="date-input-wrap">
+                <input
+                  type="date"
+                  class="field-input"
+                  [value]="fullDayFromDate()"
+                  (input)="fullDayFromDate.set($any($event.target).value)"
+                  aria-label="Start date"
+                />
+              </div>
+
+              <div class="date-input-wrap">
+                <input
+                  type="date"
+                  class="field-input"
+                  [value]="fullDayToDate()"
+                  (input)="fullDayToDate.set($any($event.target).value)"
+                  aria-label="End date"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="form-field-block">
+            <div class="field-label-row">
+              <label class="field-heading upper" for="fullDayReasonInput">
+                REASON <span class="optional-tag">(optional)</span>
+              </label>
+              <span class="char-counter">{{ fullDayReason().length }} / 300</span>
+            </div>
+
+            <textarea
+              id="fullDayReasonInput"
+              class="field-textarea"
+              rows="4"
+              maxlength="300"
+              placeholder="Enter reason for leave..."
+              [value]="fullDayReason()"
+              (input)="fullDayReason.set($any($event.target).value)"
+            ></textarea>
+          </div>
+        </form>
+      }
+
+      <!-- ================================================================
+           TAB 2: HALF DAY
+           ================================================================ -->
+      @case ('half-day') {
+        <form (ngSubmit)="submitRequest()" class="leave-form-stack">
+          <div class="form-field-block">
+            <label class="field-heading">
+              Leave Type <span class="required">*</span>
+            </label>
+            <app-dropdown
+              [options]="halfDayLeaveTypeOptions"
+              [value]="halfDayLeaveType()"
+              (valueChange)="halfDayLeaveType.set($event)"
+              placeholder="Select leave type"
+              width="100%"
+            />
+          </div>
+
+          <div class="form-field-block">
+            <div class="field-label-row">
+              <label class="field-heading" for="halfDayDateInput">
+                Date <span class="required">*</span>
+              </label>
+              <span class="working-day-indicator" [class.is-weekend]="isHalfDayWeekend()">
+                <app-icon
+                  [name]="isHalfDayWeekend() ? 'info-circle' : 'check'"
+                  [size]="13"
+                  [color]="isHalfDayWeekend() ? '#D97706' : '#059669'"
+                />
+                <span>{{ halfDayWeekdayText() }}</span>
+              </span>
+            </div>
+
+            <div class="date-input-wrap">
+              <input
+                id="halfDayDateInput"
+                type="date"
+                class="field-input"
+                [value]="halfDayDate()"
+                (input)="halfDayDate.set($any($event.target).value)"
+              />
+            </div>
+          </div>
+
+          <div class="form-field-block">
+            <div class="field-label-row">
+              <label class="field-heading">
+                Shift <span class="required">*</span>
+              </label>
+              <span class="duration-hint">
+                Duration: {{ selectedShift() === 'morning' ? '4.0' : '4.5' }} Standard Hours
+              </span>
+            </div>
+
+            <div class="shift-cards-grid">
+              <button
+                type="button"
+                class="shift-option-card"
+                [class.selected]="selectedShift() === 'morning'"
+                (click)="selectedShift.set('morning')"
+              >
+                <div class="shift-card-left">
+                  <div class="shift-icon-box" [class.selected]="selectedShift() === 'morning'">
+                    <app-icon
+                      name="sun"
+                      [size]="18"
+                      [color]="selectedShift() === 'morning' ? '#FFFFFF' : '#64748B'"
+                    />
+                  </div>
+
+                  <div class="shift-text-col">
+                    <span class="shift-name">Morning Shift</span>
+                    <span class="shift-time">First Half (09:30 AM – 01:30 PM)</span>
+                    <span class="shift-block" [class.selected]="selectedShift() === 'morning'">
+                      Standard 4h block
+                    </span>
+                  </div>
+                </div>
+
+                <span class="shift-radio" [class.checked]="selectedShift() === 'morning'"></span>
+              </button>
+
+              <button
+                type="button"
+                class="shift-option-card"
+                [class.selected]="selectedShift() === 'evening'"
+                (click)="selectedShift.set('evening')"
+              >
+                <div class="shift-card-left">
+                  <div class="shift-icon-box" [class.selected]="selectedShift() === 'evening'">
+                    <app-icon
+                      name="moon"
+                      [size]="18"
+                      [color]="selectedShift() === 'evening' ? '#FFFFFF' : '#7C3AED'"
+                    />
+                  </div>
+
+                  <div class="shift-text-col">
+                    <span class="shift-name">Evening Shift</span>
+                    <span class="shift-time">Second Half (02:00 PM – 06:30 PM)</span>
+                    <span class="shift-block" [class.selected]="selectedShift() === 'evening'">
+                      Standard 4.5h block
+                    </span>
+                  </div>
+                </div>
+
+                <span class="shift-radio" [class.checked]="selectedShift() === 'evening'"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-field-block">
+            <div class="field-label-row">
+              <label class="field-heading upper" for="halfDayReasonInput">
+                REASON <span class="optional-tag">(optional)</span>
+              </label>
+              <span class="char-counter">{{ halfDayReason().length }} / 300</span>
+            </div>
+
+            <textarea
+              id="halfDayReasonInput"
+              class="field-textarea"
+              rows="4"
+              maxlength="300"
+              placeholder="Enter reason for half day leave..."
+              [value]="halfDayReason()"
+              (input)="halfDayReason.set($any($event.target).value)"
+            ></textarea>
+          </div>
+        </form>
+      }
+
+      <!-- ================================================================
+           TAB 3: WORK FROM HOME
+           ================================================================ -->
+      @case ('wfh') {
+        <form (ngSubmit)="submitRequest()" class="leave-form-stack">
+          <div class="form-field-block">
+            <label class="field-heading">
+              Request Type <span class="required">*</span>
+            </label>
+            <app-dropdown
+              [options]="wfhTypeOptions"
+              [value]="wfhRequestType()"
+              (valueChange)="wfhRequestType.set($event)"
+              placeholder="Select request type"
+              width="100%"
+            />
+          </div>
+
+          <div class="form-field-block">
+            <div class="field-label-row">
+              <label class="field-heading">
+                Dates <span class="required">*</span>
+              </label>
+              <span class="working-day-pill">
+                {{ wfhWorkingDays() }} Working {{ wfhWorkingDays() === 1 ? 'Day' : 'Days' }}
+              </span>
+            </div>
+
+            <div class="dates-2col-grid">
+              <div class="date-input-wrap">
+                <input
+                  type="date"
+                  class="field-input"
+                  [value]="wfhFromDate()"
+                  (input)="wfhFromDate.set($any($event.target).value)"
+                  aria-label="WFH start date"
+                />
+              </div>
+
+              <div class="date-input-wrap">
+                <input
+                  type="date"
+                  class="field-input"
+                  [value]="wfhToDate()"
+                  (input)="wfhToDate.set($any($event.target).value)"
+                  aria-label="WFH end date"
+                />
+              </div>
+            </div>
+
+            <div class="shift-helper-line">
+              <app-icon name="info-circle" [size]="13" color="#64748B" />
+              <span>{{ wfhShiftInfoText() }}</span>
+            </div>
+          </div>
+
+          <div class="form-field-block">
+            <label class="field-heading" for="wfhLocationInput">
+              Remote Location / Base Address
+            </label>
+            <div class="input-with-icon">
+              <app-icon name="home" [size]="16" color="#94A3B8" class="leading-icon" />
+              <input
+                id="wfhLocationInput"
+                type="text"
+                class="field-input has-leading-icon"
+                placeholder="Primary Residence (Registered Home Address)"
+                [value]="wfhLocation()"
+                (input)="wfhLocation.set($any($event.target).value)"
+              />
+            </div>
+          </div>
+
+          <div class="form-field-block">
+            <div class="field-label-row">
+              <label class="field-heading" for="wfhReasonInput">
+                Reason <span class="required">*</span>
+              </label>
+              <span class="char-counter">Character limit: {{ wfhReason().length }} / 250</span>
+            </div>
+
+            <textarea
+              id="wfhReasonInput"
+              class="field-textarea"
+              [class.invalid]="!!validationError()"
+              rows="3"
+              maxlength="250"
+              placeholder="Please provide a reason..."
+              [value]="wfhReason()"
+              (input)="wfhReason.set($any($event.target).value); validationError.set('')"
+            ></textarea>
+            @if (validationError()) {
+              <small class="validation-error-text">{{ validationError() }}</small>
+            }
+          </div>
+
+          <div class="form-field-block">
+            <div class="field-label-row start">
+              <label class="field-heading">Supporting Note / Attachment</label>
+              <span class="optional-tag">(Optional)</span>
+            </div>
+
+            <div
+              class="upload-dropzone"
+              [class.dragging]="isDraggingOver()"
+              (click)="fileInput.click()"
+              (dragover)="onDragOver($event)"
+              (dragleave)="onDragLeave($event)"
+              (drop)="onFileDrop($event)"
+            >
+              <input
+                #fileInput
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg"
+                hidden
+                (change)="onWfhFileSelected($event)"
+              />
+
+              @if (wfhAttachment(); as file) {
+                <div class="attached-file-pill" (click)="$event.stopPropagation()">
+                  <app-icon name="file-text" [size]="16" color="#2563EB" />
+                  <span class="attached-name">{{ file.name }}</span>
+                  <button
+                    type="button"
+                    class="remove-attachment-btn"
+                    title="Remove attachment"
+                    (click)="removeAttachment()"
+                  >
+                    <app-icon name="close" [size]="13" color="#64748B" />
+                  </button>
+                </div>
+              } @else {
+                <app-icon name="image-plus" [size]="24" color="#94A3B8" />
+                <p class="upload-primary-line">
+                  <span class="upload-link">Upload a document</span>
+                  <span> or drag &amp; drop</span>
+                </p>
+                <p class="upload-hint-line">PDF, PNG, JPG up to 5MB</p>
+              }
+            </div>
+          </div>
+        </form>
+      }
+    }
+  </section>
+
+  <!-- 3. Bottom Policy Notice Banner (Switches per Active Tab) -->
+  @switch (activeTab()) {
+    @case ('full-day') {
+      <section class="policy-notice-banner">
+        <div class="notice-left">
+          <app-icon name="info-circle" [size]="17" color="#2563EB" class="notice-icon" />
+          <div class="notice-copy">
+            <h3 class="notice-title">Advance leave notice</h3>
+            <p class="notice-line">
+              Single-day leave must be applied at least <strong>3 days</strong> in advance (except Sick Leave).
+            </p>
+            <p class="notice-line">
+              Leave of more than 2 days must be applied at least <strong>1 week (6 days)</strong> in advance.
+            </p>
+          </div>
+        </div>
+        <span class="notice-pill">Policy Compliance Rule</span>
+      </section>
+    }
+
+    @case ('half-day') {
+      <section class="policy-notice-banner">
+        <div class="notice-left">
+          <app-icon name="info-circle" [size]="17" color="#2563EB" class="notice-icon" />
+          <div class="notice-copy">
+            <h3 class="notice-title upper">HALF-DAY LEAVE NOTE</h3>
+            <p class="notice-line">
+              Half-day leave can be applied without the advance-notice rules used for full-day leave. It
+              consumes exactly 0.5 allowance from your balance.
+            </p>
+          </div>
+        </div>
+        <span class="notice-pill with-dot">
+          <span class="pill-dot"></span>
+          Policy Exemption Active
+        </span>
+      </section>
+    }
+
+    @case ('wfh') {
+      <section class="policy-notice-banner">
+        <div class="notice-left center">
+          <app-icon name="info-circle" [size]="17" color="#2563EB" class="notice-icon" />
+          <p class="notice-inline-copy">
+            <strong>Requires manager approval.</strong> Start a session on each approved WFH day via the Attendance Widget. Requests must be submitted at least 24 hours in advance.
+          </p>
+        </div>
+      </section>
+    }
+  }
+</div>

@@ -3,21 +3,26 @@ import { inject } from '@angular/core';
 import { finalize, throwError, timeout } from 'rxjs';
 import { LoadingService } from '../services/loading.service';
 
+const SILENT_LOADING_PATHS = ['/auth/refresh', '/auth/logout', '/auth/me'];
+
 export const loadingInterceptor: HttpInterceptorFn = (request, next) => {
   const loadingService = inject(LoadingService);
+  const url = request.url.toLowerCase();
 
-  // Allow bypassing the loader with a custom header if needed
-  if (request.headers.has('X-Skip-Loading')) {
-    const cleanedRequest = request.clone({
-      headers: request.headers.delete('X-Skip-Loading'),
-    });
+  // Allow bypassing the loader with a custom header or silent background auth calls
+  if (
+    request.headers.has('X-Skip-Loading') ||
+    SILENT_LOADING_PATHS.some((path) => url.includes(path))
+  ) {
+    const cleanedRequest = request.headers.has('X-Skip-Loading')
+      ? request.clone({ headers: request.headers.delete('X-Skip-Loading') })
+      : request;
     return next(cleanedRequest);
   }
 
   // Derive an appropriate loading message based on HTTP method and endpoint
   let message = 'Processing, please wait...';
   const method = request.method.toUpperCase();
-  const url = request.url.toLowerCase();
 
   if (method === 'GET') {
     if (url.includes('/users') || url.includes('/employees')) {

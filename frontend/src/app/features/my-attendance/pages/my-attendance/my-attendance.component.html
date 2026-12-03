@@ -1,0 +1,343 @@
+<div class="my-attendance-page">
+  <!-- 1. Top 4 KPI Summary Cards -->
+  <section class="my-kpi-grid" aria-label="Monthly attendance metrics">
+    <article class="my-kpi-card">
+      <span class="kpi-value">{{ presentCount() | number: '2.0-0' }}</span>
+      <span class="kpi-label">Present Day</span>
+    </article>
+
+    <article class="my-kpi-card">
+      <span class="kpi-value">{{ halfDayCount() | number: '2.0-0' }}</span>
+      <span class="kpi-label">Half Day</span>
+    </article>
+
+    <article class="my-kpi-card">
+      <span class="kpi-value">{{ absentCount() | number: '2.0-0' }}</span>
+      <span class="kpi-label">Absent</span>
+    </article>
+
+    <article class="my-kpi-card">
+      <span class="kpi-value">{{ leaveCount() | number: '2.0-0' }}</span>
+      <span class="kpi-label">Leave Taken</span>
+    </article>
+  </section>
+
+  <!-- 2. Monthly Calendar Card -->
+  <section class="calendar-panel">
+    <!-- Top Header Row -->
+    <div class="calendar-header-row">
+      <div class="calendar-title-left">
+        <h2 class="calendar-month-title">{{ monthHeading() }}</h2>
+        <app-dropdown
+          [options]="monthOptions"
+          [value]="selectedMonth()"
+          (valueChange)="setMonth($event)"
+          size="sm"
+          width="120px"
+        />
+      </div>
+
+      <div class="calendar-actions-right">
+        <a routerLink="/my-attendance/corrections" class="corrections-link-pill">
+          <app-icon name="file-text" [size]="14" color="#2563EB" />
+          <span>Correction Requests ({{ attendanceService.correctionRequests().length }})</span>
+        </a>
+
+        <div class="jump-date-wrap">
+          <input
+            type="date"
+            class="jump-date-input"
+            [value]="selectedJumpDate()"
+            (input)="onJumpDateChange($any($event.target).value)"
+            aria-label="Select attendance date"
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- Filter Chips Bar -->
+    <div class="calendar-filter-chips" role="tablist" aria-label="Attendance status filter">
+      <button
+        type="button"
+        class="filter-chip chip-all"
+        [class.active]="activeFilter() === 'All'"
+        (click)="setFilter('All')"
+      >
+        All ({{ totalMonthCount() }})
+      </button>
+
+      <button
+        type="button"
+        class="filter-chip chip-present"
+        [class.active]="activeFilter() === 'Present'"
+        (click)="setFilter('Present')"
+      >
+        <span class="chip-dot dot-green"></span>
+        <span>Present ({{ presentCount() }})</span>
+      </button>
+
+      <button
+        type="button"
+        class="filter-chip chip-absent"
+        [class.active]="activeFilter() === 'Absent'"
+        (click)="setFilter('Absent')"
+      >
+        <span class="chip-dot dot-red"></span>
+        <span>Absent ({{ absentCount() }})</span>
+      </button>
+
+      <button
+        type="button"
+        class="filter-chip chip-half"
+        [class.active]="activeFilter() === 'Half Day'"
+        (click)="setFilter('Half Day')"
+      >
+        <span class="chip-dot dot-amber"></span>
+        <span>Half Day / Incomplete ({{ halfDayCount() }})</span>
+      </button>
+
+      <button
+        type="button"
+        class="filter-chip chip-leave"
+        [class.active]="activeFilter() === 'Leave'"
+        (click)="setFilter('Leave')"
+      >
+        <span class="chip-dot dot-blue"></span>
+        <span>Leave ({{ leaveCount() }})</span>
+      </button>
+
+      <button
+        type="button"
+        class="filter-chip chip-off"
+        [class.active]="activeFilter() === 'Holiday & Offs'"
+        (click)="setFilter('Holiday & Offs')"
+      >
+        <span class="chip-dot dot-grey"></span>
+        <span>Holiday &amp; Offs ({{ holidayOffCount() }})</span>
+      </button>
+    </div>
+
+    <!-- Weekday Column Headings -->
+    <div class="calendar-weekdays-row">
+      @for (dayName of weekdayHeaders; track dayName) {
+        <div class="weekday-cell">{{ dayName }}</div>
+      }
+    </div>
+
+    <!-- 7-Column Calendar Grid -->
+    <div class="calendar-days-grid">
+      @for (cell of calendarDays(); track $index) {
+        <div
+          class="calendar-day-tile"
+          [class.is-muted]="!cell.isCurrentMonth"
+          [class.is-dimmed]="isDayDimmed(cell)"
+          [class.clickable]="cell.isCurrentMonth"
+          (click)="cell.isCurrentMonth ? openDayDetailModal(cell) : null"
+          [title]="cell.isCurrentMonth ? 'Click to view attendance timings for ' + cell.isoDate : ''"
+        >
+          <span class="day-number">{{ cell.day }}</span>
+
+          @if (cell.isCurrentMonth) {
+            <span class="day-badge" [attr.data-variant]="cell.variant">
+              {{ cell.label }}
+            </span>
+          } @else {
+            <span class="muted-month-tag">{{ cell.mutedMonthLabel }}</span>
+          }
+        </div>
+      }
+    </div>
+  </section>
+
+  <!-- 3. Daily Attendance Timings Modal (In Time / Out Time / Idle Time) -->
+  @if (selectedDayDetail(); as detail) {
+    <div class="correction-modal-backdrop" (click)="closeDayDetailModal()">
+      <div
+        class="day-detail-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dayDetailModalTitle"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="detail-modal-header">
+          <div class="detail-title-wrap">
+            <div class="detail-icon-badge">
+              <app-icon name="clock" [size]="18" color="#2563EB" />
+            </div>
+            <div class="detail-title-col">
+              <h3 id="dayDetailModalTitle" class="modal-title">
+                {{ formatDetailDate(detail.isoDate) }}
+              </h3>
+              <span class="detail-source-text">
+                {{ detail.sourceNote || 'Daily Attendance Record' }}
+              </span>
+            </div>
+          </div>
+
+          <div class="detail-header-right">
+            <span class="day-badge" [attr.data-variant]="detail.variant">
+              {{ detail.label }}
+            </span>
+            <button
+              type="button"
+              class="modal-close-btn"
+              aria-label="Close modal"
+              (click)="closeDayDetailModal()"
+            >
+              <app-icon name="close" [size]="16" color="#64748B" />
+            </button>
+          </div>
+        </div>
+
+        <!-- 3 Timing Metrics: Actual In Time, Actual Out Time, Idle Time -->
+        <div class="timings-metrics-grid">
+          <div class="timing-metric-card">
+            <div class="timing-metric-top">
+              <span class="timing-label">Actual In Time</span>
+              <span class="timing-dot dot-in"></span>
+            </div>
+            <span class="timing-value">{{ detail.inTime || '—' }}</span>
+            <span class="timing-sub">First punch / session start</span>
+          </div>
+
+          <div class="timing-metric-card">
+            <div class="timing-metric-top">
+              <span class="timing-label">Actual Out Time</span>
+              <span class="timing-dot dot-out"></span>
+            </div>
+            <span class="timing-value">{{ detail.outTime || '—' }}</span>
+            <span class="timing-sub">Last punch / session end</span>
+          </div>
+
+          <div class="timing-metric-card">
+            <div class="timing-metric-top">
+              <span class="timing-label">Idle Time</span>
+              <span class="timing-dot dot-idle"></span>
+            </div>
+            <span class="timing-value is-idle">{{ detail.idleTime || '00h 00m' }}</span>
+            <span class="timing-sub">Total inactive / break time</span>
+          </div>
+        </div>
+
+        <!-- Shift Comparison Bar -->
+        <div class="shift-summary-box">
+          <div class="shift-summary-item">
+            <span class="summary-caption">Standard Shift</span>
+            <span class="summary-val">09:30 AM – 06:30 PM</span>
+          </div>
+          <div class="summary-divider"></div>
+          <div class="shift-summary-item">
+            <span class="summary-caption">Effective Worked</span>
+            <span class="summary-val is-primary">{{ detail.workedTime || '00h 00m' }}</span>
+          </div>
+          <div class="summary-divider"></div>
+          <div class="shift-summary-item">
+            <span class="summary-caption">Idle Duration</span>
+            <span class="summary-val">{{ detail.idleTime || '00h 00m' }}</span>
+          </div>
+        </div>
+
+        <div class="modal-footer-actions">
+          <app-button variant="secondary" (click)="closeDayDetailModal()">
+            Close
+          </app-button>
+          @if (detail.category !== 'Holiday & Offs') {
+            <app-button variant="primary" (click)="openCorrectionFromDayDetail(detail)">
+              <app-icon name="edit" [size]="14" color="#FFFFFF" />
+              <span>Request Correction</span>
+            </app-button>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- 4. Request Correction Modal -->
+  @if (showCorrectionModal()) {
+    <div class="correction-modal-backdrop" (click)="closeCorrectionModal()">
+      <div
+        class="correction-modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="myCorrectionTitle"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="modal-header-row">
+          <h3 id="myCorrectionTitle" class="modal-title">Request correction</h3>
+          <button
+            type="button"
+            class="modal-close-btn"
+            aria-label="Close modal"
+            (click)="closeCorrectionModal()"
+          >
+            <app-icon name="close" [size]="16" color="#64748B" />
+          </button>
+        </div>
+
+        <div class="modal-body-stack">
+          <div class="modal-field-group">
+            <label class="modal-field-label" for="myCorrectDate">Correct Date</label>
+            <input
+              id="myCorrectDate"
+              type="date"
+              class="modal-field-input"
+              [value]="correctDate()"
+              (input)="correctDate.set($any($event.target).value)"
+            />
+          </div>
+
+          <div class="time-fields-2col">
+            <div class="modal-field-group">
+              <label class="modal-field-label" for="myStartTime">Start Time</label>
+              <input
+                id="myStartTime"
+                type="time"
+                class="modal-field-input"
+                [value]="startTime()"
+                (input)="startTime.set($any($event.target).value)"
+              />
+            </div>
+
+            <div class="modal-field-group">
+              <label class="modal-field-label" for="myEndTime">End Time</label>
+              <input
+                id="myEndTime"
+                type="time"
+                class="modal-field-input"
+                [value]="endTime()"
+                (input)="endTime.set($any($event.target).value)"
+              />
+            </div>
+          </div>
+
+          <div class="modal-field-group">
+            <label class="modal-field-label" for="myCorrectionReason">
+              Reason <span class="required">*</span>
+            </label>
+            <textarea
+              id="myCorrectionReason"
+              class="modal-field-textarea"
+              [class.invalid]="!!reasonError()"
+              rows="4"
+              placeholder="Please explain why attendance correction is needed..."
+              [value]="reason()"
+              (input)="reason.set($any($event.target).value); reasonError.set('')"
+            ></textarea>
+            @if (reasonError()) {
+              <small class="field-error-text">{{ reasonError() }}</small>
+            }
+          </div>
+        </div>
+
+        <div class="modal-footer-actions">
+          <button type="button" class="btn-modal-cancel" (click)="closeCorrectionModal()">
+            Cancel
+          </button>
+          <app-button variant="primary" (click)="submitCorrection()">
+            Submit to approver
+          </app-button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

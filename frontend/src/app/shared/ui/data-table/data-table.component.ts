@@ -25,6 +25,11 @@ export class DataTableComponent<T = any> {
   readonly columns = input<TableColumn<T>[]>([]);
   readonly data = input<T[]>([]);
 
+  // Header & Toolbar configurations
+  readonly title = input<string>('');
+  readonly subtitle = input<string>('');
+  readonly showToolbar = input<boolean>(false);
+
   // Search configurations
   readonly searchable = input<boolean>(true);
   readonly searchPlaceholder = input<string>('Search by role...');

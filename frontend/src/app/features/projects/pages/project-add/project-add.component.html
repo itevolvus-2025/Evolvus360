@@ -1,0 +1,172 @@
+<div class="project-form-page">
+  @if (errorMessage()) {
+    <div class="form-alert">
+      <span>{{ errorMessage() }}</span>
+      <button type="button" class="alert-close" (click)="errorMessage.set('')" aria-label="Dismiss">
+        <app-icon name="close" [size]="14"></app-icon>
+      </button>
+    </div>
+  }
+
+  <!-- 01 Project Details -->
+  <section class="section-card">
+    <div class="section-header">
+      <div class="section-title-group">
+        <span class="step-badge">01</span>
+        <h2 class="section-title">Project Details</h2>
+      </div>
+      <span class="mandatory-note">Fields with <span class="req">*</span> are mandatory</span>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-field">
+        <label class="field-label" for="addProjectName">
+          Project name <span class="req">*</span>
+        </label>
+        <input
+          id="addProjectName"
+          type="text"
+          class="text-input"
+          [class.is-invalid]="submitted() && !projectName().trim()"
+          placeholder="e.g. HRMS"
+          [ngModel]="projectName()"
+          (ngModelChange)="projectName.set($event)"
+        />
+      </div>
+
+      <div class="form-field">
+        <label class="field-label" for="addProjectDesc">
+          Project Description <span class="req">*</span>
+        </label>
+        <input
+          id="addProjectDesc"
+          type="text"
+          class="text-input"
+          [class.is-invalid]="submitted() && !projectDescription().trim()"
+          placeholder="Brief description of responsibilities"
+          [ngModel]="projectDescription()"
+          (ngModelChange)="projectDescription.set($event)"
+        />
+      </div>
+
+      <div class="form-field">
+        <label class="field-label">
+          Project Manager <span class="req">*</span>
+        </label>
+        <app-dropdown
+          [options]="managerOptions"
+          [value]="projectManager() || null"
+          (valueChange)="onManagerChange($event)"
+          placeholder="e.g. XYZ"
+          width="100%"
+        ></app-dropdown>
+        @if (submitted() && !projectManager().trim()) {
+          <span class="field-error">Project Manager is required.</span>
+        }
+      </div>
+
+      <div class="form-field work-type-field">
+        <label class="field-label" for="addWorkTypeInput">Available Work Type</label>
+        <div class="work-type-combobox" [class.is-open]="workTypeMenuOpen()">
+          <input
+            id="addWorkTypeInput"
+            type="text"
+            class="combobox-input"
+            placeholder="Select or type a work type and press Enter (e.g. Bio, chemistry)"
+            [ngModel]="workTypeInput()"
+            (ngModelChange)="workTypeInput.set($event)"
+            (focus)="openWorkTypeMenu()"
+            (blur)="closeWorkTypeMenuDelayed()"
+            (keydown)="onWorkTypeKeydown($event)"
+          />
+          <button
+            type="button"
+            class="combobox-toggle"
+            (mousedown)="$event.preventDefault(); toggleWorkTypeMenu()"
+            aria-label="Toggle work type suggestions"
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path
+                d="M4 6L8 10L12 6"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+
+          @if (workTypeMenuOpen() && filteredWorkTypeSuggestions().length > 0) {
+            <div class="work-type-dropdown">
+              @for (item of filteredWorkTypeSuggestions(); track item) {
+                <button
+                  type="button"
+                  class="work-type-option"
+                  (mousedown)="$event.preventDefault(); addWorkType(item)"
+                >
+                  <span>{{ item }}</span>
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        @if (selectedWorkTypes().length > 0) {
+          <div class="work-type-chips">
+            @for (wt of selectedWorkTypes(); track wt) {
+              <span class="work-type-chip">
+                <span>{{ wt }}</span>
+                <button
+                  type="button"
+                  class="chip-remove"
+                  (click)="removeWorkType(wt)"
+                  [attr.aria-label]="'Remove ' + wt"
+                >
+                  &times;
+                </button>
+              </span>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 Project Timeline -->
+  <section class="section-card">
+    <div class="section-header">
+      <div class="section-title-group">
+        <span class="step-badge">02</span>
+        <h2 class="section-title">Project Timeline</h2>
+      </div>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-field">
+        <label class="field-label" for="addStartDate">
+          Start date <span class="req">*</span>
+        </label>
+        <input
+          id="addStartDate"
+          type="date"
+          class="text-input date-input"
+          [class.is-invalid]="submitted() && !startDate()"
+          [ngModel]="startDate()"
+          (ngModelChange)="startDate.set($event)"
+        />
+      </div>
+
+      <div class="form-field">
+        <label class="field-label" for="addEndDate">End date</label>
+        <input
+          id="addEndDate"
+          type="date"
+          class="text-input date-input"
+          [min]="startDate()"
+          [ngModel]="endDate()"
+          (ngModelChange)="endDate.set($event)"
+        />
+      </div>
+    </div>
+  </section>
+</div>

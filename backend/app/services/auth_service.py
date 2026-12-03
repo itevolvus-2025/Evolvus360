@@ -57,6 +57,9 @@ SUPER_ADMIN_PERMISSIONS: list[str] = [
     "Project",
     "Leave Request",
     "Leave Management",
+    "Session Management",
+    "Employee Attendance",
+    "My Attendance",
 ]
 
 SYSTEM_ROLE_PERMISSIONS: dict[str, list[str]] = {
@@ -66,14 +69,21 @@ SYSTEM_ROLE_PERMISSIONS: dict[str, list[str]] = {
         "User Management",
         "Approval",
         "Leave Management",
+        "Session Management",
+        "Employee Attendance",
+        "My Attendance",
     ],
     "EMPLOYEE": [
         "Dashboard",
         "Leave Request",
+        "Session Management",
+        "My Attendance",
     ],
     "CONSULTANT": [
         "Dashboard",
         "Project",
+        "Session Management",
+        "My Attendance",
     ],
 }
 
@@ -125,6 +135,21 @@ def seed_master_roles(db: Session) -> list[tuple[str, str, UUID, bool]]:
                     role.is_active = True
                     role.is_deleted = False
                     db.flush()
+                else:
+                    existing_perms = list(role.permissions or [])
+                    updated = False
+                    if "Session Management" not in existing_perms:
+                        existing_perms.append("Session Management")
+                        updated = True
+                    if "My Attendance" not in existing_perms:
+                        existing_perms.append("My Attendance")
+                        updated = True
+                    if code == "HR" and "Employee Attendance" not in existing_perms:
+                        existing_perms.append("Employee Attendance")
+                        updated = True
+                    if updated:
+                        role.permissions = existing_perms
+                        db.flush()
             results.append((code, name, role.id, created))
         db.commit()
         return results

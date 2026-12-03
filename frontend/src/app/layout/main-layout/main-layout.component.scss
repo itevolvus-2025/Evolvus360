@@ -212,6 +212,72 @@
   }
 }
 
+// Live Running Session Badge in Sidebar Menu Bar
+.sidebar-session-status {
+  padding: 0 14px 12px;
+}
+
+.session-running-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 9999px;
+  background-color: #ecfdf5;
+  border: 1.5px solid #a7f3d0;
+  color: #065f46;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+
+  &:hover {
+    background-color: #d1fae5;
+    border-color: #6ee7b7;
+    transform: translateY(-1px);
+  }
+}
+
+.session-badge-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.session-live-dot {
+  position: relative;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: #10b981;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.28);
+  animation: sessionDotBlink 1.3s ease-in-out infinite;
+}
+
+.session-badge-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #065f46;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes sessionDotBlink {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.32);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.85);
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.08);
+  }
+}
+
 // Sidebar Footer (User Profile Pill + Red Logout Button)
 .sidebar-foot {
   padding: 14px 14px;
@@ -658,6 +724,24 @@
     display: none;
   }
 
+  .sidebar-session-status {
+    padding: 0 6px 10px;
+    display: flex;
+    justify-content: center;
+  }
+
+  .session-running-badge {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .session-badge-label,
+  .session-badge-clock {
+    display: none;
+  }
+
   .sidebar-foot {
     flex-direction: column;
     gap: 10px;
@@ -733,6 +817,23 @@
     }
 
     .nav-label {
+      display: inline;
+    }
+
+    .sidebar-session-status {
+      padding: 0 14px 12px;
+      display: block;
+    }
+
+    .session-running-badge {
+      width: auto;
+      height: auto;
+      padding: 10px 14px;
+      justify-content: space-between;
+    }
+
+    .session-badge-label,
+    .session-badge-clock {
       display: inline;
     }
 

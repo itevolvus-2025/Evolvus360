@@ -1,0 +1,372 @@
+.session-management-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  font-family: 'Poppins', sans-serif;
+  padding-bottom: 24px;
+}
+
+/* ==========================================================================
+   1. Live Work Session Card
+   ========================================================================== */
+.work-session-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 22px 26px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.session-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.session-timer-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.session-card-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.session-clock-readout {
+  font-family: ui-monospace, 'Cascadia Mono', 'Roboto Mono', Consolas, monospace;
+  font-size: clamp(32px, 3.4vw, 40px);
+  font-weight: 600;
+  color: #1d4ed8;
+  line-height: 1.05;
+  letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
+}
+
+.session-status-row {
+  display: flex;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.session-state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+
+  .state-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+
+  &.is-idle {
+    background-color: #f1f5f9;
+    border-color: #e2e8f0;
+    color: #475569;
+
+    .state-dot {
+      background-color: #64748b;
+    }
+  }
+
+  &.is-running {
+    background-color: #ecfdf5;
+    border-color: #bbf7d0;
+    color: #15803d;
+
+    .state-dot {
+      background-color: #16a34a;
+    }
+  }
+}
+
+.session-controls-col {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.location-select-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.location-label {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #475569;
+}
+
+.session-action-btn-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.session-info-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border-radius: 10px;
+  background-color: #eff6ff;
+  border: 1px solid #dbeafe;
+  color: #1d4ed8;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+/* ==========================================================================
+   2. Session History Table Section
+   ========================================================================== */
+.session-history-section {
+  width: 100%;
+}
+
+.sessions-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 14px;
+  border-radius: 9999px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.cell-date {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.cell-mono {
+  font-family: ui-monospace, 'Cascadia Mono', 'Roboto Mono', Consolas, monospace;
+  font-size: 13px;
+  color: #475569;
+}
+
+.cell-duration {
+  font-family: ui-monospace, 'Cascadia Mono', 'Roboto Mono', Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.cell-location {
+  color: #334155;
+  font-weight: 500;
+}
+
+.history-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 13px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  white-space: nowrap;
+
+  &.status-completed {
+    background-color: #ecfdf5;
+    border-color: #bbf7d0;
+    color: #16a34a;
+  }
+
+  &.status-autoclosed {
+    background-color: #fffbeb;
+    border-color: #fde68a;
+    color: #b45309;
+  }
+}
+
+.empty-cell {
+  text-align: center;
+  padding: 36px 18px;
+  color: #94a3b8;
+
+  p {
+    margin: 0;
+  }
+}
+
+/* ==========================================================================
+   3. OTP Verification Modal
+   ========================================================================== */
+.otp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1050;
+  padding: 16px;
+}
+
+.otp-modal-dialog {
+  background-color: #ffffff;
+  border-radius: 18px;
+  width: 100%;
+  max-width: 470px;
+  padding: 26px 28px;
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.otp-modal-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.otp-shield-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: #eff6ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.otp-header-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.otp-modal-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.otp-modal-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.5;
+
+  strong {
+    color: #0f172a;
+    font-weight: 600;
+  }
+}
+
+.otp-inputs-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.otp-digit-box {
+  width: 100%;
+  height: 54px;
+  border-radius: 12px;
+  border: 1.5px solid #cbd5e1;
+  background-color: #ffffff;
+  text-align: center;
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 600;
+  color: #0f172a;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &::placeholder {
+    color: #64748b;
+    font-size: 18px;
+  }
+
+  &.filled {
+    border-color: #2563eb;
+  }
+
+  &:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+  }
+}
+
+.otp-error-msg {
+  margin: -8px 0 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #dc2626;
+}
+
+.otp-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.otp-expiry-text {
+  font-size: 13px;
+  color: #475569;
+
+  strong {
+    font-family: ui-monospace, 'Cascadia Mono', 'Roboto Mono', Consolas, monospace;
+    color: #0f172a;
+    font-weight: 600;
+  }
+}
+
+.resend-otp-btn {
+  background: transparent;
+  border: 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #2563eb;
+  cursor: pointer;
+
+  &:hover {
+    background-color: #eff6ff;
+    text-decoration: underline;
+  }
+}
+
+.otp-modal-divider {
+  height: 1px;
+  background-color: #e2e8f0;
+  width: 100%;
+}
+
+.otp-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}

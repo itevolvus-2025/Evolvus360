@@ -68,6 +68,22 @@ export const routes: Routes = [
             .then((m) => m.ORGANIZATION_ROUTES)
       },
       {
+        path: 'my-attendance',
+        canActivate: [roleGuard],
+        data: { permissions: ['My Attendance'] },
+        loadChildren: () =>
+          import('./features/my-attendance/my-attendance.routes')
+            .then((m) => m.MY_ATTENDANCE_ROUTES)
+      },
+      {
+        path: 'employee-attendance',
+        canActivate: [roleGuard],
+        data: { permissions: ['Employee Attendance'] },
+        loadChildren: () =>
+          import('./features/employee-attendance/employee-attendance.routes')
+            .then((m) => m.EMPLOYEE_ATTENDANCE_ROUTES)
+      },
+      {
         path: 'attendance',
         canActivate: [roleGuard],
         data: { permissions: ['User Management'] },
@@ -98,6 +114,14 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/leave/leave.routes')
             .then((m) => m.LEAVE_ROUTES)
+      },
+      {
+        path: 'session-management',
+        canActivate: [roleGuard],
+        data: { permissions: ['Session Management'] },
+        loadChildren: () =>
+          import('./features/session-management/session-management.routes')
+            .then((m) => m.SESSION_MANAGEMENT_ROUTES)
       },
       {
         path: 'timesheets',
@@ -180,6 +204,7 @@ export const routes: Routes = [
   },
   {
     path: 'access-denied',
+    canActivate: [authGuard],
     loadComponent: () =>
       import('./features/auth/pages/access-denied/access-denied.component')
         .then((m) => m.AccessDeniedComponent)

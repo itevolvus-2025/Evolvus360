@@ -1,15 +1,17 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, catchError, finalize, map, of, shareReplay, throwError } from 'rxjs';
+import { Observable, catchError, finalize, map, of, shareReplay, throwError, timeout } from 'rxjs';
 import { User, UserRole } from '../models/hrms.models';
 import { TokenResponse } from '../models/api.models';
-import { ApiService } from './api.service';
+import { ApiRequestError, ApiService } from './api.service';
 import { API_ENDPOINTS } from '../constants/api-endpoints';
+import { LoadingService } from './loading.service';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly router = inject(Router);
   private readonly apiService = inject(ApiService);
+  private readonly loadingService = inject(LoadingService);
 
   private readonly sessionKey = 'hrms_session';
   private readonly tokenKey = 'access_token';
@@ -114,6 +116,7 @@ export class AuthService {
     this.refreshInProgress$ = this.apiService
       .post<TokenResponse>(API_ENDPOINTS.auth.refresh, { refresh_token: refreshToken })
       .pipe(
+        timeout(10000),
         map((response) => {
           if (response && response.data) {
             this.handleAuthSuccess(response.data);
@@ -121,22 +124,29 @@ export class AuthService {
           }
           return null;
         }),
-        catchError((err: Error) => {
-          console.warn('[AuthService] Refresh token call failed:', err.message);
-          // If refresh token is revoked, invalid or expired, log out cleanly
+        catchError((err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err ?? '');
+          const status = err instanceof ApiRequestError ? err.status : 0;
+          console.warn('[AuthService] Refresh token call failed:', status, msg);
+
+          // If refresh token is unauthorized, revoked, invalid, expired, or account is inactive -> log out cleanly
           if (
-            err.message.includes('401') ||
-            err.message.includes('Invalid refresh token') ||
-            err.message.includes('revoked')
+            status === 401 ||
+            status === 403 ||
+            msg.includes('401') ||
+            msg.toLowerCase().includes('invalid refresh token') ||
+            msg.toLowerCase().includes('revoked') ||
+            msg.toLowerCase().includes('expired') ||
+            msg.toLowerCase().includes('inactive')
           ) {
             this.logout();
           }
-          return throwError(() => err);
+          return throwError(() => (err instanceof Error ? err : new Error(msg)));
         }),
+        shareReplay(1),
         finalize(() => {
           this.refreshInProgress$ = null;
-        }),
-        shareReplay(1)
+        })
       );
 
     return this.refreshInProgress$;
@@ -254,6 +264,7 @@ export class AuthService {
         });
     }
 
+    this.loadingService.reset();
     this.clearStoredSession();
     this.currentUser.set(null);
     void this.router.navigateByUrl('/auth/login');
@@ -284,8 +295,11 @@ export class AuthService {
           'Project',
           'Leave Request',
           'Leave Management',
+          'Session Management',
+          'Employee Attendance',
+          'My Attendance',
         ]
-        : ['Approval', 'Project', 'Leave Request'],
+        : ['Approval', 'Project', 'Leave Request', 'Session Management', 'My Attendance'],
     };
 
     this.setStoredItem(this.tokenKey, hardcodedUser.token!);
@@ -356,6 +370,9 @@ export class AuthService {
     if (this.hasPermission('Project')) return '/projects';
     if (this.hasPermission('Leave Request')) return '/leave/request';
     if (this.hasPermission('Leave Management')) return '/leave';
+    if (this.hasPermission('Employee Attendance')) return '/employee-attendance';
+    if (this.hasPermission('My Attendance')) return '/my-attendance';
+    if (this.hasPermission('Session Management')) return '/session-management';
 
     return '/access-denied';
   }

@@ -13,4 +13,11 @@ export const LEAVE_ROUTES: Routes = [
         (m) => m.LeaveRequestComponent
       ),
   },
+  {
+    path: 'request/apply',
+    loadComponent: () =>
+      import('./pages/leave-apply/leave-apply.component').then(
+        (m) => m.LeaveApplyComponent
+      ),
+  },
 ];
