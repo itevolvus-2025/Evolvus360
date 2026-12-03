@@ -38,10 +38,13 @@ class EmployeeCreate(BaseModel):
     middle_name: str | None = Field(default=None, max_length=100)
     last_name: str = Field(max_length=100)
     department_id: UUID
-    role_id: UUID
+    user_type_id: UUID | None = None
+    role_id: UUID | None = None
+    role_ids: list[UUID] | None = None
     designation: str = Field(max_length=150)
     designation_id: UUID | None = None
     reporting_manager_employee_id: UUID | None = None
+    reporting_manager_id: UUID | None = None
     entity_id: UUID
     location: str = Field(max_length=150)
     company_email: EmailStr | None = None

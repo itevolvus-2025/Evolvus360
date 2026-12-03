@@ -133,6 +133,24 @@ def list_roles(db: Session) -> list[Role]:
     )
 
 
+def list_reporting_managers(db: Session) -> list[EmployeeEmploymentDetails]:
+    return list(
+        db.scalars(
+            select(EmployeeEmploymentDetails)
+            .where(
+                EmployeeEmploymentDetails.deleted_at.is_(None),
+                EmployeeEmploymentDetails.employment_status.notin_(
+                    ("INACTIVE", "TERMINATED")
+                ),
+            )
+            .order_by(
+                EmployeeEmploymentDetails.first_name,
+                EmployeeEmploymentDetails.last_name,
+            )
+        ).all()
+    )
+
+
 def _resolve_masters(
     db: Session,
     actor: User,
@@ -236,13 +254,37 @@ def create_employee(db: Session, actor: User, payload: object) -> dict:
                 status.HTTP_422_UNPROCESSABLE_ENTITY,
                 "End date must be on or after start date",
             )
-        department, entity, role = _resolve_masters(
+        requested_role_ids = list(
+            dict.fromkeys(
+                [
+                    *(payload.role_ids or []),
+                    *([payload.role_id] if payload.role_id is not None else []),
+                ]
+            )
+        )
+        if not requested_role_ids:
+            raise _field_validation_error("role_ids", "At least one role is required")
+        department, entity, primary_role = _resolve_masters(
             db,
             actor,
             payload.department_id,
             payload.entity_id,
-            payload.role_id,
+            requested_role_ids[0],
         )
+        resolved_roles = [primary_role]
+        for extra_role_id in requested_role_ids[1:]:
+            extra_role = db.scalar(
+                select(Role).where(
+                    Role.id == extra_role_id,
+                    Role.is_active.is_(True),
+                    Role.is_deleted.is_(False),
+                )
+            )
+            if extra_role is None:
+                raise _field_validation_error(
+                    "role_ids", "Selected role is invalid or inactive"
+                )
+            resolved_roles.append(extra_role)
         company_email = (
             normalize_email(str(payload.company_email))
             if payload.company_email
@@ -276,26 +318,41 @@ def create_employee(db: Session, actor: User, payload: object) -> dict:
         designation = organization_service.resolve_designation(
             db, payload.designation, getattr(payload, "designation_id", None)
         )
-        manager = organization_service.validate_reporting_manager(
-            db, getattr(payload, "reporting_manager_employee_id", None)
+        manager_id = (
+            getattr(payload, "reporting_manager_employee_id", None)
+            or getattr(payload, "reporting_manager_id", None)
         )
+        manager = organization_service.validate_reporting_manager(db, manager_id)
         assert_employee_create_scope(
             db,
             actor.id,
             department.id,
             manager.id if manager is not None else None,
         )
-        employee_type = db.scalar(
-            select(UserType).where(
-                func.lower(UserType.type_name) == "employee",
-                UserType.is_active.is_(True),
+        requested_user_type_id = getattr(payload, "user_type_id", None)
+        if requested_user_type_id is not None:
+            employee_type = db.scalar(
+                select(UserType).where(
+                    UserType.id == requested_user_type_id,
+                    UserType.is_active.is_(True),
+                )
             )
-        )
-        if employee_type is None:
-            raise HTTPException(
-                status.HTTP_503_SERVICE_UNAVAILABLE,
-                "Employee user type is not configured",
+            if employee_type is None:
+                raise _field_validation_error(
+                    "user_type_id", "Selected user type is invalid or inactive"
+                )
+        else:
+            employee_type = db.scalar(
+                select(UserType).where(
+                    func.lower(UserType.type_name) == "employee",
+                    UserType.is_active.is_(True),
+                )
             )
+            if employee_type is None:
+                raise HTTPException(
+                    status.HTTP_503_SERVICE_UNAVAILABLE,
+                    "Employee user type is not configured",
+                )
 
         employee_code = _next_employee_code(db, entity)
         user = User(
@@ -309,7 +366,7 @@ def create_employee(db: Session, actor: User, payload: object) -> dict:
         db.add(user)
         db.flush()
         rbac_service.replace_user_roles_in_transaction(
-            db, actor, user.id, [role.id]
+            db, actor, user.id, [r.id for r in resolved_roles]
         )
         employee = EmployeeEmploymentDetails(
             user_id=user.id,

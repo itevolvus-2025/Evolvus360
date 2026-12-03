@@ -59,6 +59,8 @@ export class UserService {
   readonly departments = signal<MasterDataOption[]>([]);
   readonly roles = signal<MasterDataOption[]>([]);
   readonly entities = signal<MasterDataOption[]>([]);
+  readonly userTypes = signal<MasterDataOption[]>([]);
+  readonly reportingManagers = signal<MasterDataOption[]>([]);
   readonly isSaving = signal(false);
   readonly failedInvitationIds = signal<Set<string>>(new Set());
 
@@ -159,6 +161,17 @@ export class UserService {
     this.apiService.get<MasterDataOption[]>(API_ENDPOINTS.masterData.entities).subscribe({
       next: (res) => this.entities.set(res.data || []),
       error: (err) => console.warn('[UserService] Could not load entities:', err.message),
+    });
+    this.apiService.get<Array<{ id: string; type_name: string }>>(API_ENDPOINTS.masterData.userTypes).subscribe({
+      next: (res) =>
+        this.userTypes.set(
+          (res.data || []).map((t) => ({ id: t.id, name: t.type_name, code: t.type_name }))
+        ),
+      error: (err) => console.warn('[UserService] Could not load user types:', err.message),
+    });
+    this.apiService.get<MasterDataOption[]>(API_ENDPOINTS.masterData.reportingManagers).subscribe({
+      next: (res) => this.reportingManagers.set(res.data || []),
+      error: (err) => console.warn('[UserService] Could not load reporting managers:', err.message),
     });
   }
 
