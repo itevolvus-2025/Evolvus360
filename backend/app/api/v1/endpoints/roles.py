@@ -11,7 +11,7 @@ from app.database.session import get_db
 from app.models.hrms import User
 from app.schemas.auth import ApiResponse
 from app.schemas.role import RoleCreate, RoleUpdate
-from app.schemas.rbac import PermissionIds, RoleIds
+from app.schemas.rbac import MenuIds, PermissionIds, ReplacePermissionIds, RoleIds
 from app.services import role_service
 from app.services import rbac_service
 from app.utils.responses import success_response
@@ -79,6 +79,21 @@ def get_role_permissions(role_id: UUID, db: DbSession, _admin: PermissionAdminis
     )
 
 
+@router.get("/{role_id}/menus", response_model=ApiResponse[dict])
+def get_role_menus(role_id: UUID, db: DbSession, _admin: PermissionAdministrator):
+    return success_response("Role menus fetched", rbac_service.get_role_menus(db, role_id))
+
+
+@router.put("/{role_id}/menus", response_model=ApiResponse[dict])
+def assign_role_menus(
+    role_id: UUID, payload: MenuIds, db: DbSession, admin: PermissionAdministrator
+):
+    return success_response(
+        "Role menus updated",
+        rbac_service.replace_role_menus(db, admin, role_id, payload.menu_ids),
+    )
+
+
 @router.post("/{role_id}/permissions", response_model=ApiResponse[dict])
 def assign_role_permissions(
     role_id: UUID,
@@ -90,6 +105,19 @@ def assign_role_permissions(
         db, admin, role_id, payload.permission_ids
     )
     return success_response("Permissions assigned to role", result)
+
+
+@router.put("/{role_id}/permissions", response_model=ApiResponse[dict])
+def replace_role_permissions(
+    role_id: UUID,
+    payload: ReplacePermissionIds,
+    db: DbSession,
+    admin: PermissionAdministrator,
+):
+    return success_response(
+        "Role permissions updated",
+        rbac_service.replace_role_permissions(db, admin, role_id, payload.permission_ids),
+    )
 
 
 @router.delete(

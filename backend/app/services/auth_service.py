@@ -20,9 +20,11 @@ from app.core.security import (
 )
 from app.models.hrms import (
     EmployeeEmploymentDetails,
+    Menu,
     PasswordResetToken,
     RefreshTokenSession,
     Role,
+    RoleMenu,
     User,
     UserRole,
 )
@@ -222,10 +224,24 @@ def _user_payload(user: User, db: Session) -> dict:
     # exposing normalized codes for clients moving to the new contract.
     permissions = _permissions_for_roles(roles)
     seen_permissions = set(permissions)
-    for code in sorted(effective_permission_codes(db, user.id)):
+    permission_codes = sorted(effective_permission_codes(db, user.id))
+    for code in permission_codes:
         if code not in seen_permissions:
             seen_permissions.add(code)
             permissions.append(code)
+    role_ids = [role.id for role in roles]
+    execute = getattr(db, "execute", None)
+    menu_rows = (
+        execute(
+            select(Menu.id, Menu.menu_name, Menu.menu_icon_svg, Menu.seq_no)
+            .join(RoleMenu, RoleMenu.menu_id == Menu.id)
+            .where(RoleMenu.role_id.in_(role_ids))
+            .distinct()
+            .order_by(Menu.seq_no, Menu.menu_name)
+        ).all()
+        if role_ids and execute is not None
+        else []
+    )
     return {
         "id": str(user.id),
         "email": user.email,
@@ -236,6 +252,16 @@ def _user_payload(user: User, db: Session) -> dict:
             for role in roles
         ],
         "permissions": permissions,
+        "permission_codes": permission_codes,
+        "menus": [
+            {
+                "id": str(menu.id),
+                "menu_name": menu.menu_name,
+                "menu_icon_svg": menu.menu_icon_svg,
+                "seq_no": menu.seq_no,
+            }
+            for menu in menu_rows
+        ],
     }
 
 
@@ -286,6 +312,7 @@ def _issue_bundle(
         "expires_in": expires_in,
         "user": user_payload,
         "permissions": user_payload["permissions"],
+        "permission_codes": user_payload["permission_codes"],
     }
 
 
@@ -375,6 +402,7 @@ def login(db: Session, email: str, password: str) -> dict:
             "expires_in": expires_in,
             "user": payload,
             "permissions": payload["permissions"],
+            "permission_codes": payload["permission_codes"],
             "password_change_required": True,
         }
     user.failed_login_attempts = 0

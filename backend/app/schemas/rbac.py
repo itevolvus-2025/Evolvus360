@@ -69,6 +69,30 @@ class PermissionIds(BaseModel):
         return value
 
 
+class ReplacePermissionIds(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    permission_ids: list[UUID] = Field(default_factory=list, max_length=200)
+
+    @field_validator("permission_ids")
+    @classmethod
+    def unique_permission_ids(cls, value: list[UUID]) -> list[UUID]:
+        if len(value) != len(set(value)):
+            raise ValueError("Permission IDs must not contain duplicates")
+        return value
+
+
+class MenuIds(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    menu_ids: list[UUID] = Field(default_factory=list, max_length=200)
+
+    @field_validator("menu_ids")
+    @classmethod
+    def unique_menu_ids(cls, value: list[UUID]) -> list[UUID]:
+        if len(value) != len(set(value)):
+            raise ValueError("Menu IDs must not contain duplicates")
+        return value
+
+
 class RoleIds(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

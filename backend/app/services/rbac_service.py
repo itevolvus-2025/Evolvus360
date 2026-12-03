@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models.hrms import Permission, Role, RolePermission, User, UserRole
+from app.models.hrms import Menu, Permission, Role, RoleMenu, RolePermission, User, UserRole
 from app.schemas.rbac import PermissionCreate, PermissionUpdate
 from app.services.authorization_service import (
     effective_permission_codes,
@@ -44,6 +44,47 @@ def list_permissions(db: Session) -> list[dict]:
         .order_by(Permission.module_name, Permission.permission_code)
     ).all()
     return [_permission_payload(row) for row in rows]
+
+
+def list_menus(db: Session) -> list[dict]:
+    return [
+        {"id": str(row.id), "menu_name": row.menu_name,
+         "menu_icon_svg": row.menu_icon_svg, "seq_no": row.seq_no}
+        for row in db.scalars(select(Menu).order_by(Menu.seq_no, Menu.menu_name)).all()
+    ]
+
+
+def get_role_menus(db: Session, role_id: UUID) -> dict:
+    role = db.scalar(select(Role).where(Role.id == role_id, Role.is_deleted.is_(False)))
+    if role is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
+    menus = db.scalars(
+        select(Menu).join(RoleMenu, RoleMenu.menu_id == Menu.id)
+        .where(RoleMenu.role_id == role_id).order_by(Menu.seq_no, Menu.menu_name)
+    ).all()
+    return {"role_id": str(role.id), "menus": [
+        {"id": str(row.id), "menu_name": row.menu_name,
+         "menu_icon_svg": row.menu_icon_svg, "seq_no": row.seq_no}
+        for row in menus
+    ]}
+
+
+def replace_role_menus(db: Session, actor: User, role_id: UUID, menu_ids: list[UUID]) -> dict:
+    if not has_super_admin_role(db, actor.id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Super Admin access required")
+    require_explicit_permissions(db, actor.id, "permissions.manage")
+    role = db.scalar(select(Role).where(Role.id == role_id, Role.is_active.is_(True), Role.is_deleted.is_(False)).with_for_update())
+    if role is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Active role not found")
+    menus = db.scalars(select(Menu).where(Menu.id.in_(menu_ids))).all() if menu_ids else []
+    if len(menus) != len(menu_ids):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown menu ID")
+    db.query(RoleMenu).filter(RoleMenu.role_id == role_id).delete(synchronize_session=False)
+    db.add_all(RoleMenu(role_id=role_id, menu_id=menu_id) for menu_id in menu_ids)
+    db.flush()
+    result = get_role_menus(db, role_id)
+    db.commit()
+    return result
 
 
 def get_permission(db: Session, permission_id: UUID) -> dict:
@@ -172,6 +213,85 @@ def assign_role_permissions(
     try:
         db.flush()
         result = get_role_permissions(db, role.id)
+        db.commit()
+        return result
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Role permission assignment conflicted"
+        ) from None
+
+
+def replace_role_permissions(
+    db: Session, actor: User, role_id: UUID, permission_ids: list[UUID]
+) -> dict:
+    if not has_super_admin_role(db, actor.id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Super Admin access required")
+    require_explicit_permissions(db, actor.id, "permissions.manage")
+    role = db.scalar(
+        select(Role).where(
+            Role.id == role_id, Role.is_active.is_(True), Role.is_deleted.is_(False)
+        ).with_for_update()
+    )
+    if role is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Active role not found")
+    permissions = db.scalars(
+        select(Permission).where(
+            Permission.id.in_(permission_ids),
+            Permission.is_active.is_(True),
+            Permission.is_deleted.is_(False),
+        )
+    ).all() if permission_ids else []
+    if len(permissions) != len(permission_ids):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown permission ID")
+
+    current_ids = set(
+        db.scalars(
+            select(RolePermission.permission_id).where(RolePermission.role_id == role_id)
+        ).all()
+    )
+    requested_ids = set(permission_ids)
+    actor_is_assigned = db.scalar(
+        select(UserRole.id).where(
+            UserRole.user_id == actor.id, UserRole.role_id == role_id
+        )
+    ) is not None
+    if actor_is_assigned and current_ids != requested_ids:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "You cannot change permissions on a role assigned to your own account",
+        )
+    if role.role_code.strip().upper() in {
+        "SUPER_ADMIN", "SUPERADMIN", "SUPER_ADMINISTRATOR", "SYSTEM_ADMIN", "ADMIN"
+    }:
+        protected_codes = {
+            "roles.assign_super_admin", "permissions.manage", "roles.manage", "roles.assign"
+        }
+        protected_ids = set(
+            db.scalars(
+                select(Permission.id).where(
+                    Permission.permission_code.in_(protected_codes),
+                    Permission.is_active.is_(True),
+                    Permission.is_deleted.is_(False),
+                )
+            ).all()
+        )
+        if not protected_ids.issubset(requested_ids):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Required Super Admin permissions cannot be removed",
+            )
+    try:
+        links = db.query(RolePermission).filter(RolePermission.role_id == role_id)
+        if requested_ids:
+            links = links.filter(RolePermission.permission_id.not_in(requested_ids))
+        links.delete(synchronize_session=False)
+        db.add_all(
+            RolePermission(role_id=role_id, permission_id=permission_id)
+            for permission_id in requested_ids - current_ids
+        )
+        db.flush()
+        result = get_role_permissions(db, role_id)
         db.commit()
         return result
     except IntegrityError:

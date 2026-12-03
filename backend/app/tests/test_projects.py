@@ -118,6 +118,52 @@ def test_project_can_have_multiple_managers_and_members(db):
     ] == [member.id]
 
 
+def test_project_employee_options_filter_managers_and_keep_unlinked_employees(db):
+    creator = user(db, "creator")
+    manager_user = user(db, "manager-user")
+    other_user = user(db, "employee-user")
+    manager = employee(db, creator, "MGR-01")
+    manager.user_id = manager_user.id
+    ordinary_employee = employee(db, creator, "EMP-01")
+    ordinary_employee.user_id = other_user.id
+    unlinked_employee = employee(db, creator, "EMP-02")
+    manager_role = Role(
+        role_code="MANAGER", role_name="Manager", is_active=True, is_deleted=False
+    )
+    employee_role = Role(
+        role_code="EMPLOYEE", role_name="Employee", is_active=True, is_deleted=False
+    )
+    db.add_all([manager_role, employee_role])
+    db.flush()
+    db.add_all(
+        [
+            UserRole(user_id=manager_user.id, role_id=manager_role.id),
+            UserRole(user_id=other_user.id, role_id=employee_role.id),
+        ]
+    )
+    db.flush()
+
+    managers = project_service.list_employee_options(
+        db, manager_only=True, search="MGR", page=1, page_size=10
+    )
+    members = project_service.list_employee_options(
+        db, manager_only=False, search="Employee", page=1, page_size=1
+    )
+    assert [item["employee_id"] for item in managers["items"]] == [str(manager.id)]
+    assert managers["items"][0]["employee_code"] == "MGR-01"
+    assert members["pagination"] == {
+        "page": 1, "page_size": 1, "total": 3, "total_pages": 3
+    }
+    assert members["items"][0]["employee_id"] not in {
+        str(manager_user.id), str(other_user.id)
+    }
+    unlinked = project_service.list_employee_options(
+        db, manager_only=False, search="EMP-02", page=1, page_size=10
+    )
+    assert unlinked["pagination"]["total"] == 1
+    assert unlinked["items"][0]["employee_id"] == str(unlinked_employee.id)
+
+
 def test_batch_conflict_returns_all_and_assigns_none(db):
     actor = user(db, "actor")
     manager = employee(db, actor, "manager")
