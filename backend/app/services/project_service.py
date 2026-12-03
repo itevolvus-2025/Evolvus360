@@ -272,8 +272,28 @@ def set_status(db: Session, project_id: UUID, value: str) -> Project:
     return project
 
 
-def list_projects(db: Session) -> list[Project]:
-    return list(db.scalars(select(Project).order_by(Project.created_at.desc())).all())
+def list_projects(
+    db: Session,
+    *,
+    search: str | None = None,
+    status_filter: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> list[Project]:
+    stmt = select(Project)
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        stmt = stmt.where(
+            Project.project_name.ilike(pattern) | Project.description.ilike(pattern)
+        )
+    if status_filter and status_filter.strip():
+        stmt = stmt.where(Project.status == status_filter.strip().upper())
+    offset = (max(page, 1) - 1) * max(page_size, 1)
+    return list(
+        db.scalars(
+            stmt.order_by(Project.created_at.desc()).offset(offset).limit(page_size)
+        ).all()
+    )
 
 
 def project_details(db: Session, project_id: UUID) -> dict:
@@ -293,18 +313,34 @@ def add_managers(
     return list_managers(db, project_id)
 
 
-def list_managers(db: Session, project_id: UUID) -> list[dict]:
+def list_managers(
+    db: Session,
+    project_id: UUID,
+    *,
+    search: str | None = None,
+    is_active: bool | None = True,
+    page: int = 1,
+    page_size: int = 20,
+) -> list[dict]:
     _project(db, project_id)
-    rows = db.execute(
+    stmt = (
         select(ProjectManager, EmployeeEmploymentDetails)
         .join(
             EmployeeEmploymentDetails,
             EmployeeEmploymentDetails.id == ProjectManager.manager_employee_id,
         )
-        .where(
-            ProjectManager.project_id == project_id, ProjectManager.is_active.is_(True)
+        .where(ProjectManager.project_id == project_id)
+    )
+    if is_active is not None:
+        stmt = stmt.where(ProjectManager.is_active.is_(is_active))
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        stmt = stmt.where(
+            EmployeeEmploymentDetails.first_name.ilike(pattern)
+            | EmployeeEmploymentDetails.last_name.ilike(pattern)
         )
-    ).all()
+    offset = (max(page, 1) - 1) * max(page_size, 1)
+    rows = db.execute(stmt.offset(offset).limit(page_size)).all()
     return [
         {
             "employee_id": assignment.manager_employee_id,
@@ -344,18 +380,34 @@ def add_members(
     return list_members(db, project_id)
 
 
-def list_members(db: Session, project_id: UUID) -> list[dict]:
+def list_members(
+    db: Session,
+    project_id: UUID,
+    *,
+    search: str | None = None,
+    is_active: bool | None = True,
+    page: int = 1,
+    page_size: int = 20,
+) -> list[dict]:
     _project(db, project_id)
-    rows = db.execute(
+    stmt = (
         select(ProjectMember, EmployeeEmploymentDetails)
         .join(
             EmployeeEmploymentDetails,
             EmployeeEmploymentDetails.id == ProjectMember.employee_id,
         )
-        .where(
-            ProjectMember.project_id == project_id, ProjectMember.is_active.is_(True)
+        .where(ProjectMember.project_id == project_id)
+    )
+    if is_active is not None:
+        stmt = stmt.where(ProjectMember.is_active.is_(is_active))
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        stmt = stmt.where(
+            EmployeeEmploymentDetails.first_name.ilike(pattern)
+            | EmployeeEmploymentDetails.last_name.ilike(pattern)
         )
-    ).all()
+    offset = (max(page, 1) - 1) * max(page_size, 1)
+    rows = db.execute(stmt.offset(offset).limit(page_size)).all()
     return [
         {
             "employee_id": assignment.employee_id,
