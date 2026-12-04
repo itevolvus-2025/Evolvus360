@@ -92,10 +92,10 @@
       "role_name": "Employee",
       "description": null,
       "permissions": [
-        "Dashboard",
-        "Project",
-        "Leave Request",
-        "Leave Management"
+        "employees.self.view",
+        "employees.view",
+        "projects.view",
+        "reports.view"
       ],
       "is_active": true,
       "is_deleted": false
@@ -105,10 +105,8 @@
       "role_name": "Finannce",
       "description": "testin purpose",
       "permissions": [
-        "User Management",
-        "Leave Management",
-        "Attendance Management",
-        "Leave Request"
+        "employees.self.view",
+        "employees.view"
       ],
       "is_active": true,
       "is_deleted": false
@@ -118,11 +116,12 @@
       "role_name": "HR",
       "description": null,
       "permissions": [
-        "Role Management",
-        "Dashboard",
-        "User Management",
-        "Approval",
-        "Project"
+        "employees.approvals.view",
+        "employees.view",
+        "permissions.manage",
+        "projects.view",
+        "reports.view",
+        "roles.manage"
       ],
       "is_active": true,
       "is_deleted": false
@@ -132,10 +131,8 @@
       "role_name": "IT",
       "description": "It Team",
       "permissions": [
-        "User Management",
-        "Leave Management",
-        "Attendance Management",
-        "Leave Request"
+        "employees.self.view",
+        "employees.view"
       ],
       "is_active": true,
       "is_deleted": false
@@ -145,11 +142,39 @@
       "role_name": "Super Admin",
       "description": null,
       "permissions": [
-        "Role Management",
-        "User Management",
-        "Dashboard",
-        "Approval",
-        "Project"
+        "departments.manage",
+        "departments.view",
+        "designations.manage",
+        "designations.view",
+        "documents.self.upload",
+        "employees.approvals.documents.view",
+        "employees.approvals.email.retry",
+        "employees.approvals.view",
+        "employees.approve",
+        "employees.credentials.regenerate",
+        "employees.documents.manage",
+        "employees.manage",
+        "employees.manage.department",
+        "employees.manage.global",
+        "employees.manage.manager",
+        "employees.organization.manage",
+        "employees.reject",
+        "employees.self.update",
+        "employees.self.view",
+        "employees.view",
+        "employees.view.department",
+        "employees.view.manager",
+        "master_data.manage",
+        "master_data.view",
+        "permissions.manage",
+        "projects.manage",
+        "projects.view",
+        "reports.view",
+        "roles.assign",
+        "roles.assign_super_admin",
+        "roles.manage",
+        "user_types.manage",
+        "user_types.view"
       ],
       "is_active": true,
       "is_deleted": false
@@ -159,10 +184,8 @@
       "role_name": "Testing",
       "description": "IT Testing",
       "permissions": [
-        "User Management",
-        "Leave Management",
-        "Attendance Management",
-        "Leave Request"
+        "employees.self.view",
+        "employees.view"
       ],
       "is_active": true,
       "is_deleted": false
@@ -172,10 +195,8 @@
       "role_name": "Vendor",
       "description": "add vendor role",
       "permissions": [
-        "User Management",
-        "Leave Management",
-        "Attendance Management",
-        "Leave Request"
+        "employees.self.view",
+        "employees.view"
       ],
       "is_active": true,
       "is_deleted": false
@@ -449,112 +470,28 @@
   ],
   "role_permissions": [
     {
-      "role_code": "FINANNCE",
-      "permission_code": "departments.manage"
+      "role_code": "EMPLOYEE",
+      "permission_code": "employees.self.view"
+    },
+    {
+      "role_code": "EMPLOYEE",
+      "permission_code": "employees.view"
+    },
+    {
+      "role_code": "EMPLOYEE",
+      "permission_code": "projects.view"
+    },
+    {
+      "role_code": "EMPLOYEE",
+      "permission_code": "reports.view"
     },
     {
       "role_code": "FINANNCE",
-      "permission_code": "departments.view"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "designations.manage"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "designations.view"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "employees.approvals.documents.view"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "employees.approvals.email.retry"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "employees.approvals.view"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "employees.approve"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "employees.credentials.regenerate"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "employees.documents.manage"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "employees.manage"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "employees.manage.global"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "employees.organization.manage"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "employees.reject"
+      "permission_code": "employees.self.view"
     },
     {
       "role_code": "FINANNCE",
       "permission_code": "employees.view"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "master_data.manage"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "master_data.view"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "roles.assign"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "roles.manage"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "user_types.manage"
-    },
-    {
-      "role_code": "FINANNCE",
-      "permission_code": "user_types.view"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "departments.manage"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "departments.view"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "designations.manage"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "designations.view"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "employees.approvals.documents.view"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "employees.approvals.email.retry"
     },
     {
       "role_code": "HR",
@@ -562,47 +499,11 @@
     },
     {
       "role_code": "HR",
-      "permission_code": "employees.approve"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "employees.credentials.regenerate"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "employees.documents.manage"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "employees.manage"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "employees.manage.global"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "employees.organization.manage"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "employees.reject"
-    },
-    {
-      "role_code": "HR",
       "permission_code": "employees.view"
     },
     {
       "role_code": "HR",
-      "permission_code": "master_data.manage"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "master_data.view"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "projects.manage"
+      "permission_code": "permissions.manage"
     },
     {
       "role_code": "HR",
@@ -610,105 +511,21 @@
     },
     {
       "role_code": "HR",
-      "permission_code": "roles.assign"
+      "permission_code": "reports.view"
     },
     {
       "role_code": "HR",
       "permission_code": "roles.manage"
     },
     {
-      "role_code": "HR",
-      "permission_code": "user_types.manage"
-    },
-    {
-      "role_code": "HR",
-      "permission_code": "user_types.view"
-    },
-    {
       "role_code": "IT",
-      "permission_code": "departments.manage"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "departments.view"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "designations.manage"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "designations.view"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "employees.approvals.documents.view"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "employees.approvals.email.retry"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "employees.approvals.view"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "employees.approve"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "employees.credentials.regenerate"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "employees.documents.manage"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "employees.manage"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "employees.manage.global"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "employees.organization.manage"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "employees.reject"
+      "permission_code": "employees.self.view"
     },
     {
       "role_code": "IT",
       "permission_code": "employees.view"
     },
     {
-      "role_code": "IT",
-      "permission_code": "master_data.manage"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "master_data.view"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "roles.assign"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "roles.manage"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "user_types.manage"
-    },
-    {
-      "role_code": "IT",
-      "permission_code": "user_types.view"
-    },
-    {
       "role_code": "SUPER_ADMIN",
       "permission_code": "departments.manage"
     },
@@ -723,6 +540,10 @@
     {
       "role_code": "SUPER_ADMIN",
       "permission_code": "designations.view"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "permission_code": "documents.self.upload"
     },
     {
       "role_code": "SUPER_ADMIN",
@@ -754,7 +575,15 @@
     },
     {
       "role_code": "SUPER_ADMIN",
+      "permission_code": "employees.manage.department"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
       "permission_code": "employees.manage.global"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "permission_code": "employees.manage.manager"
     },
     {
       "role_code": "SUPER_ADMIN",
@@ -766,7 +595,23 @@
     },
     {
       "role_code": "SUPER_ADMIN",
+      "permission_code": "employees.self.update"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "permission_code": "employees.self.view"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
       "permission_code": "employees.view"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "permission_code": "employees.view.department"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "permission_code": "employees.view.manager"
     },
     {
       "role_code": "SUPER_ADMIN",
@@ -790,6 +635,10 @@
     },
     {
       "role_code": "SUPER_ADMIN",
+      "permission_code": "reports.view"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
       "permission_code": "roles.assign"
     },
     {
@@ -810,171 +659,234 @@
     },
     {
       "role_code": "TESTING",
-      "permission_code": "departments.manage"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "departments.view"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "designations.manage"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "designations.view"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "employees.approvals.documents.view"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "employees.approvals.email.retry"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "employees.approvals.view"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "employees.approve"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "employees.credentials.regenerate"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "employees.documents.manage"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "employees.manage"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "employees.manage.global"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "employees.organization.manage"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "employees.reject"
+      "permission_code": "employees.self.view"
     },
     {
       "role_code": "TESTING",
       "permission_code": "employees.view"
     },
     {
-      "role_code": "TESTING",
-      "permission_code": "master_data.manage"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "master_data.view"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "roles.assign"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "roles.manage"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "user_types.manage"
-    },
-    {
-      "role_code": "TESTING",
-      "permission_code": "user_types.view"
-    },
-    {
       "role_code": "VENDOR",
-      "permission_code": "departments.manage"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "departments.view"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "designations.manage"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "designations.view"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "employees.approvals.documents.view"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "employees.approvals.email.retry"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "employees.approvals.view"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "employees.approve"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "employees.credentials.regenerate"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "employees.documents.manage"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "employees.manage"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "employees.manage.global"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "employees.organization.manage"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "employees.reject"
+      "permission_code": "employees.self.view"
     },
     {
       "role_code": "VENDOR",
       "permission_code": "employees.view"
+    }
+  ],
+  "menus": [
+    {
+      "menu_name": "Dashboard",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 1
+    },
+    {
+      "menu_name": "Role Management",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 2
+    },
+    {
+      "menu_name": "User Management",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 3
+    },
+    {
+      "menu_name": "Approval Hub",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 4
+    },
+    {
+      "menu_name": "Project Management",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 5
+    },
+    {
+      "menu_name": "Leave Request",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 6
+    },
+    {
+      "menu_name": "Leave Management",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 7
+    },
+    {
+      "menu_name": "My Attendance",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 8
+    },
+    {
+      "menu_name": "Employee Attendance",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 9
+    },
+    {
+      "menu_name": "Session Management",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 10
+    },
+    {
+      "menu_name": "Reports",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 11
+    }
+  ],
+  "role_menus": [
+    {
+      "role_code": "EMPLOYEE",
+      "menu_name": "Dashboard"
+    },
+    {
+      "role_code": "EMPLOYEE",
+      "menu_name": "Project Management"
+    },
+    {
+      "role_code": "EMPLOYEE",
+      "menu_name": "Leave Request"
+    },
+    {
+      "role_code": "EMPLOYEE",
+      "menu_name": "Leave Management"
+    },
+    {
+      "role_code": "FINANNCE",
+      "menu_name": "User Management"
+    },
+    {
+      "role_code": "FINANNCE",
+      "menu_name": "Leave Management"
+    },
+    {
+      "role_code": "FINANNCE",
+      "menu_name": "Employee Attendance"
+    },
+    {
+      "role_code": "FINANNCE",
+      "menu_name": "Leave Request"
+    },
+    {
+      "role_code": "HR",
+      "menu_name": "Role Management"
+    },
+    {
+      "role_code": "HR",
+      "menu_name": "Dashboard"
+    },
+    {
+      "role_code": "HR",
+      "menu_name": "User Management"
+    },
+    {
+      "role_code": "HR",
+      "menu_name": "Approval Hub"
+    },
+    {
+      "role_code": "HR",
+      "menu_name": "Leave Management"
+    },
+    {
+      "role_code": "HR",
+      "menu_name": "Session Management"
+    },
+    {
+      "role_code": "HR",
+      "menu_name": "Employee Attendance"
+    },
+    {
+      "role_code": "HR",
+      "menu_name": "My Attendance"
+    },
+    {
+      "role_code": "IT",
+      "menu_name": "User Management"
+    },
+    {
+      "role_code": "IT",
+      "menu_name": "Leave Management"
+    },
+    {
+      "role_code": "IT",
+      "menu_name": "Employee Attendance"
+    },
+    {
+      "role_code": "IT",
+      "menu_name": "Leave Request"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "menu_name": "Dashboard"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "menu_name": "My Attendance"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "menu_name": "Reports"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "menu_name": "Role Management"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "menu_name": "Project Management"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "menu_name": "Leave Management"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "menu_name": "Employee Attendance"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "menu_name": "Approval Hub"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "menu_name": "Session Management"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "menu_name": "Leave Request"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "menu_name": "User Management"
+    },
+    {
+      "role_code": "TESTING",
+      "menu_name": "User Management"
+    },
+    {
+      "role_code": "TESTING",
+      "menu_name": "Leave Management"
+    },
+    {
+      "role_code": "TESTING",
+      "menu_name": "Employee Attendance"
+    },
+    {
+      "role_code": "TESTING",
+      "menu_name": "Leave Request"
     },
     {
       "role_code": "VENDOR",
-      "permission_code": "master_data.manage"
+      "menu_name": "User Management"
     },
     {
       "role_code": "VENDOR",
-      "permission_code": "master_data.view"
+      "menu_name": "Leave Management"
     },
     {
       "role_code": "VENDOR",
-      "permission_code": "roles.assign"
+      "menu_name": "Employee Attendance"
     },
     {
       "role_code": "VENDOR",
-      "permission_code": "roles.manage"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "user_types.manage"
-    },
-    {
-      "role_code": "VENDOR",
-      "permission_code": "user_types.view"
+      "menu_name": "Leave Request"
     }
   ]
 }

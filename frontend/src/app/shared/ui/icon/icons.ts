@@ -424,6 +424,12 @@ export const APP_ICONS: Record<string, string> = {
 <path d="M7.08325 10L8.33325 11.25L10.4166 8.75M11.6666 10H13.3333M7.08325 14.1667L8.33325 15.4167L10.4166 12.9167M11.6666 14.1667H13.3333M8.95825 2.5H11.0416C11.5389 2.5 12.0158 2.69754 12.3674 3.04917C12.719 3.40081 12.9166 3.87772 12.9166 4.375C12.9166 4.87228 12.719 5.34919 12.3674 5.70082C12.0158 6.05246 11.5389 6.25 11.0416 6.25H8.95825C8.46097 6.25 7.98406 6.05246 7.63243 5.70082C7.2808 5.34919 7.08325 4.87228 7.08325 4.375C7.08325 3.87772 7.2808 3.40081 7.63243 3.04917C7.98406 2.69754 8.46097 2.5 8.95825 2.5Z" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
 </svg>
 `,
+  "chart-bars": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 3v18h18"></path>
+<path d="M18 17V9"></path>
+<path d="M13 17V5"></path>
+<path d="M8 17v-3"></path>
+</svg>`,
 "user-plus":`<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M13.3333 17.5V15.8333C13.3333 14.9493 12.9821 14.1014 12.357 13.4763C11.7319 12.8512 10.884 12.5 9.99996 12.5H4.99996C4.1159 12.5 3.26806 12.8512 2.64294 13.4763C2.01782 14.1014 1.66663 14.9493 1.66663 15.8333V17.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M7.49996 9.16667C9.34091 9.16667 10.8333 7.67428 10.8333 5.83333C10.8333 3.99238 9.34091 2.5 7.49996 2.5C5.65901 2.5 4.16663 3.99238 4.16663 5.83333C4.16663 7.67428 5.65901 9.16667 7.49996 9.16667Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>

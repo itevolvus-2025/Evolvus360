@@ -107,7 +107,7 @@ export class MainLayoutComponent implements OnInit {
     return name.substring(0, Math.min(2, name.length)).toUpperCase();
   });
 
-  /** Route metadata is paired with the backend assigned menu and permission code. */
+  /** Maps assigned backend menus to frontend routes; menu visibility is independent of permissions. */
   readonly allNavItems: WorkspaceNavItem[] = [
     { label: 'Dashboard', path: '/dashboard', icon: 'grid-dashboard', permission: ['reports.view'] },
     {
@@ -124,19 +124,16 @@ export class MainLayoutComponent implements OnInit {
     { label: 'My Attendance', path: '/my-attendance', icon: 'my-attendance', permission: ['employees.self.view'] },
     { label: 'Employee Attendance', path: '/employee-attendance', icon: 'employee-attendance', permission: ['employees.view'] },
     { label: 'Session Management', path: '/session-management', icon: 'session', permission: ['employees.view'] },
-    { label: 'Reports', path: '/reports', icon: 'reports', permission: ['reports.view'] },
+    { label: 'Reports', path: '/reports', icon: 'chart-bars', permission: ['reports.view'] },
   ];
 
-  /** Reactive navigation items filtered dynamically based on the logged-in user's permissions */
+  /** Sidebar entries are taken from role-assigned menus; permissions gate routes and API operations. */
   readonly workspaceNav = computed(() => {
     const menus = this.auth.user()?.menus ?? [];
     const normalize = (value: string) => value.toLowerCase().replace(/\bmanagement\b/g, '').replace(/[^a-z0-9]/g, '').replace(/s$/, '');
-    const roles = this.auth.user()?.roles ?? [];
-    const isSuperAdmin = roles.some((role) => role.code.trim().toUpperCase() === 'SUPER_ADMIN');
-    return this.allNavItems.flatMap((item) => {
-      const menu = menus.find((candidate) => normalize(candidate.menu_name) === normalize(item.label));
-      if (isSuperAdmin) return [{ ...item, label: menu?.menu_name ?? item.label, menu }];
-      return menu && this.auth.hasAnyPermission(item.permission) ? [{ ...item, label: menu.menu_name, menu }] : [];
+    return [...menus].sort((a, b) => a.seq_no - b.seq_no).flatMap((menu) => {
+      const route = this.allNavItems.find((item) => normalize(item.label) === normalize(menu.menu_name));
+      return route ? [{ ...route, label: menu.menu_name }] : [];
     });
   });
 

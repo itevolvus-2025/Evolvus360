@@ -48,8 +48,7 @@ def list_permissions(db: Session) -> list[dict]:
 
 def list_menus(db: Session) -> list[dict]:
     return [
-        {"id": str(row.id), "menu_name": row.menu_name,
-         "menu_icon_svg": row.menu_icon_svg, "seq_no": row.seq_no}
+        {"id": str(row.id), "menu_name": row.menu_name, "seq_no": row.seq_no}
         for row in db.scalars(select(Menu).order_by(Menu.seq_no, Menu.menu_name)).all()
     ]
 
@@ -63,8 +62,7 @@ def get_role_menus(db: Session, role_id: UUID) -> dict:
         .where(RoleMenu.role_id == role_id).order_by(Menu.seq_no, Menu.menu_name)
     ).all()
     return {"role_id": str(role.id), "menus": [
-        {"id": str(row.id), "menu_name": row.menu_name,
-         "menu_icon_svg": row.menu_icon_svg, "seq_no": row.seq_no}
+        {"id": str(row.id), "menu_name": row.menu_name, "seq_no": row.seq_no}
         for row in menus
     ]}
 

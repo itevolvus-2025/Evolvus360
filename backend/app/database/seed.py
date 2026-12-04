@@ -27,6 +27,8 @@ def seed_master_data(connection: Connection) -> dict[str, int]:
         "roles": 0,
         "permissions": 0,
         "role_permissions": 0,
+        "menus": 0,
+        "role_menus": 0,
     }
 
     for row in seed.get("user_types", []):
@@ -133,6 +135,17 @@ def seed_master_data(connection: Connection) -> dict[str, int]:
         )
         inserted["permissions"] += res.rowcount or 0
 
+    for row in seed.get("menus", []):
+        res = connection.execute(
+            text(
+                "INSERT INTO public.menus (id, menu_name, menu_icon_svg, seq_no) "
+                "VALUES (gen_random_uuid(), :menu_name, :menu_icon_svg, :seq_no) "
+                "ON CONFLICT (menu_name) DO UPDATE SET seq_no = EXCLUDED.seq_no"
+            ),
+            row,
+        )
+        inserted["menus"] += res.rowcount or 0
+
     for row in seed.get("role_permissions", []):
         res = connection.execute(
             text(
@@ -153,6 +166,19 @@ def seed_master_data(connection: Connection) -> dict[str, int]:
             },
         )
         inserted["role_permissions"] += res.rowcount or 0
+
+    for row in seed.get("role_menus", []):
+        res = connection.execute(
+            text(
+                "INSERT INTO public.role_menus (id, role_id, menu_id) "
+                "SELECT gen_random_uuid(), r.id, m.id "
+                "FROM public.roles r JOIN public.menus m ON m.menu_name = :menu_name "
+                "WHERE upper(r.role_code) = upper(CAST(:role_code AS varchar)) "
+                "ON CONFLICT (role_id, menu_id) DO NOTHING"
+            ),
+            row,
+        )
+        inserted["role_menus"] += res.rowcount or 0
 
     return inserted
 

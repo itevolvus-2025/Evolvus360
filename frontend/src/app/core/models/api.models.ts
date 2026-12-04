@@ -25,15 +25,11 @@ export interface AuthUserDto {
   first_name: string | null;
   last_name: string | null;
   roles: AuthRoleDto[];
-  permissions: string[];
-  permission_codes?: string[];
-  menus?: AuthMenuDto[];
 }
 
 export interface AuthMenuDto {
   id: string;
   menu_name: string;
-  menu_icon_svg: string;
   seq_no: number;
 }
 
@@ -43,8 +39,8 @@ export interface TokenResponse {
   token_type: 'bearer';
   expires_in: number;
   user: AuthUserDto;
+  menus: AuthMenuDto[];
   permissions: string[];
-  permission_codes?: string[];
 }
 
 export interface PermissionDto {

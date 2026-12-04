@@ -118,6 +118,22 @@
   </section>
 
   <!-- 3. Enter Verification OTP Modal -->
+  @if (showStartConfirmation()) {
+    <div class="otp-modal-backdrop" (click)="showStartConfirmation.set(false)">
+      <div class="otp-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="startConfirmationTitle" (click)="$event.stopPropagation()" (keydown.escape)="showStartConfirmation.set(false)">
+        <div class="otp-modal-header">
+          <div class="otp-header-copy">
+            <h3 id="startConfirmationTitle" class="otp-modal-title">Start work session?</h3>
+            <p class="otp-modal-subtitle">Start a session at <strong>{{ selectedLocation() }}</strong>? Confirm to receive your verification OTP.</p>
+          </div>
+        </div>
+        <div class="otp-modal-actions">
+          <app-button variant="secondary" (click)="showStartConfirmation.set(false)">Cancel</app-button>
+          <app-button variant="primary" (click)="openOtpModal('start')">Confirm &amp; Send OTP</app-button>
+        </div>
+      </div>
+    </div>
+  }
   @if (showOtpModal()) {
     <div class="otp-modal-backdrop" (click)="closeOtpModal()">
       <div

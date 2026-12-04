@@ -29,7 +29,6 @@ class AuthRole(BaseModel):
 class AuthMenu(BaseModel):
     id: str
     menu_name: str
-    menu_icon_svg: str
     seq_no: int
 
 
@@ -41,21 +40,21 @@ class AuthUser(BaseModel):
     first_name: str | None
     last_name: str | None
     roles: list[AuthRole]
-    permissions: list[str]
+
+
+class AuthContext(BaseModel):
+    user: AuthUser
     menus: list[AuthMenu] = Field(default_factory=list)
-    permission_codes: list[str] = Field(default_factory=list)
+    permissions: list[str] = Field(default_factory=list)
 
 
-class TokenResponse(BaseModel):
+class TokenResponse(AuthContext):
     model_config = ConfigDict(extra="forbid")
 
     access_token: str
     refresh_token: str
     token_type: Literal["bearer"]
     expires_in: int
-    user: AuthUser
-    permissions: list[str]
-    permission_codes: list[str] = Field(default_factory=list)
     password_change_required: bool = False
 
 

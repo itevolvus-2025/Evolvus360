@@ -1,3 +1,4 @@
+import { debouncedSearch } from '../../../../shared/utils/debounced-search';
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -29,7 +30,7 @@ import { StatusBadgeComponent } from '../../../../shared/components/status-badge
             type="search"
             placeholder="Search name, email, code or department..."
             [value]="store.query()"
-            (input)="store.query.set(search.value)"
+            (input)="applySearch(search.value)"
           >
         </div>
 
@@ -89,6 +90,8 @@ import { StatusBadgeComponent } from '../../../../shared/components/status-badge
   `
 })
 export class EmployeeListComponent {
+  readonly applySearch = debouncedSearch((value) => this.store.query.set(value));
+
   readonly store = inject(EmployeeStore);
 
   initials(firstName: string, lastName: string): string {

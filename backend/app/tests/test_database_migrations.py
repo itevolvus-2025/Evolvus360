@@ -124,8 +124,8 @@ def test_migration_discovery_finds_hrms_head_and_preserves_baseline() -> None:
     revision = scripts.get_revision(scripts.get_heads()[0])
     assert revision is not None
     assert revision.revision == scripts.get_heads()[0]
-    assert revision.revision == "a84f21c6d903"
-    assert revision.down_revision == "7b3f04ce89a1"
+    assert revision.revision == "f1a2b3c4d5e6"
+    assert revision.down_revision == "e9a1b2c3d4f5"
     assert scripts.get_revision("7b3f04ce89a1").down_revision == "5d24a1e09c13"
     assert scripts.get_revision("5d24a1e09c13").down_revision == "9a6c2f81d4b0"
     assert scripts.get_revision("9a6c2f81d4b0").down_revision == "fbc93a10e662"

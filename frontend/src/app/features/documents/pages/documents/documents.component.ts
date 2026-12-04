@@ -1,3 +1,4 @@
+import { debouncedSearch } from '../../../../shared/utils/debounced-search';
 import { Component, computed, inject, signal } from '@angular/core';
 
 import { DocumentService } from '../../data-access/document.service';
@@ -30,7 +31,7 @@ import { StatusBadgeComponent } from '../../../../shared/components/status-badge
       <div class="toolbar">
         <div class="search-box">
           <i class="fa-solid fa-magnifying-glass"></i>
-          <input #query type="search" placeholder="Search employee or document..." (input)="search.set(query.value)">
+          <input #query type="search" placeholder="Search employee or document..." (input)="applySearch(query.value)">
         </div>
         <select #status class="form-select compact-control" (change)="filter.set(status.value)">
           <option>All</option><option>Valid</option><option>Expiring</option><option>Expired</option>
@@ -63,6 +64,8 @@ import { StatusBadgeComponent } from '../../../../shared/components/status-badge
   `
 })
 export class DocumentsComponent {
+  readonly applySearch = debouncedSearch((value) => this.search.set(value));
+
   readonly service = inject(DocumentService);
   readonly search = signal('');
   readonly filter = signal('All');

@@ -678,6 +678,7 @@
 .allocation-release-dialog {
   position: relative;
   z-index: 1201;
+  pointer-events: auto;
 }
 
 .allocation-release-body {

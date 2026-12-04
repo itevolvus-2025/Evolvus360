@@ -1,6 +1,7 @@
 """Focused project management service coverage."""
 
 from datetime import date
+from uuid import UUID
 
 import pytest
 from fastapi import HTTPException
@@ -90,6 +91,21 @@ def employee(db: Session, creator: User, code: str) -> EmployeeEmploymentDetails
     return row
 
 
+def assign_employee_role(db: Session, *employees: EmployeeEmploymentDetails) -> None:
+    role = db.scalar(select(Role).where(Role.role_code == "EMPLOYEE"))
+    if role is None:
+        role = Role(
+            role_code="EMPLOYEE", role_name="Employee", is_active=True, is_deleted=False
+        )
+        db.add(role)
+        db.flush()
+    for item in employees:
+        linked_user = user(db, f"linked-{item.employee_code}")
+        item.user_id = linked_user.id
+        db.add(UserRole(user_id=linked_user.id, role_id=role.id))
+    db.flush()
+
+
 def create(db: Session, actor: User, name: str, **extra) -> Project:
     return project_service.create_project(
         db, actor, ProjectCreate(project_name=name, **extra)
@@ -101,6 +117,7 @@ def test_project_can_have_multiple_managers_and_members(db):
     first = employee(db, actor, "manager1")
     second = employee(db, actor, "manager2")
     member = employee(db, actor, "member")
+    assign_employee_role(db, first, second, member)
     project = create(
         db,
         actor,
@@ -124,6 +141,9 @@ def test_project_employee_options_filter_managers_and_keep_unlinked_employees(db
     ordinary_employee = employee(db, creator, "EMP-01")
     ordinary_employee.user_id = other_user.id
     unlinked_employee = employee(db, creator, "EMP-02")
+    manager_only_user = user(db, "manager-only-user")
+    manager_only_employee = employee(db, creator, "MGR-02")
+    manager_only_employee.user_id = manager_only_user.id
     manager_role = Role(
         role_code="MANAGER", role_name="Manager", is_active=True, is_deleted=False
     )
@@ -135,6 +155,7 @@ def test_project_employee_options_filter_managers_and_keep_unlinked_employees(db
     db.add_all(
         [
             UserRole(user_id=manager_user.id, role_id=manager_role.id),
+            UserRole(user_id=manager_only_user.id, role_id=manager_role.id),
             UserRole(user_id=other_user.id, role_id=employee_role.id),
         ]
     )
@@ -146,19 +167,54 @@ def test_project_employee_options_filter_managers_and_keep_unlinked_employees(db
     members = project_service.list_employee_options(
         db, manager_only=False, search="Employee", page=1, page_size=1
     )
-    assert [item["employee_id"] for item in managers["items"]] == [str(manager.id)]
-    assert managers["items"][0]["employee_code"] == "MGR-01"
+    assert {item["employee_id"] for item in managers["items"]} == {
+        str(manager.id), str(manager_only_employee.id)
+    }
+    assert managers["pagination"]["total"] == 2
     assert members["pagination"] == {
-        "page": 1, "page_size": 1, "total": 3, "total_pages": 3
+        "page": 1, "page_size": 1, "total": 1, "total_pages": 1
     }
     assert members["items"][0]["employee_id"] not in {
         str(manager_user.id), str(other_user.id)
     }
+    assert members["items"][0]["employee_id"] == str(ordinary_employee.id)
     unlinked = project_service.list_employee_options(
         db, manager_only=False, search="EMP-02", page=1, page_size=10
     )
-    assert unlinked["pagination"]["total"] == 1
-    assert unlinked["items"][0]["employee_id"] == str(unlinked_employee.id)
+    assert unlinked["pagination"]["total"] == 0
+    assert unlinked["items"] == []
+    assert unlinked_employee.id not in {UUID(item["employee_id"]) for item in members["items"]}
+
+
+def test_project_employee_options_excludes_users_without_employee_role(db):
+    creator = user(db, "creator")
+    employee_user = user(db, "employee-user")
+    admin_user = user(db, "admin-user")
+    employee_role = Role(
+        role_code="EMPLOYEE", role_name="Employee", is_active=True, is_deleted=False
+    )
+    admin_role = Role(
+        role_code="ADMIN", role_name="Administrator", is_active=True, is_deleted=False
+    )
+    db.add_all([employee_role, admin_role])
+    db.flush()
+    eligible = employee(db, creator, "eligible")
+    eligible.user_id = employee_user.id
+    admin_profile = employee(db, creator, "admin-profile")
+    admin_profile.user_id = admin_user.id
+    db.add_all(
+        [
+            UserRole(user_id=employee_user.id, role_id=employee_role.id),
+            UserRole(user_id=admin_user.id, role_id=admin_role.id),
+        ]
+    )
+    db.flush()
+
+    options = project_service.list_employee_options(
+        db, manager_only=False, search=None, page=1, page_size=20
+    )
+
+    assert [item["employee_id"] for item in options["items"]] == [str(eligible.id)]
 
 
 def test_batch_conflict_returns_all_and_assigns_none(db):
@@ -166,6 +222,8 @@ def test_batch_conflict_returns_all_and_assigns_none(db):
     manager = employee(db, actor, "manager")
     one = employee(db, actor, "one")
     two = employee(db, actor, "two")
+    newcomer = employee(db, actor, "new")
+    assign_employee_role(db, manager, one, two, newcomer)
     source = create(
         db,
         actor,
@@ -174,8 +232,6 @@ def test_batch_conflict_returns_all_and_assigns_none(db):
         employee_ids=[one.id, two.id],
     )
     target = create(db, actor, "Target")
-    newcomer = employee(db, actor, "new")
-
     with pytest.raises(HTTPException) as error:
         project_service.add_members(db, actor, target.id, [newcomer.id, one.id, two.id])
 
@@ -194,6 +250,7 @@ def test_batch_conflict_returns_all_and_assigns_none(db):
 def test_release_allows_reassignment_and_preserves_history(db):
     actor = user(db, "actor")
     member = employee(db, actor, "member")
+    assign_employee_role(db, member)
     source = create(db, actor, "Source", employee_ids=[member.id])
     target = create(db, actor, "Target")
     project_service.release_member(db, actor, source.id, member.id, "work completed")
@@ -216,6 +273,7 @@ def test_delete_project_releases_team_and_preserves_member_history(db):
     actor = user(db, "actor")
     managers = [employee(db, actor, f"manager{i}") for i in range(2)]
     members = [employee(db, actor, f"member{i}") for i in range(3)]
+    assign_employee_role(db, *managers, *members)
     source = create(
         db,
         actor,
@@ -259,6 +317,7 @@ def test_member_and_manager_detach_reject_duplicates_and_keep_employees(db):
     actor = user(db, "actor")
     member = employee(db, actor, "member")
     manager = employee(db, actor, "manager")
+    assign_employee_role(db, member, manager)
     project = create(
         db,
         actor,
@@ -296,6 +355,7 @@ def test_delete_project_rolls_back_on_database_failure(db, monkeypatch):
     actor = user(db, "actor")
     member = employee(db, actor, "member")
     manager = employee(db, actor, "manager")
+    assign_employee_role(db, member, manager)
     project = create(
         db,
         actor,
@@ -327,6 +387,7 @@ def test_delete_project_rolls_back_on_database_failure(db, monkeypatch):
 def test_database_partial_index_rejects_duplicate_active_assignment(db):
     actor = user(db, "actor")
     member = employee(db, actor, "member")
+    assign_employee_role(db, member)
     first = create(db, actor, "First", employee_ids=[member.id])
     second = create(db, actor, "Second")
     db.add(
@@ -376,6 +437,7 @@ def test_add_and_delete_member_endpoints_release_allocation(db):
     actor = user(db, "hr_actor")
     emp1 = employee(db, actor, "emp1")
     emp2 = employee(db, actor, "emp2")
+    assign_employee_role(db, emp1, emp2)
     project = create(db, actor, "AllocProject")
 
     added = projects_endpoints.add_members(
@@ -410,3 +472,9 @@ def test_add_and_delete_member_endpoints_release_allocation(db):
     )
     assert len(history_rows) == 2
     assert any(h.reason == "Completed milestone" for h in history_rows)
+    assert db.scalar(
+        select(ProjectMember).where(ProjectMember.employee_id == emp1.id)
+    ).is_active is False
+    assert project_service.current_project(db, emp1.id) is None
+    project_service.add_members(db, actor, project.id, [emp1.id])
+    assert project_service.current_project(db, emp1.id)["project"].id == project.id

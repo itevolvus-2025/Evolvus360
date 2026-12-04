@@ -26,26 +26,40 @@ def list_employee_options(
     db: Session, *, manager_only: bool, search: str | None, page: int, page_size: int
 ) -> dict:
     """Search and paginate employee IDs for project assignment dropdowns."""
+    employee_role_exists = (
+        select(UserRole.id)
+        .join(Role, UserRole.role_id == Role.id)
+        .where(
+            UserRole.user_id == User.id,
+            func.upper(Role.role_code) == "EMPLOYEE",
+            Role.is_active.is_(True),
+            Role.is_deleted.is_(False),
+        )
+        .exists()
+    )
+    manager_role_exists = (
+        select(UserRole.id)
+        .join(Role, UserRole.role_id == Role.id)
+        .where(
+            UserRole.user_id == User.id,
+            func.upper(Role.role_code) == "MANAGER",
+            Role.is_active.is_(True),
+            Role.is_deleted.is_(False),
+        )
+        .exists()
+    )
     query = (
         select(EmployeeEmploymentDetails)
-        .outerjoin(User, EmployeeEmploymentDetails.user_id == User.id)
+        .join(User, EmployeeEmploymentDetails.user_id == User.id)
         .where(
             EmployeeEmploymentDetails.deleted_at.is_(None),
             EmployeeEmploymentDetails.employment_status == "ACTIVE",
+            User.deleted_at.is_(None),
+            User.is_active.is_(True),
+            User.account_status == "ACTIVE",
+            manager_role_exists if manager_only else employee_role_exists,
         )
     )
-    if manager_only:
-        query = query.where(
-            select(UserRole.id)
-            .join(Role, UserRole.role_id == Role.id)
-            .where(
-                UserRole.user_id == User.id,
-                func.upper(Role.role_code) == "MANAGER",
-                Role.is_active.is_(True),
-                Role.is_deleted.is_(False),
-            )
-            .exists()
-        )
     if search and search.strip():
         pattern = f"%{search.strip()}%"
         query = query.where(
@@ -87,10 +101,25 @@ def list_employee_options(
 
 def _employee(db: Session, employee_id: UUID) -> EmployeeEmploymentDetails:
     employee = db.scalar(
-        select(EmployeeEmploymentDetails).where(
+        select(EmployeeEmploymentDetails)
+        .join(User, EmployeeEmploymentDetails.user_id == User.id)
+        .where(
             EmployeeEmploymentDetails.id == employee_id,
             EmployeeEmploymentDetails.deleted_at.is_(None),
             EmployeeEmploymentDetails.employment_status == "ACTIVE",
+            User.deleted_at.is_(None),
+            User.is_active.is_(True),
+            User.account_status == "ACTIVE",
+            EmployeeEmploymentDetails.user_id.is_not(None),
+            select(UserRole.id)
+            .join(Role, UserRole.role_id == Role.id)
+            .where(
+                UserRole.user_id == EmployeeEmploymentDetails.user_id,
+                func.upper(Role.role_code) == "EMPLOYEE",
+                Role.is_active.is_(True),
+                Role.is_deleted.is_(False),
+            )
+            .exists(),
         )
     )
     if employee is None:
@@ -622,6 +651,7 @@ def list_members(
             "employee_code": employee.employee_code,
             "name": _employee_name(employee),
             "assigned_at": assignment.assigned_at,
+            "is_active": assignment.is_active,
         }
         for assignment, employee in rows
     ]

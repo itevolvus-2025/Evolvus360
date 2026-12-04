@@ -305,7 +305,7 @@
         
           <th>START DATE</th>
           <th>END DATE</th>
-          <th>STATUS</th>
+        
           <th class="actions-col">ACTIONS</th>
         </tr>
       </thead>
@@ -330,12 +330,6 @@
           
             <td class="date-cell">{{ item.startDate }}</td>
             <td class="date-cell">{{ item.endDate || '—' }}</td>
-            <td>
-              <span class="status-pill" [class.is-inactive]="item.status === 'Inactive'">
-                <span class="status-dot"></span>
-                <span>{{ item.status }}</span>
-              </span>
-            </td>
             <td class="actions-cell">
             
               <button

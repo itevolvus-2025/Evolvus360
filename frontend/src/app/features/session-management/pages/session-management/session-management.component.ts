@@ -53,6 +53,7 @@ export class SessionManagementComponent implements OnDestroy {
   ];
 
   // OTP Modal state
+  readonly showStartConfirmation = signal(false);
   readonly showOtpModal = signal(false);
   readonly otpMode = signal<'start' | 'stop'>('start');
   readonly otpDigits = signal<string[]>(['', '', '', '', '', '']);
@@ -78,6 +79,11 @@ export class SessionManagementComponent implements OnDestroy {
   }
 
   openOtpModal(mode: 'start' | 'stop'): void {
+    if (mode === 'start' && !this.showStartConfirmation()) {
+      this.showStartConfirmation.set(true);
+      return;
+    }
+    this.showStartConfirmation.set(false);
     this.otpMode.set(mode);
     this.otpDigits.set(['', '', '', '', '', '']);
     this.otpError.set('');

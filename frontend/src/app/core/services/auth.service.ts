@@ -185,9 +185,9 @@ export class AuthService {
         role: primaryRole,
         roles: authUser.roles ?? [],
         token: data.access_token,
-        permissions: data.permission_codes ?? authUser.permission_codes ?? data.permissions ?? authUser.permissions ?? [],
-        permissionCodes: data.permission_codes ?? authUser.permission_codes ?? data.permissions ?? authUser.permissions ?? [],
-        menus: authUser.menus ?? [],
+        permissions: data.permissions ?? [],
+        permissionCodes: data.permissions ?? [],
+        menus: data.menus ?? [],
       };
 
       this.persistSession(user);
@@ -273,8 +273,8 @@ export class AuthService {
   }
 
   /**
-   * Check whether the logged-in user holds the specified module or activity permission.
-   * Module visibility strictly follows the user's granted permissions list.
+   * Check whether the logged-in user holds the specified action permission.
+   * Sidebar visibility comes from assigned menus, independently of this check.
    */
   hasPermission(permission: string): boolean {
     const user = this.currentUser();
@@ -290,13 +290,12 @@ export class AuthService {
     return permissionCodes.some((p) => {
       if (typeof p !== 'string') return false;
       const candidate = normalize(p);
-      return candidate === targetNorm || candidate === 'all' || candidate === '*';
+      return candidate === targetNorm;
     });
   }
 
   /**
-   * Returns the default landing route based on the logged-in user's permitted modules.
-   * Avoids always landing on /dashboard when Dashboard permission is not granted.
+   * Returns a default route that the logged-in user is authorized to open.
    */
   getDefaultRoute(): string {
     const user = this.currentUser();
@@ -307,8 +306,8 @@ export class AuthService {
     if (this.hasPermission('employees.view')) return '/users';
     if (this.hasPermission('employees.approvals.view')) return '/approval-hub';
     if (this.hasPermission('projects.view')) return '/projects';
-    if (this.hasPermission('leave.view')) return '/leave/request';
-    if (this.hasPermission('leave.manage')) return '/leave';
+    if (this.hasPermission('employees.self.view')) return '/leave/request';
+    if (this.hasPermission('employees.view')) return '/leave';
     if (this.hasPermission('employees.view')) return '/employee-attendance';
     if (this.hasPermission('employees.self.view')) return '/my-attendance';
 

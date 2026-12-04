@@ -40,44 +40,10 @@
       (pageChange)="onPageChange($event)"
     >
       <!-- Toolbar Right: Page Size + Filter Button -->
-      <div table-actions class="toolbar-actions-group">
-        <app-dropdown
-          [options]="pageSizeOptions"
-          [value]="pageSize()"
-          (valueChange)="onPageSizeChange($event)"
-          size="sm"
-          width="112px"
-        ></app-dropdown>
+    
 
-        <div class="filter-dropdown-wrapper">
-          <app-button
-            variant="outline"
-            size="sm"
-            (click)="toggleFilterMenu($event)"
-          >
-            <app-icon name="filter-lines" [size]="14" color="#2563EB" />
-            <span>{{ statusFilter() === 'All' ? 'Filter' : statusFilter() }}</span>
-          </app-button>
-
-          @if (showFilterMenu()) {
-            <div class="filter-popover" (click)="$event.stopPropagation()" role="menu">
-              @for (opt of statusOptions; track opt) {
-                <button
-                  type="button"
-                  class="filter-popover-item"
-                  [class.selected]="statusFilter() === opt"
-                  (click)="setStatusFilter(opt)"
-                >
-                  <span>{{ opt }}</span>
-                  @if (statusFilter() === opt) {
-                    <app-icon name="check" [size]="13" color="#2563EB" />
-                  }
-                </button>
-              }
-            </div>
-          }
-        </div>
-      </div>
+    
+     
 
       <thead>
         <tr>
@@ -85,7 +51,7 @@
           <th style="width: 20%;">PROJECT MANAGER</th>
           <th style="width: 20%;">TIMELINE</th>
           <th style="width: 16%;">ASSIGNED EMPLOYEES</th>
-          <th style="width: 10%; text-align: center;">STATUS</th>
+         
           <th style="width: 10%; text-align: center;">ACTIONS</th>
         </tr>
       </thead>
@@ -141,18 +107,7 @@
                 }
               </td>
 
-              <!-- Status Pill -->
-              <td style="text-align: center;">
-                <span
-                  class="project-status-pill"
-                  [class.status-active]="project.status === 'ACTIVE'"
-                  [class.status-completed]="project.status === 'COMPLETED'"
-                  [class.status-inactive]="project.status === 'INACTIVE'"
-                  [class.status-hold]="project.status === 'ON_HOLD'"
-                >
-                  {{ project.statusLabel }}
-                </span>
-              </td>
+          
 
               <!-- Project actions -->
               <td style="text-align: center;">

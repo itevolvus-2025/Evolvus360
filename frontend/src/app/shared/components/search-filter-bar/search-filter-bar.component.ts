@@ -1,3 +1,4 @@
+import { debouncedSearch } from '../../utils/debounced-search';
 import { Component, input, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
@@ -13,7 +14,7 @@ import { FormsModule } from '@angular/forms';
           type="search"
           [placeholder]="placeholder()"
           [ngModel]="query()"
-          (ngModelChange)="queryChange.emit($event)"
+          (ngModelChange)="applySearch($event)"
         >
       </div>
 
@@ -22,6 +23,8 @@ import { FormsModule } from '@angular/forms';
   `
 })
 export class SearchFilterBarComponent {
+  readonly applySearch = debouncedSearch((value) => this.queryChange.emit(value));
+
   readonly query = input('');
   readonly placeholder = input('Search...');
   readonly queryChange = output<string>();

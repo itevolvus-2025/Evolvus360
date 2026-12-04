@@ -60,11 +60,7 @@
             class="nav-item"
             [title]="collapsed() ? item.label : ''"
           >
-            @if (item.menu?.menu_icon_svg) {
-              <span class="nav-item-icon-svg" [innerHTML]="item.menu?.menu_icon_svg"></span>
-            } @else {
-              <app-icon [name]="item.icon" [size]="20" />
-            }
+            <app-icon [name]="item.icon" [size]="20" />
             <span class="nav-label">{{ item.label }}</span>
           </a>
         }

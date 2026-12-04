@@ -68,7 +68,10 @@ def test_role_create_duplicate_list_search_and_pagination(db_session: Session) -
     assert created["updated_by"] == str(actor.id)
     assert created["role_code"] == "HR_MANAGER"
     assert created["permissions"] == original_permissions
-    assert role_service.get_role(db_session, UUID(created["id"]))["permissions"] == original_permissions
+    assert (
+        role_service.get_role(db_session, UUID(created["id"]))["permissions"]
+        == original_permissions
+    )
 
     with pytest.raises(HTTPException) as duplicate:
         role_service.create_role(db_session, actor.id, RoleCreate(name="hr MANAGER"))
@@ -86,9 +89,9 @@ def test_role_create_duplicate_list_search_and_pagination(db_session: Session) -
 def test_get_update_and_duplicate_update(db_session: Session) -> None:
     actor = _actor(db_session)
     role_id = UUID(
-        role_service.create_role(
-            db_session, actor.id, RoleCreate(name="Recruiter")
-        )["id"]
+        role_service.create_role(db_session, actor.id, RoleCreate(name="Recruiter"))[
+            "id"
+        ]
     )
     role = db_session.get(Role, role_id)
     assert role is not None
@@ -127,7 +130,9 @@ def test_status_update_deactivates_and_keeps_assignments(db_session: Session) ->
             db_session, actor.id, RoleCreate(name="Payroll Viewer")
         )["id"]
     )
-    db_session.add(UserRole(user_id=employee.id, role_id=role_id, assigned_by_user_id=actor.id))
+    db_session.add(
+        UserRole(user_id=employee.id, role_id=role_id, assigned_by_user_id=actor.id)
+    )
     db_session.commit()
 
     result = role_service.update_role(
@@ -139,12 +144,17 @@ def test_status_update_deactivates_and_keeps_assignments(db_session: Session) ->
     assert stored.is_deleted is False
     assert stored.is_active is False
     assert stored.updated_by == actor.id
-    assert db_session.scalar(
-        select(UserRole.id).where(UserRole.user_id == employee.id, UserRole.role_id == role_id)
-    ) is not None
-    listed = role_service.list_roles(
-        db_session, search=None, page=1, page_size=10
-    )["items"]
+    assert (
+        db_session.scalar(
+            select(UserRole.id).where(
+                UserRole.user_id == employee.id, UserRole.role_id == role_id
+            )
+        )
+        is not None
+    )
+    listed = role_service.list_roles(db_session, search=None, page=1, page_size=10)[
+        "items"
+    ]
     assert listed[0]["status"] == "Deactive"
     assert role_service.get_role(db_session, role_id)["status"] == "Deactive"
     replacement = role_service.create_role(
@@ -182,14 +192,10 @@ def test_deleted_role_does_not_grant_roles_or_permissions() -> None:
         is_active=True,
         is_deleted=True,
         permission_assignments=[
-            SimpleNamespace(
-                permission=SimpleNamespace(permission_code="roles.manage")
-            )
+            SimpleNamespace(permission=SimpleNamespace(permission_code="roles.manage"))
         ],
     )
-    user = SimpleNamespace(
-        role_assignments=[SimpleNamespace(role=deleted_role)]
-    )
+    user = SimpleNamespace(role_assignments=[SimpleNamespace(role=deleted_role)])
     assert _role_codes(user) == set()
     assert _permission_codes(user) == set()
 
@@ -204,18 +210,16 @@ def test_deleted_role_does_not_grant_roles_or_permissions() -> None:
             )
         ],
     )
-    active_user = SimpleNamespace(
-        role_assignments=[SimpleNamespace(role=active_role)]
-    )
+    active_user = SimpleNamespace(role_assignments=[SimpleNamespace(role=active_role)])
     assert _permission_codes(active_user) == {"UserMgmt", "usermgmt", "USERMGMT"}
 
 
 def test_deactivated_roles_cannot_be_assigned(db_session: Session) -> None:
     actor = _actor(db_session)
     role_id = UUID(
-        role_service.create_role(
-            db_session, actor.id, RoleCreate(name="Old Role")
-        )["id"]
+        role_service.create_role(db_session, actor.id, RoleCreate(name="Old Role"))[
+            "id"
+        ]
     )
     role_service.update_role(
         db_session, actor.id, role_id, RoleUpdate(status="inactive")
@@ -231,15 +235,15 @@ def test_deactivated_roles_cannot_be_assigned(db_session: Session) -> None:
 
     fake_db = FakeSession()
     with pytest.raises(HTTPException) as error:
-        employee_service._resolve_masters(
-            fake_db, actor, uuid4(), uuid4(), role_id
-        )
+        employee_service._resolve_masters(fake_db, actor, uuid4(), uuid4(), role_id)
     assert error.value.status_code == 422
     role_query = str(fake_db.statements[-1])
     assert "roles.is_deleted" in role_query
 
 
-def test_role_permission_update_preserves_omitted_and_accepts_empty(db_session: Session) -> None:
+def test_role_permission_update_preserves_omitted_and_accepts_empty(
+    db_session: Session,
+) -> None:
     actor = _actor(db_session)
     super_admin = Role(
         role_code="SUPER_ADMIN", role_name="Super Admin", is_system_role=True
@@ -257,7 +261,9 @@ def test_role_permission_update_preserves_omitted_and_accepts_empty(db_session: 
     initial = ["KeyCase", "leaverequest"]
     role_id = UUID(
         role_service.create_role(
-            db_session, actor.id, RoleCreate(name="Permission Owner", permissions=initial)
+            db_session,
+            actor.id,
+            RoleCreate(name="Permission Owner", permissions=initial),
         )["id"]
     )
     unchanged = role_service.update_role(
@@ -280,17 +286,16 @@ def test_role_routes_require_super_admin_and_reject_audit_input(
     db_session: Session,
 ) -> None:
     # Client-supplied audit fields are ignored; service code owns those values.
-    assert "created_by" not in RoleCreate(
-        name="Auditor", created_by=str(uuid4())
-    ).model_dump()
+    assert (
+        "created_by"
+        not in RoleCreate(name="Auditor", created_by=str(uuid4())).model_dump()
+    )
 
     regular_user = SimpleNamespace(
         id=uuid4(),
         role_assignments=[
             SimpleNamespace(
-                role=SimpleNamespace(
-                    role_code="HR", is_active=True, is_deleted=False
-                )
+                role=SimpleNamespace(role_code="HR", is_active=True, is_deleted=False)
             )
         ],
     )
@@ -299,7 +304,10 @@ def test_role_routes_require_super_admin_and_reject_audit_input(
     try:
         with TestClient(app) as client:
             assert client.get("/api/v1/roles").status_code == 403
-            assert client.post("/api/v1/roles", json={"name": "Auditor"}).status_code == 403
+            assert (
+                client.post("/api/v1/roles", json={"name": "Auditor"}).status_code
+                == 403
+            )
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.dependency_overrides.pop(get_current_user, None)
@@ -309,7 +317,9 @@ def test_role_routes_require_super_admin_and_reject_audit_input(
     assert unauthenticated.status_code == 401
 
 
-def test_role_api_create_list_details_update_and_change_status(db_session: Session) -> None:
+def test_role_api_create_list_details_update_and_change_status(
+    db_session: Session,
+) -> None:
     actor = SimpleNamespace(
         id=uuid4(),
         role_assignments=[
@@ -379,9 +389,7 @@ def test_role_api_create_list_details_update_and_change_status(db_session: Sessi
             assert updated.json()["data"]["description"] == "Updated"
             assert updated.json()["data"]["permissions"] == ["usermgmt", "leavemgmt"]
 
-            cleared = client.put(
-                f"/api/v1/roles/{role_id}", json={"permissions": []}
-            )
+            cleared = client.put(f"/api/v1/roles/{role_id}", json={"permissions": []})
             assert cleared.status_code == 200
             assert cleared.json()["data"]["permissions"] == []
 
@@ -398,7 +406,7 @@ def test_role_api_create_list_details_update_and_change_status(db_session: Sessi
         app.dependency_overrides.pop(get_current_user, None)
 
 
-def test_login_bundle_merges_role_json_permissions_and_preserves_response_fields(
+def test_login_bundle_returns_normalized_permission_codes_separately_from_menus(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     first_role = SimpleNamespace(
@@ -453,22 +461,30 @@ def test_login_bundle_merges_role_json_permissions_and_preserves_response_fields
         def scalars(self, _statement):
             return SimpleNamespace(all=lambda: [])
 
-    monkeypatch.setattr(auth_service, "create_access_token", lambda *_args: ("access", 900))
+    monkeypatch.setattr(
+        auth_service, "create_access_token", lambda *_args: ("access", 900)
+    )
     monkeypatch.setattr(auth_service, "new_opaque_token", lambda: "refresh-token")
     monkeypatch.setattr(auth_service, "hash_token", lambda value: f"hash:{value}")
+    monkeypatch.setattr(
+        auth_service,
+        "effective_permission_codes",
+        lambda _db, _user_id: {"projects.view", "roles.assign"},
+    )
     result = auth_service._issue_bundle(FakeSession(), user)
 
-    expected = ["usermgmt", "LeaveMgmt", "recruitment"]
+    expected = ["projects.view", "roles.assign"]
     assert result["access_token"] == "access"
     assert result["refresh_token"] == "refresh-token"
-    assert result["user"]["permissions"] == expected
     assert result["permissions"] == expected
+    assert "permission_codes" not in result
+    assert "permissions" not in result["user"]
     assert TokenResponse.model_validate(result).permissions == expected
     assert result["user"]["roles"] == [
         {"id": str(first_role.id), "name": "HR Manager", "code": "HR"},
         {"id": str(second_role.id), "name": "Recruiter", "code": "RECRUITER"},
     ]
-    assert "permission_assignments" not in auth_service._permissions_for_roles.__code__.co_names
+    assert result["menus"] == []
 
 
 def test_login_bundle_returns_empty_permissions_without_active_roles(
@@ -489,8 +505,11 @@ def test_login_bundle_returns_empty_permissions_without_active_roles(
         def scalars(self, _statement):
             return SimpleNamespace(all=lambda: [])
 
-    monkeypatch.setattr(auth_service, "create_access_token", lambda *_args: ("access", 900))
+    monkeypatch.setattr(
+        auth_service, "create_access_token", lambda *_args: ("access", 900)
+    )
     monkeypatch.setattr(auth_service, "new_opaque_token", lambda: "refresh-token")
     monkeypatch.setattr(auth_service, "hash_token", lambda value: f"hash:{value}")
     result = auth_service._issue_bundle(FakeSession(), user)
     assert result["permissions"] == []
+    assert "permissions" not in result["user"]

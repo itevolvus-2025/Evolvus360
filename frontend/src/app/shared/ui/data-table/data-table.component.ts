@@ -1,3 +1,4 @@
+import { debouncedSearch } from '../../utils/debounced-search';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -21,6 +22,8 @@ import { TableColumn, TableActionClick } from './data-table.models';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DataTableComponent<T = any> {
+  readonly applySearch = debouncedSearch((value) => { this.searchQuery.set(value); this.currentPage.set(1); });
+
   // Columns & Data inputs
   readonly columns = input<TableColumn<T>[]>([]);
   readonly data = input<T[]>([]);
@@ -162,8 +165,7 @@ export class DataTableComponent<T = any> {
   // Search input handler
   onSearchInput(event: Event): void {
     const input = event.target as HTMLInputElement;
-    this.searchQuery.set(input.value);
-    this.currentPage.set(1);
+    this.applySearch(input.value);
   }
 
   // Clear search input

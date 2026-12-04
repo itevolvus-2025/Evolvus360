@@ -21,10 +21,12 @@ from app.core.security import (
 from app.models.hrms import (
     EmployeeEmploymentDetails,
     Menu,
+    Permission,
     PasswordResetToken,
     RefreshTokenSession,
     Role,
     RoleMenu,
+    RolePermission,
     User,
     UserRole,
 )
@@ -33,7 +35,9 @@ from app.services.authorization_service import effective_permission_codes
 
 logger = logging.getLogger(__name__)
 EMAIL_NOT_FOUND_ERROR = "The provided email address was not found in the system."
-PASSWORD_MISMATCH_ERROR = "The password is incorrect. Please check your password and try again."
+PASSWORD_MISMATCH_ERROR = (
+    "The password is incorrect. Please check your password and try again."
+)
 INACTIVE_ACCOUNT_ERROR = "Your account is inactive. Please contact HR."
 LOCKED_ACCOUNT_ERROR = "Your account is temporarily locked. Please contact HR."
 INVALID_TEMPORARY_PASSWORD_ERROR = (
@@ -50,45 +54,36 @@ SYSTEM_ROLES = (
     ("HR", "HR"),
 )
 
-SUPER_ADMIN_PERMISSIONS: list[str] = [
-    "*",
-    "all",
-    "Dashboard",
-    "Role Management",
-    "User Management",
-    "Approval",
-    "Project",
-    "Leave Request",
-    "Leave Management",
-    "Session Management",
-    "Employee Attendance",
-    "My Attendance",
-]
 
-SYSTEM_ROLE_PERMISSIONS: dict[str, list[str]] = {
-    "SUPER_ADMIN": SUPER_ADMIN_PERMISSIONS,
-    "HR": [
-        "Dashboard",
-        "User Management",
-        "Approval",
-        "Leave Management",
-        "Session Management",
-        "Employee Attendance",
-        "My Attendance",
-    ],
-    "EMPLOYEE": [
-        "Dashboard",
-        "Leave Request",
-        "Session Management",
-        "My Attendance",
-    ],
-    "CONSULTANT": [
-        "Dashboard",
-        "Project",
-        "Session Management",
-        "My Attendance",
-    ],
-}
+def _sync_super_admin_assignments(db: Session, role: Role) -> None:
+    permissions = db.scalars(
+        select(Permission).where(
+            Permission.is_active.is_(True), Permission.is_deleted.is_(False)
+        )
+    ).all()
+    permission_ids = [permission.id for permission in permissions]
+    existing_permissions = set(
+        db.scalars(
+            select(RolePermission.permission_id).where(
+                RolePermission.role_id == role.id
+            )
+        ).all()
+    )
+    db.add_all(
+        RolePermission(role_id=role.id, permission_id=permission_id)
+        for permission_id in permission_ids
+        if permission_id not in existing_permissions
+    )
+    menu_ids = db.scalars(select(Menu.id)).all()
+    existing_menus = set(
+        db.scalars(select(RoleMenu.menu_id).where(RoleMenu.role_id == role.id)).all()
+    )
+    db.add_all(
+        RoleMenu(role_id=role.id, menu_id=menu_id)
+        for menu_id in menu_ids
+        if menu_id not in existing_menus
+    )
+    role.permissions = sorted(permission.permission_code for permission in permissions)
 
 
 def _new_password_reset_token() -> str:
@@ -115,44 +110,27 @@ def _reset_token_hash(raw_token: str, user_id: UUID) -> str:
 
 
 def seed_master_roles(db: Session) -> list[tuple[str, str, UUID, bool]]:
-    """Insert or update master roles with standard module permissions."""
+    """Ensure system roles exist and keep Super Admin's assignments comprehensive."""
     results = []
     try:
         for code, name in SYSTEM_ROLES:
             role = db.scalar(select(Role).where(Role.role_code == code))
             created = role is None
-            expected_perms = SYSTEM_ROLE_PERMISSIONS.get(code, [])
             if created:
                 role = Role(
                     role_code=code,
                     role_name=name,
                     is_system_role=True,
                     is_active=True,
-                    permissions=list(expected_perms),
+                    permissions=[],
                 )
                 db.add(role)
                 db.flush()
-            else:
-                if code == "SUPER_ADMIN":
-                    role.permissions = list(SUPER_ADMIN_PERMISSIONS)
-                    role.is_active = True
-                    role.is_deleted = False
-                    db.flush()
-                else:
-                    existing_perms = list(role.permissions or [])
-                    updated = False
-                    if "Session Management" not in existing_perms:
-                        existing_perms.append("Session Management")
-                        updated = True
-                    if "My Attendance" not in existing_perms:
-                        existing_perms.append("My Attendance")
-                        updated = True
-                    if code == "HR" and "Employee Attendance" not in existing_perms:
-                        existing_perms.append("Employee Attendance")
-                        updated = True
-                    if updated:
-                        role.permissions = existing_perms
-                        db.flush()
+            if code == "SUPER_ADMIN":
+                role.is_active = True
+                role.is_deleted = False
+                _sync_super_admin_assignments(db, role)
+                db.flush()
             results.append((code, name, role.id, created))
         db.commit()
         return results
@@ -185,7 +163,7 @@ def create_super_admin(
             if role is None:
                 raise LookupError("Super Admin role could not be initialized.")
 
-        role.permissions = list(SUPER_ADMIN_PERMISSIONS)
+        _sync_super_admin_assignments(db, role)
         role.is_active = True
         db.flush()
 
@@ -245,20 +223,12 @@ def _user_payload(user: User, db: Session) -> dict:
         if assignment.role.is_active
         and not getattr(assignment.role, "is_deleted", False)
     ]
-    # Keep legacy labels in auth responses during the transition while also
-    # exposing normalized codes for clients moving to the new contract.
-    permissions = _permissions_for_roles(roles)
-    seen_permissions = set(permissions)
     permission_codes = sorted(effective_permission_codes(db, user.id))
-    for code in permission_codes:
-        if code not in seen_permissions:
-            seen_permissions.add(code)
-            permissions.append(code)
     role_ids = [role.id for role in roles]
     execute = getattr(db, "execute", None)
     menu_rows = (
         execute(
-            select(Menu.id, Menu.menu_name, Menu.menu_icon_svg, Menu.seq_no)
+            select(Menu.id, Menu.menu_name, Menu.seq_no)
             .join(RoleMenu, RoleMenu.menu_id == Menu.id)
             .where(RoleMenu.role_id.in_(role_ids))
             .distinct()
@@ -268,46 +238,26 @@ def _user_payload(user: User, db: Session) -> dict:
         else []
     )
     return {
-        "id": str(user.id),
-        "email": user.email,
-        "first_name": user.first_name,
-        "last_name": user.last_name,
-        "roles": [
-            {"id": str(role.id), "name": role.role_name, "code": role.role_code}
-            for role in roles
-        ],
-        "permissions": permissions,
-        "permission_codes": permission_codes,
+        "user": {
+            "id": str(user.id),
+            "email": user.email,
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "roles": [
+                {"id": str(role.id), "name": role.role_name, "code": role.role_code}
+                for role in roles
+            ],
+        },
+        "permissions": permission_codes,
         "menus": [
             {
                 "id": str(menu.id),
                 "menu_name": menu.menu_name,
-                "menu_icon_svg": menu.menu_icon_svg,
                 "seq_no": menu.seq_no,
             }
             for menu in menu_rows
         ],
     }
-
-
-def _permissions_for_roles(roles: list[Role]) -> list[str]:
-    """Combine role JSON permission arrays without changing values or order."""
-    permissions: list[str] = []
-    seen: set[str] = set()
-
-    # Guarantee Super Admin role always receives all module permissions
-    if any(getattr(r, "role_code", "") in {"SUPER_ADMIN", "ADMIN"} for r in roles):
-        for p in SUPER_ADMIN_PERMISSIONS:
-            if p not in seen:
-                seen.add(p)
-                permissions.append(p)
-
-    for role in roles:
-        for permission in role.permissions or []:
-            if isinstance(permission, str) and permission not in seen:
-                seen.add(permission)
-                permissions.append(permission)
-    return permissions
 
 
 def _issue_bundle(
@@ -335,9 +285,7 @@ def _issue_bundle(
         "refresh_token": refresh_token,
         "token_type": "bearer",
         "expires_in": expires_in,
-        "user": user_payload,
-        "permissions": user_payload["permissions"],
-        "permission_codes": user_payload["permission_codes"],
+        **user_payload,
     }
 
 
@@ -398,7 +346,10 @@ def login(db: Session, email: str, password: str) -> dict:
         or employee.deleted_at is not None
     ):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, EMAIL_NOT_FOUND_ERROR)
-    if employee is not None and employee.employment_status in {"INACTIVE", "TERMINATED"}:
+    if employee is not None and employee.employment_status in {
+        "INACTIVE",
+        "TERMINATED",
+    }:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, INACTIVE_ACCOUNT_ERROR)
     if user.must_change_password:
         if (
@@ -425,9 +376,7 @@ def login(db: Session, email: str, password: str) -> dict:
             "refresh_token": "",
             "token_type": "bearer",
             "expires_in": expires_in,
-            "user": payload,
-            "permissions": payload["permissions"],
-            "permission_codes": payload["permission_codes"],
+            **payload,
             "password_change_required": True,
         }
     user.failed_login_attempts = 0
@@ -625,14 +574,8 @@ def reset_password(
     user = db.scalar(
         select(User).where(User.id == reset.user_id, User.deleted_at.is_(None))
     )
-    if (
-        user is None
-        or not user.is_active
-        or user.account_status != "ACTIVE"
-    ):
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, RESET_ACCOUNT_INACTIVE_ERROR
-        )
+    if user is None or not user.is_active or user.account_status != "ACTIVE":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, RESET_ACCOUNT_INACTIVE_ERROR)
     employee = user.employee
     if employee is not None and (
         employee.deleted_at is not None
@@ -641,9 +584,7 @@ def reset_password(
         or not employee.company_email
         or employee.company_email.casefold() != user.email.casefold()
     ):
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, RESET_ACCOUNT_INACTIVE_ERROR
-        )
+        raise HTTPException(status.HTTP_403_FORBIDDEN, RESET_ACCOUNT_INACTIVE_ERROR)
     user.password_hash = hash_password(new_password)
     user.must_change_password = False
     user.temporary_password_expires_at = None

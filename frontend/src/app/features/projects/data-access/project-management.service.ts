@@ -248,7 +248,12 @@ export class ProjectManagementService {
   getProjectById(id: string): Observable<ProjectDetails> {
     return this.api
       .get<ProjectDetails>(API_ENDPOINTS.projects.detail(id))
-      .pipe(map((r) => r.data!));
+      .pipe(
+        map((r) => ({
+          ...r.data!,
+          members: (r.data?.members ?? []).filter((member) => member.is_active !== false),
+        }))
+      );
   }
 
   updateProject(id: string, payload: ProjectUpdateRequest): Observable<ProjectRecord> {
@@ -315,26 +320,7 @@ export class ProjectManagementService {
   }
 
   getEmployees(search = '', page = 1, pageSize = 100): Observable<EmployeeOption[]> {
-    let params = new HttpParams().set('page', page).set('page_size', pageSize);
-    if (search.trim()) params = params.set('search', search.trim());
-    return this.api
-      .get<{ items: Array<Record<string, unknown>> }>(API_ENDPOINTS.users.list, params)
-      .pipe(
-        map((r) =>
-          (r.data?.items ?? []).map((row) => ({
-            employee_id: String(row['employee_id'] ?? row['id']),
-            name: [row['first_name'], row['middle_name'], row['last_name']]
-              .filter(Boolean)
-              .join(' '),
-            employee_code: String(row['employee_code'] ?? ''),
-            designation: String(row['designation'] ?? ''),
-            department:
-              typeof row['department'] === 'object' && row['department']
-                ? String((row['department'] as Record<string, unknown>)['name'] ?? '')
-                : String(row['department'] ?? ''),
-          }))
-        )
-      );
+    return this.getEligibleMembers(search, page, pageSize).pipe(map((result) => result.items));
   }
 
   getEligibleManagers(search = '', page = 1, pageSize = 20): Observable<EmployeeOptionPage> {

@@ -12,6 +12,7 @@ export const loadingInterceptor: HttpInterceptorFn = (request, next) => {
   // Allow bypassing the loader with a custom header or silent background auth calls
   if (
     request.headers.has('X-Skip-Loading') ||
+    (request.method === 'GET' && (request.params.has('search') || request.url.includes('/projects/eligible-'))) ||
     SILENT_LOADING_PATHS.some((path) => url.includes(path))
   ) {
     const cleanedRequest = request.headers.has('X-Skip-Loading')

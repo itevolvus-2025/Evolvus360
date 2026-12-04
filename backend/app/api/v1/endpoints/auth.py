@@ -10,7 +10,7 @@ from app.database.session import get_db
 from app.models.hrms import User
 from app.schemas.auth import (
     ApiResponse,
-    AuthUser,
+    AuthContext,
     ChangeTemporaryPasswordRequest,
     ForgotPasswordRequest,
     LoginRequest,
@@ -88,7 +88,7 @@ def change_temporary_password(
 @router.get(
     "/me",
     summary="Return the authenticated user and database-backed access",
-    response_model=ApiResponse[AuthUser],
+    response_model=ApiResponse[AuthContext],
 )
 def me(user: Annotated[User, Depends(get_current_user)], db: DbSession):
     return success_response("Current user", auth_service._user_payload(user, db))
