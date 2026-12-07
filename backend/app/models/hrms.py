@@ -453,6 +453,9 @@ class EmployeeEmploymentDetails(TimestampMixin, SoftDeleteMixin, Base):
             "reporting_manager_employee_id",
             postgresql_where=text("deleted_at IS NULL"),
         ),
+        Index("uq_employee_biometric_code", "biometric_employee_code", unique=True,
+              postgresql_where=text("biometric_employee_code IS NOT NULL"),
+              sqlite_where=text("biometric_employee_code IS NOT NULL")),
         {"schema": None},
     )
     id: Mapped[UUID] = _id()
@@ -476,6 +479,8 @@ class EmployeeEmploymentDetails(TimestampMixin, SoftDeleteMixin, Base):
         ForeignKey("users.id", ondelete="SET NULL"), unique=True
     )
     employee_code: Mapped[str] = mapped_column(String(50), nullable=False)
+    biometric_employee_code: Mapped[str | None] = mapped_column(String(100))
+    biometric_mapping_history: Mapped[list] = mapped_column(JSON_DOCUMENT, nullable=False, default=list, server_default=text("'[]'"))
     first_name: Mapped[str] = mapped_column(String(100), nullable=False)
     middle_name: Mapped[str | None] = mapped_column(String(100))
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)

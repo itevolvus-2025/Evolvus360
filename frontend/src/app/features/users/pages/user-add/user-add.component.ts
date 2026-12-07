@@ -33,6 +33,7 @@ export class UserAddComponent {
   readonly firstName = signal('');
   readonly middleName = signal('');
   readonly lastName = signal('');
+  readonly biometricEmployeeCode = signal('');
 
   // 02 Department & Role Assignment
   readonly department = signal('');
@@ -273,6 +274,7 @@ export class UserAddComponent {
       first_name: firstName,
       middle_name: this.middleName().trim() || null,
       last_name: lastName,
+      biometric_employee_code: this.biometricEmployeeCode().trim() || null,
       department_id: departmentId,
       user_type_id: userTypeId,
       role_id: roleId,

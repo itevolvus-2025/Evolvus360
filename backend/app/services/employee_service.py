@@ -355,6 +355,10 @@ def create_employee(db: Session, actor: User, payload: object) -> dict:
                 )
 
         employee_code = _next_employee_code(db, entity)
+        biometric_code = (payload.biometric_employee_code or "").strip() or None
+        if biometric_code and db.scalar(select(EmployeeEmploymentDetails.id).where(
+            EmployeeEmploymentDetails.biometric_employee_code == biometric_code)):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Biometric code is already assigned")
         user = User(
             email=login_email,
             first_name=payload.first_name.strip(),
@@ -373,6 +377,9 @@ def create_employee(db: Session, actor: User, payload: object) -> dict:
             department_id=department.id,
             entity_id=entity.id,
             employee_code=employee_code,
+            biometric_employee_code=biometric_code,
+            biometric_mapping_history=([{"code": biometric_code, "actor_id": str(actor.id),
+                "reason": "Set during employee creation", "changed_at": datetime.now(UTC).isoformat()}] if biometric_code else []),
             first_name=payload.first_name.strip(),
             middle_name=(payload.middle_name or "").strip() or None,
             last_name=payload.last_name.strip(),
@@ -1734,6 +1741,7 @@ def employee_details(db: Session, actor: User, user_id: UUID) -> dict:
         ),
         "employee_code": employee.employee_code,
         "reason_for_change": employee.last_change_reason,
+        "biometric_employee_code": employee.biometric_employee_code,
         "location": employee.work_location,
         "company_email": employee.company_email,
         "personal_email": employee.personal_email,
@@ -1849,6 +1857,23 @@ def update_employee(db: Session, actor: User, user_id: UUID, payload: object) ->
             organization_service.lock_reporting_hierarchy(db)
         employee = _get_employee(db, user_id, lock=True)
         assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
+        if "biometric_employee_code" in values:
+            biometric_code = (values["biometric_employee_code"] or "").strip() or None
+            if employee.biometric_employee_code and biometric_code != employee.biometric_employee_code:
+                raise HTTPException(status.HTTP_409_CONFLICT, "Existing biometric mapping cannot be overwritten")
+            if biometric_code and db.scalar(select(EmployeeEmploymentDetails.id).where(
+                EmployeeEmploymentDetails.biometric_employee_code == biometric_code,
+                EmployeeEmploymentDetails.id != employee.id)):
+                raise HTTPException(status.HTTP_409_CONFLICT, "Biometric code is already assigned")
+            changed_biometric_code = biometric_code != employee.biometric_employee_code
+            employee.biometric_employee_code = biometric_code
+            if biometric_code and changed_biometric_code:
+                reason = (values.get("reason_for_change") or "").strip()
+                if len(reason) < 3:
+                    raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Reason for biometric mapping is required")
+                employee.biometric_mapping_history = [*(employee.biometric_mapping_history or []),
+                    {"code": biometric_code, "actor_id": str(actor.id), "reason": reason,
+                     "changed_at": datetime.now(UTC).isoformat()}]
         user = employee.user
         required_fields = {
             "first_name",

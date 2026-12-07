@@ -1,89 +1,80 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { ApiService } from '../../../core/services/api.service';
+import { environment } from '../../../../environments/environment';
 
-export type DayAttendanceStatus = 'Present' | 'Half' | 'Absent' | 'Leave' | 'Week off';
+export type DayAttendanceStatus =
+  | 'Present'
+  | 'Half'
+  | 'Absent'
+  | 'Leave'
+  | 'Week off'
+  | 'Late'
+  | 'Holiday'
+  | 'Incomplete'
+  | '—';
 
 export interface EmployeeWeeklyAttendance {
   id: string;
   name: string;
   code: string;
+  biometricCode: string | null;
   role: string;
   initials: string;
-  avatarBg: string;
-  avatarColor: string;
-  project: 'Alpha' | 'Beta';
-  days: [
-    DayAttendanceStatus,
-    DayAttendanceStatus,
-    DayAttendanceStatus,
-    DayAttendanceStatus,
-    DayAttendanceStatus,
-    DayAttendanceStatus,
-    DayAttendanceStatus,
-  ];
+  days: DayAttendanceStatus[];
+}
+
+interface WeeklyAttendanceResponse {
+  week_start: string;
+  employees: {
+    id: string;
+    name: string;
+    employee_code: string;
+    biometric_employee_code?: string | null;
+    employment_status?: string;
+    designation: string;
+    days: Record<string, string>;
+  }[];
 }
 
 @Injectable({ providedIn: 'root' })
 export class EmployeeAttendanceService {
-  readonly weeklyRecords = signal<EmployeeWeeklyAttendance[]>([
-    {
-      id: 'ea-1',
-      name: 'Aarav Mehta',
-      code: 'EMP-101',
-      role: 'UI Engineer',
-      initials: 'AM',
-      avatarBg: '#DBEAFE',
-      avatarColor: '#2563EB',
-      project: 'Alpha',
-      days: ['Present', 'Present', 'Present', 'Half', 'Present', 'Week off', 'Week off'],
-    },
-    {
-      id: 'ea-2',
-      name: 'Neha Kulkarni',
-      code: 'EMP-102',
-      role: 'QA Lead',
-      initials: 'NK',
-      avatarBg: '#F3E8FF',
-      avatarColor: '#7C3AED',
-      project: 'Alpha',
-      days: ['Present', 'Present', 'Present', 'Half', 'Present', 'Week off', 'Week off'],
-    },
-    {
-      id: 'ea-3',
-      name: 'Rohan Iyer',
-      code: 'EMP-103',
-      role: 'QA Lead',
-      initials: 'RI',
-      avatarBg: '#FEF3C7',
-      avatarColor: '#D97706',
-      project: 'Beta',
-      days: ['Present', 'Present', 'Leave', 'Half', 'Present', 'Week off', 'Week off'],
-    },
-    {
-      id: 'ea-4',
-      name: 'Priya Deshmukh',
-      code: 'EMP-104',
-      role: 'Backend Developer',
-      initials: 'PD',
-      avatarBg: '#DCFCE7',
-      avatarColor: '#15803D',
-      project: 'Beta',
-      days: ['Present', 'Absent', 'Present', 'Present', 'Present', 'Week off', 'Week off'],
-    },
-  ]);
+  private readonly api = inject(ApiService);
+  private readonly url = `${environment.apiUrl.replace(/\/$/, '')}/attendance/weekly`;
 
-  updateEmployeeDay(
-    employeeId: string,
-    dayIndex: number,
-    status: DayAttendanceStatus
-  ): void {
-    if (dayIndex < 0 || dayIndex > 6) return;
-    this.weeklyRecords.update((list) =>
-      list.map((emp) => {
-        if (emp.id !== employeeId) return emp;
-        const updatedDays = [...emp.days] as EmployeeWeeklyAttendance['days'];
-        updatedDays[dayIndex] = status;
-        return { ...emp, days: updatedDays };
-      })
-    );
+  loadWeek(weekStart: string) {
+    return this.api.get<WeeklyAttendanceResponse>(this.url, { week_start: weekStart });
+  }
+
+  toRows(response: WeeklyAttendanceResponse): EmployeeWeeklyAttendance[] {
+    const start = new Date(`${response.week_start}T00:00:00`);
+    const labels: Record<string, DayAttendanceStatus> = {
+      present: 'Present',
+      half_day: 'Half',
+      absent: 'Absent',
+      on_leave: 'Leave',
+      week_off: 'Week off',
+      late: 'Late',
+      holiday: 'Holiday',
+      incomplete: 'Incomplete',
+    };
+    return response.employees.map((employee) => ({
+      id: employee.id,
+      name: employee.name,
+      code: employee.employee_code,
+      biometricCode: employee.biometric_employee_code ?? null,
+      role: employee.designation,
+      initials: employee.name
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part[0] || '')
+        .join('')
+        .toUpperCase(),
+      days: Array.from({ length: 7 }, (_, index) => {
+        const day = new Date(start);
+        day.setDate(start.getDate() + index);
+        const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+        return labels[employee.days[key]] || '—';
+      }),
+    }));
   }
 }

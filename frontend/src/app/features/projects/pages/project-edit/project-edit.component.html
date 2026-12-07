@@ -2,24 +2,12 @@
   <!-- Segmented Tab Switcher + Status Selector -->
   <div class="tab-switcher-wrap">
     <div class="tab-switcher" role="tablist">
-      <button
-        type="button"
-        role="tab"
-        class="tab-btn"
-        [class.is-active]="activeTab() === 'details'"
-        [attr.aria-selected]="activeTab() === 'details'"
-        (click)="setTab('details')"
-      >
+      <button type="button" role="tab" class="tab-btn" [class.is-active]="activeTab() === 'details'"
+        [attr.aria-selected]="activeTab() === 'details'" (click)="setTab('details')">
         Project Details
       </button>
-      <button
-        type="button"
-        role="tab"
-        class="tab-btn"
-        [class.is-active]="activeTab() === 'allocation'"
-        [attr.aria-selected]="activeTab() === 'allocation'"
-        (click)="setTab('allocation')"
-      >
+      <button type="button" role="tab" class="tab-btn" [class.is-active]="activeTab() === 'allocation'"
+        [attr.aria-selected]="activeTab() === 'allocation'" (click)="setTab('allocation')">
         Employee Allocation
       </button>
     </div>
@@ -39,152 +27,114 @@
   </div>
 
   @if (loading()) {
-    <section class="section-card">
-      <p class="loading-note">Loading project details...</p>
-    </section>
+  <section class="section-card">
+    <p class="loading-note">Loading project details...</p>
+  </section>
   } @else if (activeTab() === 'details') {
-    @if (errorMessage()) {
-      <div class="form-alert">
-        <span>{{ errorMessage() }}</span>
-        <button type="button" class="alert-close" (click)="errorMessage.set('')" aria-label="Dismiss">
-          <app-icon name="close" [size]="14"></app-icon>
-        </button>
+  @if (errorMessage()) {
+  <div class="form-alert">
+    <span>{{ errorMessage() }}</span>
+    <button type="button" class="alert-close" (click)="errorMessage.set('')" aria-label="Dismiss">
+      <app-icon name="close" [size]="14"></app-icon>
+    </button>
+  </div>
+  }
+
+  <!-- 01 Project Details -->
+  <section class="section-card">
+    <div class="section-header">
+      <div class="section-title-group">
+        <span class="step-badge">01</span>
+        <h2 class="section-title">Project Details</h2>
       </div>
-    }
+      <span class="mandatory-note">Fields with <span class="req">*</span> are mandatory</span>
+    </div>
 
-    <!-- 01 Project Details -->
-    <section class="section-card">
-      <div class="section-header">
-        <div class="section-title-group">
-          <span class="step-badge">01</span>
-          <h2 class="section-title">Project Details</h2>
-        </div>
-        <span class="mandatory-note">Fields with <span class="req">*</span> are mandatory</span>
+    <div class="form-grid">
+      <div class="form-field">
+        <label class="field-label" for="editProjectName">
+          Project name <span class="req">*</span>
+        </label>
+        <input id="editProjectName" type="text" class="text-input"
+          [class.is-invalid]="submitted() && !projectName().trim()" placeholder="e.g. HRMS" [ngModel]="projectName()"
+          (ngModelChange)="projectName.set($event)" />
       </div>
 
-      <div class="form-grid">
-        <div class="form-field">
-          <label class="field-label" for="editProjectName">
-            Project name <span class="req">*</span>
-          </label>
-          <input
-            id="editProjectName"
-            type="text"
-            class="text-input"
-            [class.is-invalid]="submitted() && !projectName().trim()"
-            placeholder="e.g. HRMS"
-            [ngModel]="projectName()"
-            (ngModelChange)="projectName.set($event)"
-          />
-        </div>
+      <div class="form-field">
+        <label class="field-label" for="editProjectDesc">
+          Project Description <span class="req">*</span>
+        </label>
+        <input id="editProjectDesc" type="text" class="text-input"
+          [class.is-invalid]="submitted() && !projectDescription().trim()"
+          placeholder="Brief description of responsibilities" [ngModel]="projectDescription()"
+          (ngModelChange)="projectDescription.set($event)" />
+      </div>
 
-        <div class="form-field">
-          <label class="field-label" for="editProjectDesc">
-            Project Description <span class="req">*</span>
-          </label>
-          <input
-            id="editProjectDesc"
-            type="text"
-            class="text-input"
-            [class.is-invalid]="submitted() && !projectDescription().trim()"
-            placeholder="Brief description of responsibilities"
-            [ngModel]="projectDescription()"
-            (ngModelChange)="projectDescription.set($event)"
-          />
-        </div>
-
-        <div class="form-field manager-multi-field">
-          <label class="field-label" for="editManagerSearch">
-            Project Manager <span class="req">*</span>
-          </label>
-          <div
-            class="work-type-combobox"
-            [class.is-open]="managerMenuOpen()"
-            [class.is-invalid]="submitted() && selectedManagerIds().length === 0"
-          >
-            <input
-              id="editManagerSearch"
-              type="text"
-              class="combobox-input"
-              [placeholder]="
+      <div class="form-field manager-multi-field">
+        <label class="field-label" for="editManagerSearch">
+          Project Manager <span class="req">*</span>
+        </label>
+        <div class="work-type-combobox" [class.is-open]="managerMenuOpen()"
+          [class.is-invalid]="submitted() && selectedManagerIds().length === 0">
+          <input id="editManagerSearch" type="text" class="combobox-input" [placeholder]="
                 selectedManagersList().length > 0
                   ? selectedManagersList().length + ' manager(s) selected — search to add more'
                   : 'Select or search project manager(s)'
-              "
-              [ngModel]="managerSearchInput()"
-              (ngModelChange)="onManagerSearchChange($event)"
-              (focus)="openManagerMenu()"
-            />
-            <button
-              type="button"
-              class="combobox-toggle"
-              (click)="toggleManagerMenu()"
-              aria-label="Toggle project managers"
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path
-                  d="M4 6L8 10L12 6"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </button>
+              " [ngModel]="managerSearchInput()" (ngModelChange)="onManagerSearchChange($event)"
+            (focus)="openManagerMenu()" />
+          <button type="button" class="combobox-toggle" (click)="toggleManagerMenu()"
+            aria-label="Toggle project managers">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                stroke-linejoin="round" />
+            </svg>
+          </button>
 
-            @if (managerMenuOpen()) {
-              <div class="work-type-dropdown manager-dropdown" (scroll)="onManagerOptionsScroll($event)">
-                @for (emp of filteredManagers(); track emp.employee_id) {
-                  <button
-                    type="button"
-                    class="manager-option-row"
-                    [class.is-selected]="isManagerSelected(emp.employee_id)"
-                    (click)="toggleManagerSelection(emp.employee_id)"
-                  >
-                    <span class="manager-check" [class.checked]="isManagerSelected(emp.employee_id)">
-                      @if (isManagerSelected(emp.employee_id)) {
-                        <app-icon name="check" [size]="11" color="#FFFFFF" />
-                      }
-                    </span>
-                    <span class="manager-option-meta">
-                      <span class="manager-option-name">{{ emp.name }}</span>
-                      @if (emp.employee_code) {
-                        <span class="manager-option-code">{{ emp.employee_code }}</span>
-                      }
-                    </span>
-                  </button>
-                } @empty {
-                  <div class="manager-empty">No matching employees</div>
+          @if (managerMenuOpen()) {
+          <div class="work-type-dropdown manager-dropdown" (scroll)="onManagerOptionsScroll($event)">
+            @for (emp of filteredManagers(); track emp.employee_id) {
+            <button type="button" class="manager-option-row" [class.is-selected]="isManagerSelected(emp.employee_id)"
+              (click)="toggleManagerSelection(emp.employee_id)">
+              <span class="manager-check" [class.checked]="isManagerSelected(emp.employee_id)">
+                @if (isManagerSelected(emp.employee_id)) {
+                <app-icon name="check" [size]="11" color="#FFFFFF" />
                 }
-                @if (managerLoading()) { <div class="manager-empty">Loading managers...</div> }
-              </div>
+              </span>
+              <span class="manager-option-meta">
+                <span class="manager-option-name">{{ emp.name }}</span>
+                @if (emp.employee_code) {
+                <span class="manager-option-code">{{ emp.employee_code }}</span>
+                }
+              </span>
+            </button>
+            } @empty {
+            <div class="manager-empty">No matching employees</div>
             }
+            @if (managerLoading()) { <div class="manager-empty">Loading managers...</div> }
           </div>
-
-          @if (selectedManagersList().length > 0) {
-            <div class="work-type-chips">
-              @for (mgr of selectedManagersList(); track mgr.employee_id) {
-                <span class="work-type-chip manager-chip">
-                  <span>{{ mgr.name }}</span>
-                  <button
-                    type="button"
-                    class="chip-remove"
-                    (click)="removeManager(mgr.employee_id)"
-                    [attr.aria-label]="'Remove ' + mgr.name"
-                  >
-                    &times;
-                  </button>
-                </span>
-              }
-            </div>
-          }
-
-          @if (submitted() && selectedManagerIds().length === 0) {
-            <span class="field-error">At least one Project Manager is required.</span>
           }
         </div>
 
-        <!-- <div class="form-field">
+        @if (selectedManagersList().length > 0) {
+        <div class="work-type-chips">
+          @for (mgr of selectedManagersList(); track mgr.employee_id) {
+          <span class="work-type-chip manager-chip">
+            <span>{{ mgr.name }}</span>
+            <button type="button" class="chip-remove" (click)="removeManager(mgr.employee_id)"
+              [attr.aria-label]="'Remove ' + mgr.name">
+              &times;
+            </button>
+          </span>
+          }
+        </div>
+        }
+
+        @if (submitted() && selectedManagerIds().length === 0) {
+        <span class="field-error">At least one Project Manager is required.</span>
+        }
+      </div>
+
+      <!-- <div class="form-field">
           <label class="field-label" for="editWorkTypeInput">Available Work Type</label>
           <div class="work-type-combobox" [class.is-open]="workTypeMenuOpen()">
             <input
@@ -248,192 +198,154 @@
             </div>
           }
         </div> -->
-      </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- 02 Project Timeline -->
-    <section class="section-card">
-      <div class="section-header">
-        <div class="section-title-group">
-          <span class="step-badge">02</span>
-          <h2 class="section-title">Project Timeline</h2>
-        </div>
+  <!-- 02 Project Timeline -->
+  <section class="section-card">
+    <div class="section-header">
+      <div class="section-title-group">
+        <span class="step-badge">02</span>
+        <h2 class="section-title">Project Timeline</h2>
+      </div>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-field">
+        <label class="field-label" for="editStartDate">
+          Start date <span class="req">*</span>
+        </label>
+        <input id="editStartDate" type="date" class="text-input" [class.is-invalid]="submitted() && !startDate()"
+          [ngModel]="startDate()" (ngModelChange)="startDate.set($event)" />
       </div>
 
-      <div class="form-grid">
-        <div class="form-field">
-          <label class="field-label" for="editStartDate">
-            Start date <span class="req">*</span>
-          </label>
-          <input
-            id="editStartDate"
-            type="date"
-            class="text-input"
-            [class.is-invalid]="submitted() && !startDate()"
-            [ngModel]="startDate()"
-            (ngModelChange)="startDate.set($event)"
-          />
-        </div>
-
-        <div class="form-field">
-          <label class="field-label" for="editEndDate">End date</label>
-          <input
-            id="editEndDate"
-            type="date"
-            class="text-input"
-            [min]="startDate()"
-            [ngModel]="endDate()"
-            (ngModelChange)="endDate.set($event)"
-          />
-        </div>
+      <div class="form-field">
+        <label class="field-label" for="editEndDate">End date</label>
+        <input id="editEndDate" type="date" class="text-input" [min]="startDate()" [ngModel]="endDate()"
+          (ngModelChange)="endDate.set($event)" />
       </div>
-    </section>
+    </div>
+  </section>
   } @else {
-    <!-- Employee Allocation Tab -->
-    <app-data-table
-      [showToolbar]="false"
-      [showPagination]="allocations().length > 0"
-      [pageSize]="pageSize"
-      [currentPage]="currentPage()"
-      [totalItems]="allocations().length"
-      itemLabel="users"
-      (pageChange)="onPageChange($event)"
-    >
-      <thead>
-        <tr>
-          <th>EMPLOYEE NAME</th>
-        
-          <th>START DATE</th>
-          <th>END DATE</th>
-        
-          <th class="actions-col">ACTIONS</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (item of paginatedAllocations(); track item.employeeId) {
-          <tr>
-            <td>
-              <div class="emp-cell">
-                <span
-                  class="emp-avatar"
-                  [style.background]="item.avatarBg"
-                  [style.color]="item.avatarColor"
-                >
-                  {{ item.initials }}
-                </span>
-                <div class="emp-meta">
-                  <span class="emp-name">{{ item.employeeName }}</span>
-                  <span class="emp-code">{{ item.employeeCode }}</span>
-                </div>
-              </div>
-            </td>
-          
-            <td class="date-cell">{{ item.startDate }}</td>
-            <td class="date-cell">{{ item.endDate || '—' }}</td>
-            <td class="actions-cell">
-            
-              <button
-                type="button"
-                class="action-icon-btn delete-btn"
-                title="Remove allocation"
-                (click)="confirmDeleteAllocation(item)"
-              >
-                <app-icon name="trash" [size]="16"></app-icon>
-              </button>
-            </td>
-          </tr>
-        } @empty {
-          <tr>
-            <td colspan="6" class="empty-cell">
-              No employees allocated to this project yet. Click "+ Add Allocation" to assign someone.
-            </td>
-          </tr>
-        }
-      </tbody>
-    </app-data-table>
+  <!-- Employee Allocation Tab -->
+  <app-data-table [showToolbar]="false" [showPagination]="allocations().length > 0" [pageSize]="pageSize"
+    [currentPage]="currentPage()" [totalItems]="allocations().length" itemLabel="users"
+    (pageChange)="onPageChange($event)">
+    <thead>
+      <tr>
+        <th>EMPLOYEE NAME</th>
+
+        <th>START DATE</th>
+        <th>END DATE</th>
+        <th>STATUS</th>
+        <th class="actions-col">ACTIONS</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (item of paginatedAllocations(); track item.employeeId) {
+      <tr>
+        <td>
+          <div class="emp-cell">
+            <span class="emp-avatar" [style.background]="item.avatarBg" [style.color]="item.avatarColor">
+              {{ item.initials }}
+            </span>
+            <div class="emp-meta">
+              <span class="emp-name">{{ item.employeeName }}</span>
+              <span class="emp-code">{{ item.employeeCode }}</span>
+            </div>
+          </div>
+        </td>
+
+        <td class="date-cell">{{ item.startDate }}</td>
+        <td class="date-cell">{{ item.endDate || '—' }}</td>
+        <td>
+          <span class="status-pill" [class.is-inactive]="item.status === 'Inactive'">
+            <span class="status-dot"></span>
+            <span>{{ item.status }}</span>
+          </span>
+        </td>
+        <td class="actions-cell">
+
+          <button type="button" class="action-icon-btn delete-btn" title="Remove allocation"
+            (click)="confirmDeleteAllocation(item)">
+            <app-icon name="trash" [size]="16"></app-icon>
+          </button>
+        </td>
+      </tr>
+      } @empty {
+      <tr>
+        <td colspan="6" class="empty-cell">
+          No employees allocated to this project yet. Click "+ Add Allocation" to assign someone.
+        </td>
+      </tr>
+      }
+    </tbody>
+  </app-data-table>
   }
 </div>
 
 <!-- Assign Employee Modal (opened by "+ Add Allocation") -->
 @if (assignModalOpen()) {
-  <app-assign-employee-modal
-    [projectId]="projectId()"
-    [projectName]="projectName()"
-    [assignedEmployeeIds]="assignedMemberIds()"
-    (closed)="assignModalOpen.set(false)"
-    (assigned)="onAllocationAssigned()"
-  />
+<app-assign-employee-modal [projectId]="projectId()" [projectName]="projectName()"
+  [assignedEmployeeIds]="assignedMemberIds()" (closed)="assignModalOpen.set(false)"
+  (assigned)="onAllocationAssigned()" />
 }
 
 <!-- Delete Allocation Confirmation Modal -->
 @if (deleteTarget(); as target) {
-  <div class="modal-backdrop allocation-release-backdrop" (click)="cancelDeleteAllocation()">
-    <div class="modal-dialog modal-sm allocation-release-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-      <div class="modal-header">
-        <div>
-          <h2 class="modal-title">Remove Allocation</h2>
-          <p class="modal-subtitle">
-            Are you sure you want to remove <strong>{{ target.employeeName }}</strong> from this project?
-          </p>
-        </div>
-        <button
-          type="button"
-          class="modal-close-btn"
-          (click)="cancelDeleteAllocation()"
-          aria-label="Close modal"
-        >
-          <app-icon name="close" [size]="16"></app-icon>
-        </button>
+<div class="modal-backdrop allocation-release-backdrop" (click)="cancelDeleteAllocation()">
+  <div class="modal-dialog modal-sm allocation-release-dialog" role="dialog" aria-modal="true"
+    (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title">Remove Allocation</h2>
+        <p class="modal-subtitle">
+          Are you sure you want to remove <strong>{{ target.employeeName }}</strong> from this project?
+        </p>
       </div>
-      <div class="allocation-release-body">
-        @if (deleteError()) {
-          <div class="modal-error" role="alert">
-            <p class="modal-error-title">{{ deleteError() }}</p>
-          </div>
-        }
-        <label class="field-label" for="releaseReason">Release reason (optional)</label>
-        <textarea
-          id="releaseReason"
-          class="text-input allocation-release-reason"
-          rows="3"
-          maxlength="1000"
-          [ngModel]="deleteReason()"
-          (ngModelChange)="deleteReason.set($event)"
-          placeholder="Add a reason for releasing this employee"
-        ></textarea>
+      <button type="button" class="modal-close-btn" (click)="cancelDeleteAllocation()" aria-label="Close modal">
+        <app-icon name="close" [size]="16"></app-icon>
+      </button>
+    </div>
+    <div class="allocation-release-body">
+      @if (deleteError()) {
+      <div class="modal-error" role="alert">
+        <p class="modal-error-title">{{ deleteError() }}</p>
       </div>
-      <div class="modal-footer">
-        <app-button variant="outline" size="md" [disabled]="deleteSaving()" (click)="cancelDeleteAllocation()">
-          Cancel
-        </app-button>
-        <button
-          type="button"
-          class="btn-danger-modal"
-          [disabled]="deleteSaving()"
-          (click)="executeDeleteAllocation()"
-        >
-          {{ deleteSaving() ? 'Removing...' : 'Remove' }}
-        </button>
-      </div>
+      }
+      <label class="field-label" for="releaseReason">Release reason (optional)</label>
+      <textarea id="releaseReason" class="text-input allocation-release-reason" rows="3" maxlength="1000"
+        [ngModel]="deleteReason()" (ngModelChange)="deleteReason.set($event)"
+        placeholder="Add a reason for releasing this employee"></textarea>
+    </div>
+    <div class="modal-footer">
+      <app-button variant="outline" size="md" [disabled]="deleteSaving()" (click)="cancelDeleteAllocation()">
+        Cancel
+      </app-button>
+      <button type="button" class="btn-danger-modal" [disabled]="deleteSaving()" (click)="executeDeleteAllocation()">
+        {{ deleteSaving() ? 'Removing...' : 'Remove' }}
+      </button>
     </div>
   </div>
+</div>
 }
 
 @if (managerDetachTarget(); as manager) {
-  <div class="modal-backdrop" (click)="cancelManagerDetach()">
-    <div class="modal-dialog modal-sm" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-      <div class="modal-header">
-        <div>
-          <h2 class="modal-title">Detach Project Manager</h2>
-          <p class="modal-subtitle">Remove <strong>{{ manager.name }}</strong> from this project? Their employee record will remain unchanged.</p>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <app-button variant="outline" (click)="cancelManagerDetach()">Cancel</app-button>
-        <app-button variant="danger" [disabled]="managerDetachSaving()" (click)="confirmManagerDetach()">
-          {{ managerDetachSaving() ? 'Detaching...' : 'Detach Manager' }}
-        </app-button>
+<div class="modal-backdrop" (click)="cancelManagerDetach()">
+  <div class="modal-dialog modal-sm" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title">Detach Project Manager</h2>
+        <p class="modal-subtitle">Remove <strong>{{ manager.name }}</strong> from this project? Their employee record
+          will remain unchanged.</p>
       </div>
     </div>
+    <div class="modal-footer">
+      <app-button variant="outline" (click)="cancelManagerDetach()">Cancel</app-button>
+      <app-button variant="danger" [disabled]="managerDetachSaving()" (click)="confirmManagerDetach()">
+        {{ managerDetachSaving() ? 'Detaching...' : 'Detach Manager' }}
+      </app-button>
+    </div>
   </div>
+</div>
 }

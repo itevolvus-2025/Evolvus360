@@ -35,6 +35,7 @@ class EmployeeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     first_name: str = Field(max_length=100)
+    biometric_employee_code: str | None = Field(default=None, max_length=100)
     middle_name: str | None = Field(default=None, max_length=100)
     last_name: str = Field(max_length=100)
     department_id: UUID
@@ -104,6 +105,7 @@ class EmployeeUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    biometric_employee_code: str | None = Field(default=None, max_length=100)
     middle_name: str | None = Field(default=None, max_length=100)
     last_name: str | None = Field(default=None, min_length=1, max_length=100)
     department_id: UUID | None = None

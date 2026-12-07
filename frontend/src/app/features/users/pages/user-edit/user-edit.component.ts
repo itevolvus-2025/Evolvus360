@@ -71,6 +71,7 @@ export class UserEditComponent implements OnInit {
   readonly location = signal('');
   readonly entity = signal('');
   readonly code = signal('');
+  readonly biometricEmployeeCode = signal('');
 
   // 03 Contact Information & Compliance
   readonly companyEmail = signal('');
@@ -163,6 +164,7 @@ export class UserEditComponent implements OnInit {
     this.entity.set(entityId);
 
     this.code.set(existing.code || '');
+    this.biometricEmployeeCode.set(existing.rawDetails?.hr_details?.biometric_employee_code || '');
     this.companyEmail.set(existing.companyEmail || existing.email || '');
     this.personalEmail.set(existing.personalEmail || '');
     this.pfApplicable.set(existing.pfApplicable || 'Yes');
@@ -419,6 +421,7 @@ export class UserEditComponent implements OnInit {
 
       const payload: Record<string, unknown> = {
         first_name: firstName,
+        biometric_employee_code: this.biometricEmployeeCode().trim() || null,
         middle_name: this.middleName().trim() || null,
         last_name: lastName,
         department_id: deptOption?.id || (department.includes('-') ? department : undefined),

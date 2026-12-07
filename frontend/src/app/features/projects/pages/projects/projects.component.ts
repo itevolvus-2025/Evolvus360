@@ -15,7 +15,7 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { NotificationService } from '../../../../core/services/notification.service';
 import { ButtonComponent } from '../../../../shared/ui/button/button.component';
 import { DataTableComponent } from '../../../../shared/ui/data-table/data-table.component';
-import { DropdownComponent, DropdownOption } from '../../../../shared/ui/dropdown/dropdown.component';
+import { DropdownOption } from '../../../../shared/ui/dropdown/dropdown.component';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
 import { AssignEmployeeModalComponent } from '../../components/assign-employee-modal/assign-employee-modal.component';
 import {
@@ -60,7 +60,6 @@ export interface ProjectTableRow {
     RouterLink,
     ButtonComponent,
     DataTableComponent,
-    DropdownComponent,
     IconComponent,
     AssignEmployeeModalComponent,
   ],

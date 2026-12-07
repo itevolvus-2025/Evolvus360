@@ -4,6 +4,8 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints.approvals import router as approvals_router
 from app.api.v1.endpoints.auth import router as auth_router
+from app.api.v1.endpoints.attendance import router as attendance_router
+from app.api.v1.endpoints.biometric_mapping import router as biometric_mapping_router
 from app.api.v1.endpoints.entities import router as entities_router
 from app.api.v1.endpoints.master_data import router as master_data_router
 from app.api.v1.endpoints.onboarding import employee_router
@@ -17,6 +19,8 @@ from app.core.routing import ResponseContractRoute
 
 api_router = APIRouter(route_class=ResponseContractRoute)
 api_router.include_router(auth_router)
+api_router.include_router(attendance_router)
+api_router.include_router(biometric_mapping_router)
 api_router.include_router(approvals_router)
 api_router.include_router(entities_router)
 api_router.include_router(master_data_router)

@@ -124,6 +124,8 @@
           <div class="form-group">
             <label class="form-label" for="editCode">User/Employee code <span class="required">*</span></label>
             <input id="editCode" type="text" class="form-input" placeholder="e.g. EV-8492" [value]="code()" readonly />
+            <label class="form-label" for="editBiometricCode">Biometric employee code (optional)</label>
+            <input id="editBiometricCode" type="text" class="form-input" maxlength="100" [value]="biometricEmployeeCode()" [readonly]="!!biometricEmployeeCode()" [disabled]="isReadOnly()" (input)="biometricEmployeeCode.set($any($event.target).value)" />
           </div>
         </div>
       </div>
