@@ -26,6 +26,15 @@ class Settings(BaseSettings):
     smtp_from_email: str | None = None
     frontend_reset_password_url: str = "http://localhost:4200/auth/reset-password"
     frontend_onboarding_url: str = "http://localhost:4200/onboarding"
+    frontend_attendance_upload_url: str = "http://localhost:4200/upload-attendance"
+    attendance_reminder_enabled: bool = True
+    attendance_reminder_emails: str = "goterahul2000@gmail.com"
+    attendance_reminder_hour: int = Field(default=10, ge=0, le=23)
+    attendance_reminder_minute: int = Field(default=0, ge=0, le=59)
+    attendance_reminder_timezone: str = "Asia/Kolkata"
+    attendance_pending_reminder_enabled: bool = True
+    attendance_pending_reminder_interval_days: int = Field(default=2, ge=1, le=14)
+    attendance_pending_reminder_lookback_days: int = Field(default=7, ge=1, le=30)
     onboarding_invitation_expire_hours: int = Field(default=48, gt=0)
     temporary_password_expire_hours: int = Field(default=24, gt=0)
     frontend_login_url: str = "http://localhost:4200/auth/login"
@@ -70,6 +79,11 @@ class Settings(BaseSettings):
             for header in self.cors_allowed_headers.split(",")
             if header.strip()
         ]
+
+    @property
+    def attendance_reminder_email_list(self) -> list[str]:
+        raw = self.attendance_reminder_emails.replace(";", ",")
+        return [item.strip() for item in raw.split(",") if item.strip() and "@" in item]
 
     @field_validator("log_level")
     @classmethod

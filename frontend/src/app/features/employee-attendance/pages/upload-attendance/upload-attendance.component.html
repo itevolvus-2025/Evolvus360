@@ -1,0 +1,344 @@
+<div class="upload-attendance-page">
+  <input
+    #excelInput
+    type="file"
+    accept=".xlsx"
+    hidden
+    (change)="onFileSelected($event)"
+  />
+
+  <!-- Section 01: Upload Excel Workbook Card -->
+  <section class="upload-section-card">
+    <div class="section-card-header">
+      <div class="section-title-group">
+        <span class="section-step-pill">01</span>
+        <div>
+          <h2 class="section-title">Upload Attendance Excel Sheet</h2>
+          <p class="section-subtitle">
+            Columns, dates, and active employee names are validated directly before saving daily attendance &amp; punches.
+          </p>
+        </div>
+      </div>
+
+      <a routerLink="/employee-attendance" class="back-grid-link">
+        <app-icon name="calendar" [size]="15" color="#2563EB" />
+        <span>View Attendance Grid</span>
+      </a>
+    </div>
+
+    <!-- Dropzone -->
+    <div
+      class="excel-dropzone"
+      [class.dragging]="isDragging()"
+      [class.has-file]="!!selectedFile()"
+      (dragover)="onDragOver($event)"
+      (dragleave)="onDragLeave($event)"
+      (drop)="onDrop($event)"
+      (click)="!selectedFile() && triggerFileBrowse()"
+    >
+      @if (!selectedFile()) {
+        <div class="dropzone-icon-badge">
+          <app-icon name="file-text" [size]="24" color="#2563EB" />
+        </div>
+        <div class="dropzone-copy">
+          <p class="dropzone-primary">
+            Drag and drop your <strong>.xlsx</strong> attendance file here, or
+            <button type="button" class="browse-inline-btn" (click)="triggerFileBrowse(); $event.stopPropagation()">
+              browse computer
+            </button>
+          </p>
+          <span class="dropzone-hint">
+            Supports row-based or matrix date sheets up to 10 MB (.xlsx only)
+          </span>
+        </div>
+      } @else {
+        <div class="selected-file-row">
+          <div class="selected-file-meta">
+            <div class="file-icon-box">
+              <app-icon name="file-text" [size]="20" color="#2563EB" />
+            </div>
+            <div>
+              <p class="file-name">{{ selectedFile()!.name }}</p>
+              <span class="file-size">{{ formatFileSize(selectedFile()!.size) }}</span>
+            </div>
+          </div>
+
+          <div class="selected-file-actions">
+            <app-button
+              variant="outline"
+              size="sm"
+              [disabled]="isUploading()"
+              (click)="triggerFileBrowse()"
+            >
+              Change File
+            </app-button>
+            <app-button
+              variant="secondary"
+              size="sm"
+              [disabled]="isUploading()"
+              (click)="clearFile()"
+            >
+              Clear
+            </app-button>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- Submit Action Bar -->
+    <div class="upload-action-row">
+      <div class="supported-columns-note">
+        <strong>Supported columns:</strong>
+        <span>Employee Name (or First &amp; Last Name), Date, In Time / Actual In Time, Out Time / Actual Out Time, Idle Time / Duration, Status</span>
+      </div>
+
+      <app-button
+        variant="primary"
+        [disabled]="!selectedFile() || isUploading()"
+        (click)="submitUpload()"
+      >
+        <app-icon name="tray-arrow-up" [size]="15" color="#FFFFFF" />
+        <span>{{ isUploading() ? 'Uploading & Validating...' : 'Upload & Save Attendance' }}</span>
+      </app-button>
+    </div>
+
+    <!-- Error / Unmatched Names Banner -->
+    @if (uploadError()) {
+      <div class="upload-error-alert" role="alert">
+        <div class="alert-body">
+          <strong>Import Issue:</strong> {{ uploadError() }}
+          @if (importResult()?.unmatched_details?.length) {
+            <ul class="unmatched-names-list">
+              @for (item of importResult()!.unmatched_details; track item.name) {
+                <li><strong>{{ item.name }}</strong> &mdash; {{ item.reason }}</li>
+              }
+            </ul>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- Success Import Summary -->
+    @if (importResult(); as summary) {
+      <div class="import-summary-panel">
+        <div class="summary-kpis-row">
+          <div class="summary-mini-card">
+            <span class="mini-value">{{ summary.row_count }}</span>
+            <span class="mini-label">Rows Scanned</span>
+          </div>
+          <div class="summary-mini-card is-success">
+            <span class="mini-value">{{ summary.imported_count }}</span>
+            <span class="mini-label">Attendance Saved</span>
+          </div>
+          <div class="summary-mini-card">
+            <span class="mini-value">{{ summary.total_employees_present ?? 0 }}</span>
+            <span class="mini-label">Employees Present</span>
+          </div>
+          <div class="summary-mini-card" [class.is-warn]="summary.unmatched_names.length > 0">
+            <span class="mini-value">{{ summary.unmatched_names.length }}</span>
+            <span class="mini-label">Unmatched Names</span>
+          </div>
+        </div>
+
+        @if (summary.matched_names.length > 0) {
+          <div class="matched-employees-row">
+            <span class="matched-label">Matched active employees:</span>
+            <div class="matched-chips">
+              @for (name of summary.matched_names; track name) {
+                <span class="matched-chip">{{ name }}</span>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </section>
+
+  <!-- Section 02: Daily 10:00 AM HR Email Reminder Configuration -->
+  <section class="upload-section-card">
+    <div class="section-card-header">
+      <div class="section-title-group">
+        <span class="section-step-pill">02</span>
+        <div>
+          <h2 class="section-title">Daily 10:00 AM HR Upload Reminder Email</h2>
+          <p class="section-subtitle">
+            Automatically emails this page link every day at the configured schedule to active HR role users and emails configured in environment settings.
+          </p>
+        </div>
+      </div>
+
+      <app-button
+        variant="outline"
+        size="sm"
+        [disabled]="sendingReminder() || reminderLoading()"
+        (click)="sendReminderNow()"
+      >
+        <app-icon name="mail" [size]="14" color="#2563EB" />
+        <span>{{ sendingReminder() ? 'Sending...' : 'Send Reminder Email Now' }}</span>
+      </app-button>
+    </div>
+
+    @if (reminderConfig(); as cfg) {
+      <div class="reminder-grid">
+        <div class="reminder-info-box">
+          <span class="info-label">Schedule</span>
+          <span class="info-value">{{ cfg.schedule_label }}</span>
+          <span class="info-badge" [class.active]="cfg.enabled">
+            {{ cfg.enabled ? 'Enabled' : 'Disabled' }}
+          </span>
+        </div>
+
+        <div class="reminder-info-box">
+          <span class="info-label">Attendance Upload Page Link</span>
+          <span class="info-value link-value">{{ cfg.upload_url }}</span>
+          <span class="info-hint">Editable via FRONTEND_ATTENDANCE_UPLOAD_URL in .env / config</span>
+        </div>
+
+        <div class="reminder-info-box full-span">
+          <span class="info-label">HR Role &amp; Configured Email Recipients</span>
+          @if (cfg.all_recipients.length > 0) {
+            <div class="recipient-chips">
+              @for (email of cfg.all_recipients; track email) {
+                <span class="recipient-chip">{{ email }}</span>
+              }
+            </div>
+          } @else {
+            <span class="info-empty">
+              No recipients resolved yet. Assign an active user to the HR role or set <code>ATTENDANCE_REMINDER_EMAILS</code> in backend <code>.env</code>.
+            </span>
+          }
+        </div>
+      </div>
+    } @else if (reminderLoading()) {
+      <p class="loading-note">Loading reminder schedule configuration...</p>
+    }
+
+    @if (reminderFeedback()) {
+      <div class="reminder-feedback" role="status">
+        {{ reminderFeedback() }}
+      </div>
+    }
+  </section>
+
+  <!-- Section 03: Pending Attendance Timesheet Upload (Every 2 Days Email Notification) -->
+  <section class="upload-section-card">
+    <div class="section-card-header">
+      <div class="section-title-group">
+        <span class="section-step-pill">03</span>
+        <div>
+          <h2 class="section-title">Pending Timesheet Upload Alert (Every 2 Days)</h2>
+          <p class="section-subtitle">
+            Automatically notifies HR every two days using the branded pending-timesheet email template whenever recent working days are missing an Excel upload.
+          </p>
+        </div>
+      </div>
+
+      <app-button
+        variant="outline"
+        size="sm"
+        [disabled]="sendingPendingReminder() || pendingLoading()"
+        (click)="sendPendingReminderNow()"
+      >
+        <app-icon name="alert-circle" [size]="14" color="#D97706" />
+        <span>{{ sendingPendingReminder() ? 'Sending...' : 'Send Pending Alert Now' }}</span>
+      </app-button>
+    </div>
+
+    @if (pendingStatus(); as pending) {
+      <div class="reminder-grid">
+        <div class="reminder-info-box">
+          <span class="info-label">Notification Cadence</span>
+          <span class="info-value">{{ pending.cadence_label }}</span>
+          <span class="info-badge" [class.active]="pending.enabled">
+            {{ pending.enabled ? 'Enabled' : 'Disabled' }}
+          </span>
+        </div>
+
+        <div class="reminder-info-box">
+          <span class="info-label">Last Pending Alert Sent</span>
+          <span class="info-value">{{ pending.last_reminded_at || 'Not dispatched yet' }}</span>
+          <span class="info-hint">
+            Checking last {{ pending.lookback_days }} calendar days (excluding Sundays)
+          </span>
+        </div>
+
+        <div class="reminder-info-box full-span">
+          <span class="info-label">Pending Working Dates Without Upload ({{ pending.pending_count }})</span>
+          @if (pending.pending_dates.length > 0) {
+            <div class="recipient-chips">
+              @for (d of pending.pending_dates; track d) {
+                <span class="pending-date-chip">{{ d }}</span>
+              }
+            </div>
+          } @else {
+            <span class="up-to-date-pill">All working days in the lookback window are uploaded</span>
+          }
+        </div>
+      </div>
+    } @else if (pendingLoading()) {
+      <p class="loading-note">Checking pending attendance upload status...</p>
+    }
+
+    @if (pendingFeedback()) {
+      <div class="reminder-feedback" role="status">
+        {{ pendingFeedback() }}
+      </div>
+    }
+  </section>
+
+  <!-- Section 04: Attendance Excel Upload Tracking Table -->
+  <section class="upload-section-card">
+    <div class="section-card-header">
+      <div class="section-title-group">
+        <span class="section-step-pill">04</span>
+        <div>
+          <h2 class="section-title">Attendance Excel Upload Tracking</h2>
+          <p class="section-subtitle">
+            History of uploaded Excel sheets, attendance dates covered, employees present, and upload timestamps.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <app-data-table
+      [searchable]="false"
+      [showToolbar]="false"
+      [showPagination]="false"
+      [totalItems]="uploadHistory().length"
+    >
+      <thead>
+        <tr>
+          <th style="width: 28%;">EXCEL FILE NAME</th>
+          <th style="width: 17%; text-align: center;">EMPLOYEES PRESENT</th>
+          <th style="width: 17%;">ATTENDANCE DATE</th>
+          <th style="width: 22%;">UPLOADED DATE &amp; TIME</th>
+          <th style="width: 16%;">UPLOADED BY</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of uploadHistory(); track item.id) {
+          <tr>
+            <td class="history-file-cell">
+              <span class="history-file-name">{{ item.file_name }}</span>
+              <span class="history-file-sub">{{ item.total_records_imported }} record(s) saved</span>
+            </td>
+            <td style="text-align: center;">
+              <span class="present-count-pill">{{ item.total_employees_present }}</span>
+            </td>
+            <td>{{ item.attendance_date_display }}</td>
+            <td>{{ item.uploaded_at_display }}</td>
+            <td>
+              <span class="source-tag">{{ item.uploaded_by_name }}</span>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="5" class="history-empty-cell">
+              {{ historyLoading() ? 'Loading upload history...' : 'No attendance Excel uploads tracked yet.' }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </app-data-table>
+  </section>
+</div>

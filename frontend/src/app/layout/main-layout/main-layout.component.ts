@@ -150,6 +150,9 @@ export class MainLayoutComponent implements OnInit {
 
   ngOnInit(): void {
     this.redirectIfNoAccess();
+    if (this.auth.isAuthenticated()) {
+      this.sessionService.loadState();
+    }
   }
 
   private redirectIfNoAccess(): void {
@@ -373,6 +376,30 @@ export class MainLayoutComponent implements OnInit {
       };
     }
 
+    // Employee Attendance: Upload Subpage
+    if (url === '/employee-attendance/upload') {
+      return {
+        isSubpage: true,
+        parentLabel: 'Employee Attendance',
+        parentPath: '/employee-attendance',
+        currentLabel: 'Upload Attendance',
+        subtitle: 'Upload biometric or daily Excel attendance sheets and manage 10:00 AM HR reminders.',
+        actionType: 'none',
+      };
+    }
+
+    // Employee Attendance: Individual Employee Monthly View
+    if (/^\/employee-attendance\/[^/?]+/.test(url)) {
+      return {
+        isSubpage: true,
+        parentLabel: 'Employee Attendance',
+        parentPath: '/employee-attendance',
+        currentLabel: 'Monthly Attendance',
+        subtitle: 'Monthly calendar, punch timings, and work session breakdown.',
+        actionType: 'none',
+      };
+    }
+
     // Employee Attendance
     if (url === '/employee-attendance' || url.startsWith('/employee-attendance/')) {
       return {
@@ -550,10 +577,7 @@ export class MainLayoutComponent implements OnInit {
   }
 
   triggerUploadExcel(): void {
-    const comp = this.activeChildComponent();
-    if (comp && typeof comp.triggerExcelUpload === 'function') {
-      comp.triggerExcelUpload();
-    }
+    void this.router.navigateByUrl('/employee-attendance/upload');
   }
 
   triggerRequestCorrection(): void {

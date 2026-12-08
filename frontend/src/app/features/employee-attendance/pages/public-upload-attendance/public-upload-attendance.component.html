@@ -1,0 +1,194 @@
+<div class="public-upload-root">
+  <input
+    #excelInput
+    type="file"
+    accept=".xlsx"
+    hidden
+    (change)="onFileSelected($event)"
+  />
+
+  <!-- Standalone Onboarding-Style Sticky Topbar -->
+  <header class="public-upload-topbar">
+    <div class="topbar-inner">
+      <div class="topbar-brand-row">
+        <div class="brand-area">
+          <img
+            src="assets/images/EvolvusLogo.png"
+            alt="Evolvus"
+            class="brand-logo"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+          />
+          <div class="brand-fallback-text" style="display: none;">
+            <span class="brand-text-evol">ev<span class="brand-dot">&bull;</span>lvus</span>
+          </div>
+          <span class="portal-pill">HR Attendance Portal</span>
+        </div>
+      </div>
+
+      <div class="topbar-main-row">
+        <div>
+          <h1 class="page-title">Upload Attendance</h1>
+          <p class="page-subtitle">
+            Direct Excel attendance upload link &mdash; no portal login required.
+          </p>
+        </div>
+
+        <div class="topbar-actions">
+          <a routerLink="/auth/login" class="btn-portal-link">
+            Sign in to Evolvus 360
+          </a>
+          <app-button
+            variant="primary"
+            [disabled]="!selectedFile() || isUploading()"
+            (click)="submitUpload()"
+          >
+            <app-icon name="tray-arrow-up" [size]="15" color="#FFFFFF" />
+            <span>{{ isUploading() ? 'Uploading...' : 'Submit Attendance' }}</span>
+          </app-button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="public-upload-content">
+    <section class="form-card">
+      <div class="form-card-header">
+        <div class="card-title-wrap">
+          <div class="card-icon-badge">
+            <app-icon name="file-text" [size]="16" color="#2563EB" />
+          </div>
+          <div>
+            <h2 class="card-section-title">ATTENDANCE WORKBOOK (.XLSX)</h2>
+            <p class="card-section-sub">
+              Checks columns, dates, and active employee names directly before saving daily attendance and punch timings.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-card-body">
+        <div
+          class="excel-dropzone"
+          [class.dragging]="isDragging()"
+          [class.has-file]="!!selectedFile()"
+          (dragover)="onDragOver($event)"
+          (dragleave)="onDragLeave($event)"
+          (drop)="onDrop($event)"
+          (click)="!selectedFile() && triggerFileBrowse()"
+        >
+          @if (!selectedFile()) {
+            <div class="dropzone-icon-badge">
+              <app-icon name="file-text" [size]="24" color="#2563EB" />
+            </div>
+            <div class="dropzone-copy">
+              <p class="dropzone-primary">
+                Drag and drop your <strong>.xlsx</strong> attendance sheet here, or
+                <button
+                  type="button"
+                  class="browse-inline-btn"
+                  (click)="triggerFileBrowse(); $event.stopPropagation()"
+                >
+                  browse computer
+                </button>
+              </p>
+              <span class="dropzone-hint">
+                Maximum 10 MB &bull; First worksheet must include employee names, dates, and attendance status or punch times
+              </span>
+            </div>
+          } @else {
+            <div class="selected-file-row">
+              <div class="selected-file-meta">
+                <div class="file-icon-box">
+                  <app-icon name="file-text" [size]="20" color="#2563EB" />
+                </div>
+                <div>
+                  <p class="file-name">{{ selectedFile()!.name }}</p>
+                  <span class="file-size">{{ formatFileSize(selectedFile()!.size) }}</span>
+                </div>
+              </div>
+
+              <div class="selected-file-actions">
+                <app-button
+                  variant="outline"
+                  size="sm"
+                  [disabled]="isUploading()"
+                  (click)="triggerFileBrowse()"
+                >
+                  Change File
+                </app-button>
+                <app-button
+                  variant="secondary"
+                  size="sm"
+                  [disabled]="isUploading()"
+                  (click)="clearFile()"
+                >
+                  Clear
+                </app-button>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="columns-guide-box">
+          <strong>Supported Excel Columns:</strong>
+          <span>
+            <code>Employee Name</code> (or <code>First Name</code> + <code>Last Name</code>),
+            <code>Date</code> (or date column headers),
+            <code>In Time</code> / <code>Actual In Time</code>,
+            <code>Out Time</code> / <code>Actual Out Time</code>,
+            <code>Idle Time</code> / <code>Duration</code>,
+            <code>Status</code>
+          </span>
+        </div>
+
+        @if (uploadError()) {
+          <div class="upload-error-alert" role="alert">
+            <strong>Import Error:</strong> {{ uploadError() }}
+            @if (importResult()?.unmatched_details?.length) {
+              <ul class="unmatched-names-list">
+                @for (item of importResult()!.unmatched_details; track item.name) {
+                  <li><strong>{{ item.name }}</strong> &mdash; {{ item.reason }}</li>
+                }
+              </ul>
+            }
+          </div>
+        }
+
+        @if (importResult(); as summary) {
+          <div class="import-summary-panel">
+            <div class="summary-kpis-row">
+              <div class="summary-mini-card">
+                <span class="mini-value">{{ summary.row_count }}</span>
+                <span class="mini-label">Rows Scanned</span>
+              </div>
+              <div class="summary-mini-card is-success">
+                <span class="mini-value">{{ summary.imported_count }}</span>
+                <span class="mini-label">Attendance Saved</span>
+              </div>
+              <div class="summary-mini-card">
+                <span class="mini-value">{{ summary.punches_created }}</span>
+                <span class="mini-label">Punches Recorded</span>
+              </div>
+              <div class="summary-mini-card" [class.is-warn]="summary.unmatched_names.length > 0">
+                <span class="mini-value">{{ summary.unmatched_names.length }}</span>
+                <span class="mini-label">Unmatched Names</span>
+              </div>
+            </div>
+
+            @if (summary.matched_names.length > 0) {
+              <div class="matched-employees-row">
+                <span class="matched-label">Attendance saved for active employees:</span>
+                <div class="matched-chips">
+                  @for (name of summary.matched_names; track name) {
+                    <span class="matched-chip">{{ name }}</span>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </section>
+  </main>
+</div>

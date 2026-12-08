@@ -20,6 +20,18 @@ export const routes: Routes = [
         .then((m) => m.ONBOARDING_ROUTES)
   },
   {
+    path: 'upload-attendance',
+    loadComponent: () =>
+      import('./features/employee-attendance/pages/public-upload-attendance/public-upload-attendance.component')
+        .then((m) => m.PublicUploadAttendanceComponent)
+  },
+  {
+    path: 'upload-attendance/:token',
+    loadComponent: () =>
+      import('./features/employee-attendance/pages/public-upload-attendance/public-upload-attendance.component')
+        .then((m) => m.PublicUploadAttendanceComponent)
+  },
+  {
     path: 'forgot-password',
     redirectTo: 'auth/forgot-password',
     pathMatch: 'full'

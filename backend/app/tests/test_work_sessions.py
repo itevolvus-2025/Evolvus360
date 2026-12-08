@@ -1,0 +1,397 @@
+from datetime import UTC, date, datetime, timedelta
+from io import BytesIO
+from types import SimpleNamespace
+
+from cryptography.fernet import Fernet
+from fastapi import HTTPException, UploadFile
+from openpyxl import Workbook
+from pydantic import SecretStr
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.api.v1.endpoints.attendance import (
+    employee_monthly_attendance,
+    import_attendance_excel,
+    my_attendance,
+    weekly_attendance,
+)
+from app.api.v1.endpoints.work_sessions import (
+    SendOtpRequest,
+    VerifyOtpRequest,
+    current_work_session,
+    send_session_otp,
+    verify_session_otp,
+    work_session_history,
+)
+from app.database.base import Base
+from app.models.attendance import AttendancePunch, DailyAttendance, WorkSession, WorkSessionOtp
+from app.models.hrms import (
+    EmailDispatchOutbox,
+    EmployeeEmploymentDetails,
+    Permission,
+    Role,
+    RolePermission,
+    User,
+    UserRole,
+)
+from app.services import email_dispatch, work_session_service
+
+
+def _setup_db():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(
+        engine,
+        tables=[
+            User.__table__,
+            Role.__table__,
+            Permission.__table__,
+            UserRole.__table__,
+            RolePermission.__table__,
+            EmployeeEmploymentDetails.__table__,
+            EmailDispatchOutbox.__table__,
+            AttendancePunch.__table__,
+            DailyAttendance.__table__,
+            WorkSession.__table__,
+            WorkSessionOtp.__table__,
+        ],
+    )
+    return engine
+
+
+def test_work_session_otp_lifecycle_history_and_half_day_biometric_merge(monkeypatch):
+    engine = _setup_db()
+    with Session(engine, expire_on_commit=False) as db:
+        hr_user = User(
+            email="hr@evolvus.test",
+            first_name="HR",
+            last_name="Admin",
+            account_status="ACTIVE",
+            is_active=True,
+        )
+        emp_user = User(
+            email="anita.rao@evolvus.test",
+            first_name="Anita",
+            last_name="Rao",
+            account_status="ACTIVE",
+            is_active=True,
+        )
+        db.add_all([hr_user, emp_user])
+        db.flush()
+
+        hr_role = Role(role_code="HR", role_name="HR", is_active=True, is_deleted=False)
+        perm = Permission(
+            permission_code="employees.manage.global",
+            permission_name="Manage all employees",
+            module_name="employees",
+            is_active=True,
+            is_deleted=False,
+        )
+        db.add_all([hr_role, perm])
+        db.flush()
+        db.add_all(
+            [
+                UserRole(user_id=hr_user.id, role_id=hr_role.id),
+                RolePermission(role_id=hr_role.id, permission_id=perm.id),
+            ]
+        )
+        db.flush()
+
+        anita = EmployeeEmploymentDetails(
+            user_id=emp_user.id,
+            employee_code="EI-010",
+            first_name="Anita",
+            last_name="Rao",
+            department_name="Engineering",
+            designation="Engineer",
+            personal_email="anita.rao@evolvus.test",
+            joining_date=date(2024, 1, 1),
+            employment_start_date=date(2024, 1, 1),
+            created_by_user_id=hr_user.id,
+            employment_status="ACTIVE",
+            profile_status="APPROVED",
+            onboarding_status="APPROVED",
+        )
+        db.add(anita)
+        db.commit()
+
+        actor = db.scalar(select(User).where(User.id == hr_user.id))
+
+        fake_settings = SimpleNamespace(
+            jwt_secret_key=SecretStr("unit-test-secret-key-for-otp-hashing-123456"),
+            secret_key=SecretStr("unit-test-secret-key"),
+            pii_encryption_key=SecretStr(Fernet.generate_key().decode()),
+            attendance_reminder_timezone="Asia/Kolkata",
+        )
+        monkeypatch.setattr(work_session_service, "get_settings", lambda: fake_settings)
+        monkeypatch.setattr(email_dispatch, "get_settings", lambda: fake_settings)
+        monkeypatch.setattr(
+            email_dispatch,
+            "SessionLocal",
+            lambda: SimpleNamespace(
+                scalar=db.scalar,
+                commit=db.commit,
+                close=lambda: None,
+            ),
+        )
+        sent_emails = []
+        monkeypatch.setattr(
+            email_dispatch,
+            "send_email",
+            lambda **kwargs: sent_emails.append(kwargs) or True,
+        )
+
+        # 1. Send Start OTP and verify email template payload
+        otp_res = send_session_otp(
+            SendOtpRequest(mode="start", location="Work from Home"),
+            db,
+            emp_user,
+        )
+        assert otp_res["data"]["sent_to"] == "anita.rao@evolvus.test"
+        assert sent_emails[-1]["template_key"] == "WORK_SESSION_OTP"
+        assert sent_emails[-1]["recipient"] == "anita.rao@evolvus.test"
+        start_code = sent_emails[-1]["variables"]["otp_code"]
+        assert len(start_code) == 6
+        assert sent_emails[-1]["variables"]["work_location"] == "Work from Home"
+
+        # 2. Invalid OTP fails cleanly
+        wrong_code = "000000" if start_code != "000000" else "111111"
+        with pytest.raises(HTTPException, match="Invalid verification code"):
+            verify_session_otp(
+                VerifyOtpRequest(mode="start", otp=wrong_code, location="Work from Home"),
+                db,
+                emp_user,
+            )
+
+        # 3. Valid OTP starts the session
+        start_res = verify_session_otp(
+            VerifyOtpRequest(mode="start", otp=start_code, location="Work from Home"),
+            db,
+            emp_user,
+        )
+        assert start_res["data"]["is_running"] is True
+        assert start_res["data"]["active_session"]["location"] == "Work from Home"
+
+        cur_res = current_work_session(db, emp_user)
+        assert cur_res["data"]["is_running"] is True
+
+        # Adjust session start time back 4h 15m and work_date to 2026-12-08 to simulate afternoon half-day session
+        running_row = db.scalar(
+            select(WorkSession).where(
+                WorkSession.user_id == emp_user.id,
+                WorkSession.status == "Running",
+            )
+        )
+        tz = work_session_service.get_reminder_timezone()
+        running_row.work_date = date(2026, 12, 8)
+        running_row.started_at = datetime(2026, 12, 8, 14, 0, tzinfo=tz)
+        db.commit()
+
+        # 4. Monkeypatch datetime.now inside work_session_service to 2026-12-08 18:15 IST before Stop OTP
+        class FixedDateTime(datetime):
+            @classmethod
+            def now(cls, tzinfo=None):
+                base = datetime(2026, 12, 8, 18, 15, tzinfo=tz)
+                if tzinfo is None:
+                    return base.replace(tzinfo=None)
+                return base.astimezone(tzinfo)
+
+        monkeypatch.setattr(work_session_service, "datetime", FixedDateTime)
+
+        # Stop OTP -> Verify Stop -> closes session
+        stop_otp_res = send_session_otp(SendOtpRequest(mode="stop"), db, emp_user)
+        assert stop_otp_res["data"]["mode"] == "stop"
+        stop_code = sent_emails[-1]["variables"]["otp_code"]
+
+        stop_res = verify_session_otp(
+            VerifyOtpRequest(mode="stop", otp=stop_code),
+            db,
+            emp_user,
+        )
+        assert stop_res["data"]["is_running"] is False
+        assert stop_res["data"]["session"]["status"] == "Completed"
+        assert stop_res["data"]["session"]["duration"] == "04h 15m"
+
+        hist = work_session_history(db, emp_user)
+        assert len(hist["data"]) == 1
+        assert hist["data"][0]["status"] == "Completed"
+        assert hist["data"][0]["startTime"] == "02:00 PM"
+        assert hist["data"][0]["endTime"] == "06:15 PM"
+
+        # Before biometric punch: attendance is half_day (255 mins = 04h 15m)
+        daily_before = db.scalar(
+            select(DailyAttendance).where(
+                DailyAttendance.employee_id == anita.id,
+                DailyAttendance.work_date == date(2026, 12, 8),
+            )
+        )
+        assert daily_before.status == "half_day"
+        assert daily_before.source == "work_session"
+        assert daily_before.worked_minutes == 255
+
+        # 5. Now upload a half-day biometric punch from Excel for morning (09:00 AM - 01:00 PM = 240 mins)
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["Employee Name", "Date", "In Time", "Out Time", "Status"])
+        ws.append(["Anita Rao", "2026-12-08", "09:00 AM", "01:00 PM", "Half Day"])
+        buf = BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        import_attendance_excel(UploadFile(file=buf, filename="halfday_biometric.xlsx"), db, actor)
+
+        # Merged result: 09:00 AM - 06:15 PM, 495 mins (08h 15m), Idle 01h 00m, Present, Combined!
+        my_res = my_attendance(db, emp_user, month="2026-12")
+        day8 = my_res["data"]["days"]["2026-12-08"]
+        assert day8["status"] == "present"
+        assert day8["source"] == "combined"
+        assert day8["in_time"] == "09:00 AM"
+        assert day8["out_time"] == "06:15 PM"
+        assert day8["worked_time"] == "08h 15m"
+        assert day8["idle_time"] == "01h 00m"
+
+        weekly = weekly_attendance(db, actor, week_start=date(2026, 12, 7))
+        assert weekly["data"]["employees"][0]["days"]["2026-12-08"] == "present"
+    engine.dispose()
+
+
+def test_employee_monthly_attendance_endpoint_month_filter_and_scope():
+    from uuid import uuid4
+
+    engine = _setup_db()
+    with Session(engine, expire_on_commit=False) as db:
+        hr_user = User(
+            email="hr@evolvus.test",
+            first_name="HR",
+            last_name="Admin",
+            account_status="ACTIVE",
+            is_active=True,
+        )
+        scoped_user = User(
+            email="viewer@evolvus.test",
+            first_name="Self",
+            last_name="Viewer",
+            account_status="ACTIVE",
+            is_active=True,
+        )
+        db.add_all([hr_user, scoped_user])
+        db.flush()
+
+        hr_role = Role(role_code="HR", role_name="HR", is_active=True, is_deleted=False)
+        perm_global = Permission(
+            permission_code="employees.manage.global",
+            permission_name="Manage all employees",
+            module_name="employees",
+            is_active=True,
+            is_deleted=False,
+        )
+        self_role = Role(role_code="EMP", role_name="Employee", is_active=True, is_deleted=False)
+        perm_self = Permission(
+            permission_code="employees.view.self",
+            permission_name="View self",
+            module_name="employees",
+            is_active=True,
+            is_deleted=False,
+        )
+        db.add_all([hr_role, perm_global, self_role, perm_self])
+        db.flush()
+        db.add_all(
+            [
+                UserRole(user_id=hr_user.id, role_id=hr_role.id),
+                RolePermission(role_id=hr_role.id, permission_id=perm_global.id),
+                UserRole(user_id=scoped_user.id, role_id=self_role.id),
+                RolePermission(role_id=self_role.id, permission_id=perm_self.id),
+            ]
+        )
+        db.flush()
+
+        anita = EmployeeEmploymentDetails(
+            employee_code="EVL101",
+            first_name="Anita",
+            last_name="Rao",
+            company_email="anita.rao@evolvus.test",
+            personal_email="anita.personal@evolvus.test",
+            joining_date=date(2025, 1, 1),
+            employment_start_date=date(2025, 1, 1),
+            created_by_user_id=hr_user.id,
+            employment_status="ACTIVE",
+            profile_status="APPROVED",
+            onboarding_status="APPROVED",
+            department_name="Engineering",
+            designation="Software Engineer",
+        )
+        other_emp = EmployeeEmploymentDetails(
+            user_id=scoped_user.id,
+            employee_code="EVL102",
+            first_name="Self",
+            last_name="Viewer",
+            company_email="viewer@evolvus.test",
+            personal_email="viewer.personal@evolvus.test",
+            joining_date=date(2025, 1, 1),
+            employment_start_date=date(2025, 1, 1),
+            created_by_user_id=hr_user.id,
+            employment_status="ACTIVE",
+            profile_status="APPROVED",
+            onboarding_status="APPROVED",
+            department_name="Engineering",
+            designation="QA Engineer",
+        )
+        db.add_all([anita, other_emp])
+        db.flush()
+
+        tz = work_session_service.get_reminder_timezone()
+        db.add_all(
+            [
+                DailyAttendance(
+                    employee_id=anita.id,
+                    work_date=date(2026, 11, 20),
+                    first_in=datetime(2026, 11, 20, 9, 30, tzinfo=tz),
+                    last_out=datetime(2026, 11, 20, 18, 30, tzinfo=tz),
+                    worked_minutes=540,
+                    status="present",
+                    source="biometric",
+                ),
+                DailyAttendance(
+                    employee_id=anita.id,
+                    work_date=date(2026, 12, 3),
+                    first_in=datetime(2026, 12, 3, 10, 0, tzinfo=tz),
+                    last_out=datetime(2026, 12, 3, 14, 0, tzinfo=tz),
+                    worked_minutes=240,
+                    status="half_day",
+                    source="work_session",
+                ),
+            ]
+        )
+        db.commit()
+
+        nov = employee_monthly_attendance(anita.id, db, hr_user, month="2026-11")["data"]
+        assert nov["month"] == "2026-11"
+        assert nov["employee"]["name"] == "Anita Rao"
+        assert "2026-11-20" in nov["days"]
+        assert "2026-12-03" not in nov["days"]
+        assert nov["days"]["2026-11-20"]["in_time"] == "09:30 AM"
+        assert nov["days"]["2026-11-20"]["out_time"] == "06:30 PM"
+        available_vals = [m["value"] for m in nov["available_months"]]
+        assert "2026-11" in available_vals
+        assert "2026-12" in available_vals
+
+        dec = employee_monthly_attendance(anita.id, db, hr_user, month="2026-12")["data"]
+        assert dec["month"] == "2026-12"
+        assert "2026-12-03" in dec["days"]
+        assert "2026-11-20" not in dec["days"]
+        assert dec["days"]["2026-12-03"]["status"] == "half_day"
+
+        # Unscoped non-HR user cannot view Anita's monthly attendance (403/404)
+        with pytest.raises(HTTPException) as exc_info:
+            employee_monthly_attendance(anita.id, db, scoped_user, month="2026-12")
+        assert exc_info.value.status_code in {403, 404}
+
+        # Non-existent employee id also raises 404
+        with pytest.raises(HTTPException) as missing_exc:
+            employee_monthly_attendance(uuid4(), db, hr_user, month="2026-12")
+        assert missing_exc.value.status_code == 404
+    engine.dispose()

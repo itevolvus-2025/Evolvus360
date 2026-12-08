@@ -111,7 +111,7 @@ export class LeaveApplyComponent implements OnInit {
           year: 'numeric',
         })
       : 'Selected Date';
-    return `${dateLabel} (Standard shift: 09:30 AM – 06:30 PM IST)`;
+    return `${dateLabel} (Standard shift: 09:00 AM – 06:00 PM IST)`;
   });
 
   ngOnInit(): void {

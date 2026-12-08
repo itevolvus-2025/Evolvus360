@@ -8,183 +8,34 @@
     (change)="onExcelSelected($event)"
   />
 
-  <!-- Excel Import Status & Mapping Review Card (shown during/after upload) -->
-  @if (importStep() > 1 || importError()) {
-    <section class="mapping-card" aria-label="Biometric Excel import">
-      <div class="mapping-card-header">
-        <div>
-          <h2 class="mapping-title">Excel Attendance Import &amp; Employee Mapping</h2>
-          <p class="mapping-subtitle">
-            Matches active employees by First &amp; Last Name, links biometric codes, and saves daily attendance to the database.
-          </p>
-        </div>
-        @if (!importBusy()) {
-          <button
-            type="button"
-            class="mapping-dismiss-btn"
-            (click)="dismissImportBanner()"
-            aria-label="Close import panel"
-          >
-            <app-icon name="close" [size]="14" color="#64748B" />
-          </button>
+  <!-- Direct Excel Import Progress / Error Alert (no employee mapping UI) -->
+  @if (importBusy()) {
+    <div class="import-status-banner" role="status">
+      Validating Excel columns, dates, and employee names...
+    </div>
+  }
+
+  @if (importError()) {
+    <div class="import-error-banner" role="alert">
+      <div class="import-error-content">
+        <strong>Import Error:</strong> {{ importError() }}
+        @if (unmatchedDetails().length > 0) {
+          <ul class="unmatched-list">
+            @for (item of unmatchedDetails(); track item.name) {
+              <li><strong>{{ item.name }}</strong> — {{ item.reason }}</li>
+            }
+          </ul>
         }
       </div>
-
-      @if (importBusy()) {
-        <p class="mapping-status-note" role="status">
-          Processing Excel workbook, checking active employee names, and saving attendance records...
-        </p>
-      }
-
-      @if (importError()) {
-        <div class="mapping-error-banner" role="alert">{{ importError() }}</div>
-      }
-
-      @if (importStep() === 3) {
-        <div class="mapping-stats-bar">
-          <span><strong>{{ previewRowCount() }}</strong> row(s) scanned</span>
-          <span>&bull; Auto-mapped: <strong>{{ autoMappedCount() }}</strong></span>
-          <span>&bull; Saved attendance: <strong>{{ importedAttendanceCount() }}</strong></span>
-          <span>&bull; Mapped: <strong>{{ mappingCounts()['MAPPED'] || 0 }}</strong></span>
-          <span>&bull; Suggested: <strong>{{ mappingCounts()['SUGGESTED_MATCH'] || 0 }}</strong></span>
-          <span>&bull; Unmapped: <strong>{{ mappingCounts()['UNMAPPED'] || 0 }}</strong></span>
-          <span>&bull; Conflicts: <strong>{{ mappingCounts()['CONFLICT'] || 0 }}</strong></span>
-          @if (mappingCounts()['INACTIVE']) {
-            <span>&bull; Inactive skipped: <strong>{{ mappingCounts()['INACTIVE'] }}</strong></span>
-          }
-        </div>
-
-        <div class="mapping-search-row">
-          <label class="mapping-field-label" for="mappingEmpSearch">Filter Active Evolvus Employees</label>
-          <input
-            id="mappingEmpSearch"
-            type="text"
-            class="mapping-text-input"
-            placeholder="Search by employee name or code..."
-            [value]="mappingSearch()"
-            (input)="loadMappingEmployees($any($event.target).value)"
-          />
-        </div>
-
-        <div class="mapping-scroll">
-          <table class="mapping-table">
-            <thead>
-              <tr>
-                <th>Biometric Code</th>
-                <th>Excel Name</th>
-                <th>Suggested Match</th>
-                <th>Evolvus Code</th>
-                <th>Status</th>
-                <th>Link Active Employee</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of mappingRows(); track row.biometric_employee_code) {
-                <tr>
-                  <td class="mono-code">{{ row.biometric_employee_code }}</td>
-                  <td>{{ row.biometric_employee_name }}</td>
-                  <td>{{ row.suggestions[0]?.name || '—' }}</td>
-                  <td class="mono-code">{{ row.mapped_employee?.employee_code || row.suggestions[0]?.employee_code || '—' }}</td>
-                  <td>
-                    <span class="mapping-badge" [attr.data-status]="row.status">
-                      {{ row.status }}
-                    </span>
-                  </td>
-                  <td>
-                    @if (row.status === 'MAPPED' && row.mapped_employee) {
-                      <span class="mapped-label">
-                        {{ row.mapped_employee.name }} ({{ row.mapped_employee.employee_code }})
-                      </span>
-                    } @else if (row.status === 'INACTIVE') {
-                      <span class="inactive-note">Inactive employee — skipped</span>
-                    } @else {
-                      <select
-                        class="mapping-select"
-                        [value]="row.selectedId || ''"
-                        (change)="selectMapping(row.biometric_employee_code, $any($event.target).value)"
-                      >
-                        <option value="">Select active employee</option>
-                        @for (employee of employeeOptions(); track employee.id) {
-                          <option [value]="employee.id">
-                            {{ employee.name }} | {{ employee.employee_code }}
-                          </option>
-                        }
-                      </select>
-                    }
-                  </td>
-                  <td>
-                    @if (row.status !== 'MAPPED' && row.status !== 'INACTIVE') {
-                      <app-button
-                        variant="outline"
-                        size="sm"
-                        [disabled]="!row.selectedId"
-                        (click)="reviewMapping(row.biometric_employee_code)"
-                      >
-                        {{ row.reviewed ? 'Reviewed' : 'Review' }}
-                      </app-button>
-                    } @else {
-                      <span class="muted-dash">—</span>
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-
-        <div class="mapping-footer-bar">
-          <input
-            type="text"
-            class="mapping-text-input reason-input"
-            placeholder="Reason for manual mapping (min 3 chars)..."
-            [value]="mappingReason()"
-            (input)="mappingReason.set($any($event.target).value)"
-          />
-          <div class="mapping-footer-actions">
-            <app-button variant="secondary" size="sm" (click)="importStep.set(4)">
-              View Summary
-            </app-button>
-            <app-button
-              variant="primary"
-              size="sm"
-              [disabled]="importBusy()"
-              (click)="confirmReviewedMappings()"
-            >
-              Confirm &amp; Import Attendance
-            </app-button>
-          </div>
-        </div>
-      }
-
-      @if (importStep() === 4) {
-        <div class="mapping-result-summary">
-          <div class="summary-pills">
-            <span class="summary-pill ok">
-              Mapped Employees: {{ mappingCounts()['MAPPED'] || 0 }}
-            </span>
-            <span class="summary-pill info">
-              Attendance Saved: {{ importedAttendanceCount() }} row(s)
-            </span>
-            @if (skippedInactiveCount() > 0) {
-              <span class="summary-pill warn">
-                Inactive Skipped: {{ skippedInactiveCount() }}
-              </span>
-            }
-          </div>
-          <div class="mapping-footer-actions">
-            @if ((mappingCounts()['MAPPED'] || 0) !== mappingRows().length) {
-              <app-button variant="outline" size="sm" (click)="importStep.set(3)">
-                Review Unmatched
-              </app-button>
-            }
-            <app-button variant="primary" size="sm" (click)="triggerExcelUpload()">
-              Upload Another File
-            </app-button>
-          </div>
-        </div>
-      }
-    </section>
+      <button
+        type="button"
+        class="import-dismiss-btn"
+        (click)="dismissImportBanner()"
+        aria-label="Dismiss import error"
+      >
+        <app-icon name="close" [size]="14" color="#b91c1c" />
+      </button>
+    </div>
   }
 
   <!-- 1. Top 3 KPI Summary Cards -->
@@ -286,7 +137,13 @@
                   {{ emp.initials }}
                 </span>
                 <div class="employee-meta">
-                  <span class="employee-name">{{ emp.name }}</span>
+                  <a
+                    [routerLink]="['/employee-attendance', emp.id]"
+                    class="employee-name employee-name-link"
+                    title="View monthly attendance"
+                  >
+                    {{ emp.name }}
+                  </a>
                   <span class="employee-sub">
                     {{ emp.code }}@if (emp.biometricCode) { &bull; {{ emp.biometricCode }} } &bull; {{ emp.role }}
                   </span>

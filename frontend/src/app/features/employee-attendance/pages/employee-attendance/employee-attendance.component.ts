@@ -1,23 +1,9 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  OnInit,
-  ViewChild,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, ChangeDetectionStrategy, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
-import { ButtonComponent } from '../../../../shared/ui/button/button.component';
 import { DataTableComponent } from '../../../../shared/ui/data-table';
 import { NotificationService } from '../../../../core/services/notification.service';
-import {
-  BiometricMappingService,
-  MappingEmployee,
-  MappingRow,
-} from '../../data-access/biometric-mapping.service';
 import { EmployeeAttendanceService } from '../../data-access/employee-attendance.service';
 
 export interface WeekDayHeader {
@@ -29,7 +15,7 @@ export interface WeekDayHeader {
 @Component({
   selector: 'app-employee-attendance',
   standalone: true,
-  imports: [CommonModule, IconComponent, ButtonComponent, DataTableComponent],
+  imports: [CommonModule, RouterLink, IconComponent, DataTableComponent],
   templateUrl: './employee-attendance.component.html',
   styleUrl: './employee-attendance.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,28 +23,10 @@ export interface WeekDayHeader {
 export class EmployeeAttendanceComponent implements OnInit {
   private readonly attendanceService = inject(EmployeeAttendanceService);
   private readonly notification = inject(NotificationService);
-  private readonly mappingApi = inject(BiometricMappingService);
 
-  readonly importStep = signal(1);
-  readonly mappingRows = signal<MappingRow[]>([]);
-  readonly employeeOptions = signal<MappingEmployee[]>([]);
-  readonly mappingSearch = signal('');
-  readonly mappingReason = signal('');
   readonly importBusy = signal(false);
   readonly importError = signal('');
-  readonly previewRowCount = signal(0);
-  readonly autoMappedCount = signal(0);
-  readonly importedAttendanceCount = signal(0);
-  readonly skippedInactiveCount = signal(0);
-  readonly importedDates = signal<string[]>([]);
-  private pendingUploadedFile: File | null = null;
-
-  readonly mappingCounts = computed(() =>
-    this.mappingRows().reduce((counts, row) => {
-      counts[row.status] = (counts[row.status] || 0) + 1;
-      return counts;
-    }, {} as Record<string, number>)
-  );
+  readonly unmatchedDetails = signal<{ name: string; reason: string }[]>([]);
 
   @ViewChild('excelInput') excelInput?: ElementRef<HTMLInputElement>;
 
@@ -189,9 +157,8 @@ export class EmployeeAttendanceComponent implements OnInit {
   }
 
   dismissImportBanner(): void {
-    this.importStep.set(1);
     this.importError.set('');
-    this.pendingUploadedFile = null;
+    this.unmatchedDetails.set([]);
   }
 
   onExcelSelected(event: Event): void {
@@ -201,161 +168,54 @@ export class EmployeeAttendanceComponent implements OnInit {
 
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
     if (ext !== 'xlsx') {
-      this.notification.show(
-        'Please upload an .xlsx file with Employee Code and Employee Name columns.',
-        'error'
-      );
+      const msg = 'Please upload a valid .xlsx Excel file.';
+      this.importError.set(msg);
+      this.unmatchedDetails.set([]);
+      this.notification.show(msg, 'error');
       input.value = '';
       return;
     }
 
-    this.pendingUploadedFile = file;
-    this.importStep.set(2);
     this.importBusy.set(true);
     this.importError.set('');
-    this.mappingApi.preview(file).subscribe({
+    this.unmatchedDetails.set([]);
+    this.attendanceService.importExcel(file).subscribe({
       next: (response) => {
         const data = response.data;
-        this.mappingRows.set(data.employees);
-        this.previewRowCount.set(data.row_count);
-        this.autoMappedCount.set(data.auto_mapped_count);
-        this.importedAttendanceCount.set(data.imported_attendance_count ?? 0);
-        this.skippedInactiveCount.set(data.skipped_inactive ?? 0);
-        this.importedDates.set(data.imported_dates ?? []);
-
-        const allResolved =
-          data.employees.length > 0 &&
-          data.employees.every((row) => row.status === 'MAPPED');
-        this.importStep.set(allResolved ? 4 : 3);
         this.importBusy.set(false);
 
-        if (data.auto_mapped_count || data.imported_attendance_count) {
-          const parts: string[] = [];
-          if (data.auto_mapped_count) {
-            parts.push(`${data.auto_mapped_count} active employee code(s) mapped`);
+        if (data.imported_count > 0) {
+          this.notification.show(
+            `${data.imported_count} attendance record(s) imported.`,
+            'success'
+          );
+          if (data.dates && data.dates.length > 0) {
+            const latestIso = data.dates[data.dates.length - 1];
+            this.weekStart.set(this.mondayForDate(new Date(`${latestIso}T00:00:00`)));
           }
-          if (data.imported_attendance_count) {
-            parts.push(`${data.imported_attendance_count} attendance record(s) saved`);
-          }
-          this.notification.show(parts.join(' and ') + '.', 'success');
+          this.loadWeek();
         }
 
-        if (data.imported_dates && data.imported_dates.length > 0) {
-          const latestIso = data.imported_dates[data.imported_dates.length - 1];
-          this.weekStart.set(this.mondayForDate(new Date(`${latestIso}T00:00:00`)));
+        if (data.unmatched_names && data.unmatched_names.length > 0) {
+          const msg = `Employee name(s) not matched: ${data.unmatched_names.join(', ')}`;
+          this.unmatchedDetails.set(data.unmatched_details ?? []);
+          this.importError.set(msg);
+          this.notification.show(msg, 'error');
+        } else if (data.imported_count === 0) {
+          const msg = 'No matching active employee attendance records were found in the Excel sheet.';
+          this.importError.set(msg);
+          this.notification.show(msg, 'error');
         }
-        this.loadWeek();
-        this.loadMappingEmployees('');
       },
       error: (error) => {
-        this.importError.set(error.message || 'Excel validation failed');
         this.importBusy.set(false);
-        this.importStep.set(1);
+        this.unmatchedDetails.set([]);
+        const msg = error.message || 'Excel attendance import failed.';
+        this.importError.set(msg);
+        this.notification.show(msg, 'error');
       },
     });
     input.value = '';
-  }
-
-  loadMappingEmployees(query: string): void {
-    this.mappingSearch.set(query);
-    this.mappingApi.employees(query).subscribe({
-      next: (response) => this.employeeOptions.set(response.data),
-      error: (error) => this.importError.set(error.message),
-    });
-  }
-
-  selectMapping(code: string, employeeId: string): void {
-    this.mappingRows.update((rows) =>
-      rows.map((row) =>
-        row.biometric_employee_code === code
-          ? { ...row, selectedId: employeeId, reviewed: false }
-          : row
-      )
-    );
-  }
-
-  reviewMapping(code: string): void {
-    this.mappingRows.update((rows) =>
-      rows.map((row) =>
-        row.biometric_employee_code === code
-          ? { ...row, reviewed: !!row.selectedId }
-          : row
-      )
-    );
-  }
-
-  confirmReviewedMappings(): void {
-    const mappings = this.mappingRows()
-      .filter((row) => row.reviewed && row.selectedId && row.status !== 'MAPPED')
-      .map((row) => ({
-        biometric_employee_code: row.biometric_employee_code,
-        employee_id: row.selectedId!,
-      }));
-
-    if (!mappings.length || this.mappingReason().trim().length < 3) {
-      this.importError.set('Review mappings and enter a reason before confirming.');
-      return;
-    }
-
-    this.importBusy.set(true);
-    this.importError.set('');
-    this.mappingApi.confirm(mappings, this.mappingReason().trim()).subscribe({
-      next: () => {
-        this.mappingRows.update((rows) =>
-          rows.map((row) => {
-            const decision = mappings.find(
-              (m) => m.biometric_employee_code === row.biometric_employee_code
-            );
-            return decision
-              ? {
-                  ...row,
-                  status: 'MAPPED',
-                  mapped_employee:
-                    this.employeeOptions().find((e) => e.id === decision.employee_id) ||
-                    null,
-                }
-              : row;
-          })
-        );
-
-        if (this.pendingUploadedFile) {
-          this.mappingApi.importAttendance(this.pendingUploadedFile).subscribe({
-            next: (impRes) => {
-              const summary = impRes.data;
-              this.importedAttendanceCount.update(
-                (prev) => prev + (summary.imported_count ?? 0)
-              );
-              this.importBusy.set(false);
-              this.importStep.set(4);
-              this.notification.show(
-                `${mappings.length} mapping(s) confirmed and ${summary.imported_count} attendance record(s) saved.`,
-                'success'
-              );
-              if (summary.dates && summary.dates.length > 0) {
-                const latestIso = summary.dates[summary.dates.length - 1];
-                this.weekStart.set(this.mondayForDate(new Date(`${latestIso}T00:00:00`)));
-              }
-              this.loadWeek();
-            },
-            error: (err) => {
-              this.importBusy.set(false);
-              this.importStep.set(4);
-              this.importError.set(err.message || 'Mappings saved, but attendance import failed.');
-            },
-          });
-          return;
-        }
-
-        this.importBusy.set(false);
-        this.importStep.set(4);
-        this.notification.show(`${mappings.length} biometric mappings confirmed.`, 'success');
-        this.loadWeek();
-      },
-      error: (error) => {
-        this.importBusy.set(false);
-        this.importError.set(error.message);
-      },
-    });
   }
 
   private formatWeekDate(date: Date): string {

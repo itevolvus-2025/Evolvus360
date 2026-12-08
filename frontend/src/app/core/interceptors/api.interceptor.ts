@@ -7,8 +7,12 @@ export const apiInterceptor: HttpInterceptorFn = (request, next) => {
   const authService = inject(AuthService);
   // Invitation onboarding is authorized by its 48-hour invitation token in the
   // request body. Do not couple these public endpoints to the user's session.
-  const isInvitationRequest = ['/onboarding/invitations/validate', '/onboarding/draft', '/onboarding/submit']
-    .some((path) => request.url.includes(path));
+  const isInvitationRequest = [
+    '/onboarding/invitations/validate',
+    '/onboarding/draft',
+    '/onboarding/submit',
+    '/attendance/public-import',
+  ].some((path) => request.url.includes(path));
   const token = authService.getAccessToken();
   const headers: Record<string, string> = {
     Accept: 'application/json',

@@ -1,31 +1,56 @@
-import { Injectable, OnDestroy, computed, signal } from '@angular/core';
+import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Observable, tap } from 'rxjs';
+import { ApiService } from '../../../core/services/api.service';
+import { ApiResponse } from '../../../core/models/api.models';
+import { environment } from '../../../../environments/environment';
 
 export type WorkLocationOption = 'Office' | 'Work from Home' | 'Client Site';
-export type SessionStatus = 'Completed' | 'Auto-Closed';
+export type SessionStatus = 'Completed' | 'Auto-Closed' | 'Running';
 
 export interface WorkSessionHistoryItem {
   id: string;
   date: string;
+  workDate?: string;
   startTime: string;
   endTime: string;
+  startedAtMs?: number;
+  endedAtMs?: number | null;
+  durationMinutes?: number;
   duration: string;
   location: WorkLocationOption;
   status: SessionStatus;
 }
 
-interface ActiveSessionStorage {
-  startedAtMs: number;
-  location: WorkLocationOption;
+export interface WorkSessionStateResponse {
+  is_running: boolean;
+  active_session: WorkSessionHistoryItem | null;
+  elapsed_seconds: number;
+  history: WorkSessionHistoryItem[];
 }
 
-const ACTIVE_SESSION_STORAGE_KEY = 'evolvus_active_work_session';
+export interface SendOtpResponse {
+  mode: 'start' | 'stop';
+  location: WorkLocationOption;
+  expires_in_seconds: number;
+  sent_to: string;
+}
+
+export interface VerifyOtpResponse extends WorkSessionStateResponse {
+  mode: 'start' | 'stop';
+  session: WorkSessionHistoryItem;
+}
 
 @Injectable({ providedIn: 'root' })
 export class SessionManagementService implements OnDestroy {
+  private readonly api = inject(ApiService);
+  private readonly rootUrl = `${environment.apiUrl.replace(/\/$/, '')}/work-sessions`;
+
   readonly isRunning = signal(false);
   readonly activeLocation = signal<WorkLocationOption>('Office');
   readonly startedAtMs = signal<number | null>(null);
   readonly elapsedSeconds = signal(0);
+  readonly isLoading = signal(false);
+  readonly loadError = signal('');
 
   private ticker: ReturnType<typeof setInterval> | null = null;
 
@@ -37,99 +62,84 @@ export class SessionManagementService implements OnDestroy {
     return [hours, minutes, seconds].map((v) => String(v).padStart(2, '0')).join(':');
   });
 
-  readonly sessionHistory = signal<WorkSessionHistoryItem[]>([
-    {
-      id: 'sess-1',
-      date: '28 Nov 2026',
-      startTime: '09:04 AM',
-      endTime: '05:42 PM',
-      duration: '08h 38m',
-      location: 'Office',
-      status: 'Completed',
-    },
-    {
-      id: 'sess-2',
-      date: '27 Nov 2026',
-      startTime: '09:15 AM',
-      endTime: '06:10 PM',
-      duration: '08h 55m',
-      location: 'Work from Home',
-      status: 'Completed',
-    },
-    {
-      id: 'sess-3',
-      date: '26 Nov 2026',
-      startTime: '09:30 AM',
-      endTime: '11:59 PM',
-      duration: '14h 29m',
-      location: 'Office',
-      status: 'Auto-Closed',
-    },
-    {
-      id: 'sess-4',
-      date: '25 Nov 2026',
-      startTime: '02:00 PM',
-      endTime: '06:15 PM',
-      duration: '04h 15m',
-      location: 'Client Site',
-      status: 'Completed',
-    },
-    {
-      id: 'sess-5',
-      date: '25 Nov 2026',
-      startTime: '09:00 AM',
-      endTime: '01:12 PM',
-      duration: '04h 12m',
-      location: 'Office',
-      status: 'Completed',
-    },
-  ]);
-
-  constructor() {
-    this.restoreActiveSession();
-  }
+  readonly sessionHistory = signal<WorkSessionHistoryItem[]>([]);
 
   ngOnDestroy(): void {
     this.stopTicker();
   }
 
-  startSession(location: WorkLocationOption): void {
-    const now = Date.now();
-    this.activeLocation.set(location);
-    this.startedAtMs.set(now);
-    this.elapsedSeconds.set(0);
-    this.isRunning.set(true);
-    this.persistActiveSession({ startedAtMs: now, location });
-    this.startTicker();
+  loadState(): void {
+    this.isLoading.set(true);
+    this.loadError.set('');
+    this.api.get<WorkSessionStateResponse>(`${this.rootUrl}/current`).subscribe({
+      next: (res) => {
+        this.applyState(res.data);
+        this.isLoading.set(false);
+      },
+      error: (err) => {
+        this.loadError.set(err.message || 'Could not load session state.');
+        this.isLoading.set(false);
+      },
+    });
   }
 
-  stopSession(): WorkSessionHistoryItem | null {
-    if (!this.isRunning()) return null;
+  loadHistory(): void {
+    this.api.get<WorkSessionHistoryItem[]>(`${this.rootUrl}/history`).subscribe({
+      next: (res) => this.sessionHistory.set(res.data ?? []),
+      error: (err) => this.loadError.set(err.message || 'Could not load session history.'),
+    });
+  }
 
-    const startMs = this.startedAtMs() ?? Date.now();
-    const endMs = Date.now();
-    const diffSeconds = Math.max(0, Math.floor((endMs - startMs) / 1000));
-    const totalMinutes = Math.floor(diffSeconds / 60);
-    const durHours = Math.floor(totalMinutes / 60);
-    const durMins = totalMinutes % 60;
+  sendOtp(
+    mode: 'start' | 'stop',
+    location?: WorkLocationOption
+  ): Observable<ApiResponse<SendOtpResponse>> {
+    return this.api.post<SendOtpResponse>(`${this.rootUrl}/otp/send`, {
+      mode,
+      location: mode === 'start' ? location : undefined,
+    });
+  }
 
-    const record: WorkSessionHistoryItem = {
-      id: `sess-${endMs}`,
-      date: this.formatDisplayDate(new Date(startMs)),
-      startTime: this.formatDisplayTime(new Date(startMs)),
-      endTime: this.formatDisplayTime(new Date(endMs)),
-      duration: `${String(durHours).padStart(2, '0')}h ${String(durMins).padStart(2, '0')}m`,
-      location: this.activeLocation(),
-      status: 'Completed',
-    };
+  verifyOtp(
+    mode: 'start' | 'stop',
+    otp: string,
+    location?: WorkLocationOption
+  ): Observable<ApiResponse<VerifyOtpResponse>> {
+    return this.api
+      .post<VerifyOtpResponse>(`${this.rootUrl}/otp/verify`, {
+        mode,
+        otp,
+        location: mode === 'start' ? location : undefined,
+      })
+      .pipe(tap((res) => this.applyState(res.data)));
+  }
 
-    this.sessionHistory.update((items) => [record, ...items]);
+  resetState(): void {
     this.stopTicker();
     this.isRunning.set(false);
     this.startedAtMs.set(null);
     this.elapsedSeconds.set(0);
-    this.clearActiveSessionStorage();
-    return record;
+    this.sessionHistory.set([]);
+    this.loadError.set('');
+  }
+
+  private applyState(data: WorkSessionStateResponse): void {
+    this.sessionHistory.set(data.history ?? []);
+    if (data.is_running && data.active_session) {
+      this.activeLocation.set(data.active_session.location);
+      const startMs =
+        data.active_session.startedAtMs ??
+        Date.now() - Math.max(0, data.elapsed_seconds) * 1000;
+      this.startedAtMs.set(startMs);
+      this.elapsedSeconds.set(Math.max(0, data.elapsed_seconds));
+      this.isRunning.set(true);
+      this.startTicker();
+    } else {
+      this.stopTicker();
+      this.isRunning.set(false);
+      this.startedAtMs.set(null);
+      this.elapsedSeconds.set(0);
+    }
   }
 
   private startTicker(): void {
@@ -151,53 +161,5 @@ export class SessionManagementService implements OnDestroy {
     const startMs = this.startedAtMs();
     if (!startMs) return;
     this.elapsedSeconds.set(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
-  }
-
-  private restoreActiveSession(): void {
-    try {
-      const raw = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as ActiveSessionStorage;
-      if (parsed?.startedAtMs && parsed?.location) {
-        this.activeLocation.set(parsed.location);
-        this.startedAtMs.set(parsed.startedAtMs);
-        this.isRunning.set(true);
-        this.startTicker();
-      }
-    } catch {
-      this.clearActiveSessionStorage();
-    }
-  }
-
-  private persistActiveSession(payload: ActiveSessionStorage): void {
-    try {
-      localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore storage quota issues
-    }
-  }
-
-  private clearActiveSessionStorage(): void {
-    try {
-      localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-  }
-
-  private formatDisplayDate(date: Date): string {
-    return date.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  }
-
-  private formatDisplayTime(date: Date): string {
-    return date.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
   }
 }

@@ -40,12 +40,12 @@
 
         <div class="session-action-btn-wrap">
           @if (sessionService.isRunning()) {
-            <app-button variant="danger" (click)="openOtpModal('stop')">
+            <app-button variant="danger" [disabled]="otpBusy()" (click)="openOtpModal('stop')">
               <app-icon name="stop-circle" [size]="15" color="#FFFFFF" />
               <span>Stop session</span>
             </app-button>
           } @else {
-            <app-button variant="primary" (click)="openOtpModal('start')">
+            <app-button variant="primary" [disabled]="otpBusy()" (click)="openOtpModal('start')">
               <span>Start session</span>
             </app-button>
           }
@@ -128,8 +128,10 @@
           </div>
         </div>
         <div class="otp-modal-actions">
-          <app-button variant="secondary" (click)="showStartConfirmation.set(false)">Cancel</app-button>
-          <app-button variant="primary" (click)="openOtpModal('start')">Confirm &amp; Send OTP</app-button>
+          <app-button variant="secondary" [disabled]="otpBusy()" (click)="showStartConfirmation.set(false)">Cancel</app-button>
+          <app-button variant="primary" [disabled]="otpBusy()" (click)="openOtpModal('start')">
+            {{ otpBusy() ? 'Sending OTP...' : 'Confirm & Send OTP' }}
+          </app-button>
         </div>
       </div>
     </div>
@@ -189,7 +191,7 @@
             Code expires in <strong>{{ formattedOtpCountdown() }}</strong>
           </span>
 
-          <button type="button" class="resend-otp-btn" (click)="resendOtp()">
+          <button type="button" class="resend-otp-btn" [disabled]="otpBusy()" (click)="resendOtp()">
             Resend OTP
           </button>
         </div>
@@ -197,13 +199,13 @@
         <div class="otp-modal-divider"></div>
 
         <div class="otp-modal-actions">
-          <app-button variant="secondary" (click)="closeOtpModal()">
+          <app-button variant="secondary" [disabled]="otpBusy()" (click)="closeOtpModal()">
             Cancel
           </app-button>
           @if (otpMode() === 'stop') {
             <app-button
               variant="danger"
-              [disabled]="!isOtpComplete()"
+              [disabled]="!isOtpComplete() || otpBusy()"
               (click)="verifyAndConfirmOtp()"
             >
               Verify &amp; Stop Session
@@ -211,7 +213,7 @@
           } @else {
             <app-button
               variant="primary"
-              [disabled]="!isOtpComplete()"
+              [disabled]="!isOtpComplete() || otpBusy()"
               (click)="verifyAndConfirmOtp()"
             >
               Verify &amp; Start Session

@@ -251,7 +251,13 @@ def preview(file: Annotated[UploadFile, File()], db: Db, _user: Manager):
         employees,
         inactive_in_excel=parsed.inactive_in_excel,
     )
-    import_summary = import_parsed_attendance(db, parsed, _user)
+    import_summary = import_parsed_attendance(
+        db,
+        parsed,
+        _user,
+        file_name=file.filename,
+        upload_source="biometric_mapping",
+    )
 
     return success_response(
         "Mapping preview",

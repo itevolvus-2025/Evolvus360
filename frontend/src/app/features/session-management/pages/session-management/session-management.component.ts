@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   OnDestroy,
+  OnInit,
   QueryList,
   ViewChildren,
   computed,
@@ -36,7 +37,7 @@ import {
   styleUrl: './session-management.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SessionManagementComponent implements OnDestroy {
+export class SessionManagementComponent implements OnInit, OnDestroy {
   readonly sessionService = inject(SessionManagementService);
   private readonly notification = inject(NotificationService);
 
@@ -57,9 +58,9 @@ export class SessionManagementComponent implements OnDestroy {
   readonly showOtpModal = signal(false);
   readonly otpMode = signal<'start' | 'stop'>('start');
   readonly otpDigits = signal<string[]>(['', '', '', '', '', '']);
-  readonly generatedOtp = signal<string>('');
   readonly otpCountdown = signal<number>(45);
   readonly otpError = signal<string>('');
+  readonly otpBusy = signal<boolean>(false);
 
   private otpTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -74,11 +75,16 @@ export class SessionManagementComponent implements OnDestroy {
     return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   });
 
+  ngOnInit(): void {
+    this.sessionService.loadState();
+  }
+
   ngOnDestroy(): void {
     this.clearOtpTimer();
   }
 
   openOtpModal(mode: 'start' | 'stop'): void {
+    if (this.otpBusy()) return;
     if (mode === 'start' && !this.showStartConfirmation()) {
       this.showStartConfirmation.set(true);
       return;
@@ -87,22 +93,21 @@ export class SessionManagementComponent implements OnDestroy {
     this.otpMode.set(mode);
     this.otpDigits.set(['', '', '', '', '', '']);
     this.otpError.set('');
-    this.issueNewOtp();
-    this.showOtpModal.set(true);
-    setTimeout(() => this.focusOtpBox(0), 60);
+    this.requestServerOtp(mode, true);
   }
 
   closeOtpModal(): void {
+    if (this.otpBusy()) return;
     this.showOtpModal.set(false);
     this.clearOtpTimer();
     this.otpError.set('');
   }
 
   resendOtp(): void {
+    if (this.otpBusy()) return;
     this.otpDigits.set(['', '', '', '', '', '']);
     this.otpError.set('');
-    this.issueNewOtp();
-    setTimeout(() => this.focusOtpBox(0), 40);
+    this.requestServerOtp(this.otpMode(), false);
   }
 
   onOtpInput(index: number, event: Event): void {
@@ -167,6 +172,7 @@ export class SessionManagementComponent implements OnDestroy {
   }
 
   verifyAndConfirmOtp(): void {
+    if (this.otpBusy()) return;
     if (!this.isOtpComplete()) {
       this.otpError.set('Please enter all 6 digits of the verification OTP.');
       return;
@@ -178,43 +184,62 @@ export class SessionManagementComponent implements OnDestroy {
     }
 
     const entered = this.otpDigits().join('');
-    if (entered !== this.generatedOtp()) {
-      this.otpError.set(
-        `Invalid verification code. Please enter ${this.generatedOtp()} (demo code).`
-      );
-      return;
-    }
-
     const mode = this.otpMode();
-    this.closeOtpModal();
+    const location = this.selectedLocation();
+    this.otpBusy.set(true);
+    this.otpError.set('');
 
-    if (mode === 'stop') {
-      const completed = this.sessionService.stopSession();
-      if (completed) {
-        this.notification.show(
-          `Work session stopped (${completed.duration}) and added to history.`,
-          'info'
+    this.sessionService.verifyOtp(mode, entered, location).subscribe({
+      next: (res) => {
+        this.otpBusy.set(false);
+        this.showOtpModal.set(false);
+        this.clearOtpTimer();
+        const completed = res.data.session;
+        if (mode === 'stop') {
+          this.notification.show(
+            `Work session stopped (${completed.duration}) and added to history.`,
+            'info'
+          );
+        } else {
+          this.selectedLocation.set(completed.location);
+          this.notification.show(
+            `${completed.location} work session started.`,
+            'success'
+          );
+        }
+      },
+      error: (err) => {
+        this.otpBusy.set(false);
+        this.otpError.set(
+          err.message || 'Invalid verification code. Please check the OTP sent to your email.'
         );
-      }
-      return;
-    }
-
-    this.sessionService.startSession(this.selectedLocation());
-    this.notification.show(
-      `${this.selectedLocation()} work session started.`,
-      'success'
-    );
+      },
+    });
   }
 
-  private issueNewOtp(): void {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    this.generatedOtp.set(code);
-    this.otpCountdown.set(45);
-    this.startOtpCountdown();
-    this.notification.show(
-      `Verification OTP sent to your email (Demo code: ${code})`,
-      'info'
-    );
+  private requestServerOtp(mode: 'start' | 'stop', openModal: boolean): void {
+    this.otpBusy.set(true);
+    this.sessionService.sendOtp(mode, this.selectedLocation()).subscribe({
+      next: (res) => {
+        this.otpBusy.set(false);
+        this.otpCountdown.set(res.data.expires_in_seconds || 45);
+        this.startOtpCountdown();
+        if (openModal) {
+          this.showOtpModal.set(true);
+        }
+        this.notification.show(
+          `Verification OTP sent to ${res.data.sent_to}.`,
+          'info'
+        );
+        setTimeout(() => this.focusOtpBox(0), 60);
+      },
+      error: (err) => {
+        this.otpBusy.set(false);
+        const msg = err.message || 'Could not send verification OTP to your email.';
+        this.otpError.set(msg);
+        this.notification.show(msg, 'error');
+      },
+    });
   }
 
   private startOtpCountdown(): void {

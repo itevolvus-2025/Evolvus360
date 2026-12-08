@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from typing import Annotated
 
 from fastapi import Depends
@@ -12,16 +14,33 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.routing import ResponseContractRoute
 from app.database.session import get_db
+from app.services.attendance_reminder_service import attendance_reminder_scheduler_loop
 from app.utils.responses import api_json_response, success_response
 
 settings = get_settings()
 configure_logging(settings.log_level)
+
+
+@asynccontextmanager
+async def lifespan(_app: EvolvusFastAPI):
+    task: asyncio.Task | None = None
+    if settings.attendance_reminder_enabled:
+        task = asyncio.create_task(attendance_reminder_scheduler_loop())
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
 
 app = EvolvusFastAPI(
     title="Evolvus360 API",
     description="Centralized HRMS Backend",
     version="1.0.0",
     settings=settings,
+    lifespan=lifespan,
 )
 app.router.route_class = ResponseContractRoute
 register_exception_handlers(app)

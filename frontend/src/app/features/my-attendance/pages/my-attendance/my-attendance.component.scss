@@ -1,3 +1,4 @@
+
 .my-attendance-page {
   display: flex;
   flex-direction: column;
@@ -91,6 +92,52 @@
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-wrap: wrap;
+}
+
+.employee-account-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.my-attendance-status,
+.my-attendance-notice {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  font-size: 12.5px;
+  color: #1d4ed8;
+}
+
+.my-attendance-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  font-size: 12.5px;
+  color: #b91c1c;
+
+  .retry-btn {
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid #fca5a5;
+    background: #ffffff;
+    color: #b91c1c;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
 }
 
 .calendar-month-title {
@@ -357,6 +404,32 @@
     border-color: #e2e8f0;
     color: #475569;
   }
+
+  &[data-variant='unrecorded'] {
+    background-color: #f8fafc;
+    border-color: #f1f5f9;
+    color: #94a3b8;
+  }
+}
+
+.day-tile-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.day-timing-mini {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #475569;
+  line-height: 1.25;
+}
+
+.day-idle-mini {
+  font-size: 10px;
+  font-weight: 600;
+  color: #b45309;
+  line-height: 1.2;
 }
 
 .muted-month-tag {
