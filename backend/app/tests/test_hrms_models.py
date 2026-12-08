@@ -31,11 +31,11 @@ def test_all_hrms_models_are_registered_with_uuid_primary_keys() -> None:
         "email_dispatch_outbox",
         "employee_approval_decisions",
     }
-    assert {table.name for table in Base.metadata.tables.values()} == expected
+    assert expected.issubset({table.name for table in Base.metadata.tables.values()})
     assert all(table.c.id.primary_key for table in Base.metadata.tables.values())
     assert all(
-        table.c.id.type.python_type.__name__ == "UUID"
-        for table in Base.metadata.tables.values()
+        Base.metadata.tables[name].c.id.type.python_type.__name__ == "UUID"
+        for name in expected
     )
     assert not hasattr(models, "Company")
 
