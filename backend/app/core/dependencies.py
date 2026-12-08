@@ -138,7 +138,7 @@ def _permission_codes(user: User) -> set[str]:
     return perms
 
 
-def require_roles(*role_codes: str) -> Callable:
+def require_roles(*role_codes: str, allow_user_management: bool = True) -> Callable:
     def dependency(user: Annotated[User, Depends(get_current_user)]) -> User:
         user_roles = _role_codes(user)
         # Super admin always passes any role check
@@ -151,7 +151,7 @@ def require_roles(*role_codes: str) -> Callable:
 
         if not targets.intersection(user_roles):
             # Check if this endpoint is user/employee management and user has User Management permission
-            if targets.intersection({"HR", "SUPER_ADMIN"}):
+            if allow_user_management and targets.intersection({"HR", "SUPER_ADMIN"}):
                 user_perms = _permission_codes(user)
                 if any(p in user_perms for p in {"user management", "usermgmt", "user_management", "users", "all", "*"}):
                     return user

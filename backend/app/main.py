@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends
@@ -12,16 +14,35 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.routing import ResponseContractRoute
 from app.database.session import get_db
+from app.services.leave_scheduler import leave_scheduler_loop
 from app.utils.responses import api_json_response, success_response
 
 settings = get_settings()
 configure_logging(settings.log_level)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    leave_task = (
+        asyncio.create_task(leave_scheduler_loop()) if settings.database_url else None
+    )
+    try:
+        yield
+    finally:
+        if leave_task is not None:
+            leave_task.cancel()
+            try:
+                await leave_task
+            except asyncio.CancelledError:
+                pass
+
 
 app = EvolvusFastAPI(
     title="Evolvus360 API",
     description="Centralized HRMS Backend",
     version="1.0.0",
     settings=settings,
+    lifespan=lifespan,
 )
 app.router.route_class = ResponseContractRoute
 register_exception_handlers(app)

@@ -3,7 +3,7 @@
 from datetime import date, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,7 @@ from app.core.dependencies import require_permission_codes
 from app.database.session import get_db
 from app.models.attendance import DailyAttendance
 from app.models.hrms import EmployeeEmploymentDetails, User
+from app.models.leave import WfhAttendance
 from app.schemas.auth import ApiResponse
 from app.services.attendance_import_service import (
     import_parsed_attendance,
@@ -34,7 +35,7 @@ Manager = Annotated[User, Depends(require_permission_codes("employees.manage"))]
 def weekly_attendance(
     db: Db,
     user: Viewer,
-    week_start: date = Query(),
+    week_start: date,
 ):
     end = week_start + timedelta(days=7)
     employees = db.scalars(
@@ -63,9 +64,25 @@ def weekly_attendance(
     )
     by_employee: dict[str, dict[str, str]] = {}
     for day in attendance:
-        by_employee.setdefault(str(day.employee_id), {})[
-            day.work_date.isoformat()
-        ] = day.status
+        by_employee.setdefault(str(day.employee_id), {})[day.work_date.isoformat()] = (
+            day.status
+        )
+    wfh_rows = (
+        db.scalars(
+            select(WfhAttendance).where(
+                WfhAttendance.employee_id.in_(employee_ids),
+                WfhAttendance.work_date >= week_start,
+                WfhAttendance.work_date < end,
+            )
+        ).all()
+        if employee_ids
+        else []
+    )
+    wfh_by_employee: dict[str, dict[str, str]] = {}
+    for row in wfh_rows:
+        wfh_by_employee.setdefault(str(row.employee_id), {})[
+            row.work_date.isoformat()
+        ] = row.request_period
     return success_response(
         "Weekly attendance",
         {
@@ -88,6 +105,7 @@ def weekly_attendance(
                     "employment_status": employee.employment_status,
                     "designation": employee.designation,
                     "days": by_employee.get(str(employee.id), {}),
+                    "wfh_days": wfh_by_employee.get(str(employee.id), {}),
                 }
                 for employee in employees
             ],
@@ -101,7 +119,7 @@ def import_attendance_excel(
     db: Db,
     user: Manager,
 ):
-    """Map active employees by exact name if needed and persist attendance records to DB."""
+    """Map active employees by exact name and persist attendance records."""
     require_hr_or_admin(user)
     contents = read_xlsx_upload(file)
     parsed = parse_attendance_workbook(contents)

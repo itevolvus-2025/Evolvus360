@@ -8,7 +8,7 @@ Create Date: 2026-12-01
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "b2c3d4e5f6a7"
@@ -21,6 +21,16 @@ TARGET_ROLE_NAMES = {"super admin", "hr", "hr manager"}
 
 
 def upgrade() -> None:
+    if context.is_offline_mode():
+        op.execute(
+            "UPDATE public.roles "
+            "SET permissions = COALESCE(permissions, '[]'::jsonb) || '[\"Employee Attendance\"]'::jsonb "
+            "WHERE is_deleted IS false "
+            "AND (upper(trim(coalesce(role_code, ''))) IN ('SUPER_ADMIN', 'HR', 'HR_MANAGER') "
+            "OR lower(trim(coalesce(role_name, ''))) IN ('super admin', 'hr', 'hr manager')) "
+            "AND NOT (COALESCE(permissions, '[]'::jsonb) @> '[\"Employee Attendance\"]'::jsonb)"
+        )
+        return
     bind = op.get_bind()
     roles_table = sa.table(
         "roles",
@@ -54,6 +64,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if context.is_offline_mode():
+        op.execute(
+            "UPDATE public.roles "
+            "SET permissions = COALESCE(permissions, '[]'::jsonb) - 'Employee Attendance'"
+        )
+        return
     bind = op.get_bind()
     roles_table = sa.table(
         "roles",

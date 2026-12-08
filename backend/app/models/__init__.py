@@ -1,7 +1,6 @@
 """Import all ORM models so Base.metadata is complete for Alembic."""
 
 from app.models.attendance import AttendancePunch, DailyAttendance
-
 from app.models.hrms import (
     Department,
     Designation,
@@ -23,6 +22,17 @@ from app.models.hrms import (
     User,
     UserRole,
     UserType,
+)
+from app.models.leave import (
+    LeaveApplication,
+    LeaveBalance,
+    LeavePolicy,
+    LeaveStatusHistory,
+    LeaveTransaction,
+    LeaveWorkflowLevel,
+    WfhApplication,
+    WfhAttendance,
+    WfhStatusHistory,
 )
 from app.models.project import (
     Project,
@@ -58,4 +68,13 @@ __all__ = [
     "ProjectManager",
     "ProjectMember",
     "ProjectAssignmentHistory",
+    "LeavePolicy",
+    "LeaveBalance",
+    "LeaveApplication",
+    "LeaveTransaction",
+    "LeaveWorkflowLevel",
+    "LeaveStatusHistory",
+    "WfhApplication",
+    "WfhAttendance",
+    "WfhStatusHistory",
 ]

@@ -8,7 +8,7 @@ from collections.abc import Sequence
 import json
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 
 revision: str = "f1a2b3c4d5e6"
 down_revision: str | Sequence[str] | None = "e9a1b2c3d4f5"
@@ -88,6 +88,9 @@ LEGACY_ROLE_MENUS = {
 
 
 def upgrade() -> None:
+    if context.is_offline_mode():
+        op.execute("SELECT 1")
+        return
     connection = op.get_bind()
     for name, sequence in MENUS:
         connection.execute(
@@ -201,6 +204,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if context.is_offline_mode():
+        op.execute("SELECT 1")
+        return
     raise RuntimeError(
         "This migration is forward-only to preserve assigned menu and permission records."
     )

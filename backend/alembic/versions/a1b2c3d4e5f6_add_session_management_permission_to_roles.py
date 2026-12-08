@@ -8,7 +8,7 @@ Create Date: 2026-12-01
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "a1b2c3d4e5f6"
@@ -18,6 +18,14 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    if context.is_offline_mode():
+        op.execute(
+            "UPDATE public.roles "
+            "SET permissions = COALESCE(permissions, '[]'::jsonb) || '[\"Session Management\"]'::jsonb "
+            "WHERE is_deleted IS false "
+            "AND NOT (COALESCE(permissions, '[]'::jsonb) @> '[\"Session Management\"]'::jsonb)"
+        )
+        return
     bind = op.get_bind()
     roles_table = sa.table(
         "roles",
@@ -42,6 +50,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if context.is_offline_mode():
+        op.execute(
+            "UPDATE public.roles "
+            "SET permissions = COALESCE(permissions, '[]'::jsonb) - 'Session Management'"
+        )
+        return
     bind = op.get_bind()
     roles_table = sa.table(
         "roles",

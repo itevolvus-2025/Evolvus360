@@ -3,10 +3,11 @@
 from fastapi import APIRouter
 
 from app.api.v1.endpoints.approvals import router as approvals_router
-from app.api.v1.endpoints.auth import router as auth_router
 from app.api.v1.endpoints.attendance import router as attendance_router
+from app.api.v1.endpoints.auth import router as auth_router
 from app.api.v1.endpoints.biometric_mapping import router as biometric_mapping_router
 from app.api.v1.endpoints.entities import router as entities_router
+from app.api.v1.endpoints.leave import router as leave_router
 from app.api.v1.endpoints.master_data import router as master_data_router
 from app.api.v1.endpoints.onboarding import employee_router
 from app.api.v1.endpoints.onboarding import router as onboarding_router
@@ -31,3 +32,4 @@ api_router.include_router(organizations_router)
 api_router.include_router(roles_router)
 api_router.include_router(permissions_router)
 api_router.include_router(projects_router)
+api_router.include_router(leave_router)

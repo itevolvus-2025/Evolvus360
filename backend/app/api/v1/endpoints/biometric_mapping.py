@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from app.services.biometric_service import commit_biometric_changes
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_permission_codes
@@ -226,12 +226,12 @@ def save_unique_exact_mappings(
             used_codes.add(code)
             saved += 1
         if saved:
-            db.commit()
-    except IntegrityError as exc:
+            commit_biometric_changes(
+                db, "Another upload changed biometric mappings; retry preview"
+            )
+    except Exception:
         db.rollback()
-        raise HTTPException(
-            409, "Another upload changed biometric mappings; retry preview"
-        ) from exc
+        raise
     return employees, saved
 
 
@@ -366,10 +366,7 @@ def confirm(payload: ConfirmMappings, db: Db, user: Manager):
                         "changed_at": datetime.now(UTC).isoformat(),
                     },
                 ]
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, "Biometric code is already assigned") from exc
+        commit_biometric_changes(db, "Biometric code is already assigned")
     except Exception:
         db.rollback()
         raise

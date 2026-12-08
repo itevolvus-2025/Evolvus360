@@ -8,7 +8,7 @@ Create Date: 2026-12-03
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -50,6 +50,15 @@ def _is_hr_or_admin(role_code: str | None, role_name: str | None) -> bool:
 
 
 def upgrade() -> None:
+    if context.is_offline_mode():
+        op.execute(
+            "INSERT INTO public.permissions (id, permission_code, permission_name, module_name, description, is_active, is_deleted) "
+            "VALUES "
+            "(gen_random_uuid(), 'projects.view', 'View projects', 'projects', 'View projects, managers, and members', true, false), "
+            "(gen_random_uuid(), 'projects.manage', 'Manage projects', 'projects', 'Create projects and manage project teams', true, false) "
+            "ON CONFLICT (permission_code) DO NOTHING"
+        )
+        return
     bind = op.get_bind()
 
     permissions_table = sa.table(
@@ -145,6 +154,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if context.is_offline_mode():
+        op.execute("SELECT 1")
+        return
     bind = op.get_bind()
     permissions_table = sa.table(
         "permissions",

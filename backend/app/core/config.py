@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     db_readiness_timeout_seconds: int = Field(default=3, gt=0)
     frontend_url: str = "http://localhost:5173"
     log_level: str = "INFO"
+    company_timezone: str = "Asia/Kolkata"
     cors_allowed_origins: str | None = None
     cors_allowed_methods: str = "GET,POST,PUT,PATCH,DELETE,OPTIONS"
     cors_allowed_headers: str = "Authorization,Content-Type,Accept,X-Request-ID"

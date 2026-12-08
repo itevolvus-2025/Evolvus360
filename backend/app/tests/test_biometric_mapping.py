@@ -19,6 +19,7 @@ from app.api.v1.endpoints.biometric_mapping import (
 )
 from app.database.base import Base
 from app.models.attendance import AttendancePunch, DailyAttendance
+from app.models.leave import WfhAttendance
 from app.models.hrms import (
     EmployeeEmploymentDetails,
     Permission,
@@ -119,6 +120,7 @@ def test_excel_upload_maps_active_first_last_names_and_persists_attendance():
             EmployeeEmploymentDetails.__table__,
             AttendancePunch.__table__,
             DailyAttendance.__table__,
+            WfhAttendance.__table__,
         ],
     )
     with Session(engine, expire_on_commit=False) as db:
