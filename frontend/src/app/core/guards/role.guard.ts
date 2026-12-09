@@ -10,9 +10,13 @@ export const roleGuard: CanActivateFn = (route, state) => {
   }
 
   const permissions = route.data?.['permissions'] as string[] | undefined;
+  const allowAssignedMenu = Boolean(route.data?.['allowAssignedMenu']);
+  const menuName = route.data?.['menu'] as string | undefined;
   const cleanUrl = (state?.url || '').split('?')[0].split('#')[0];
 
-  const isPermDenied = Boolean(permissions?.length && !auth.hasAnyPermission(permissions));
+  const hasPerm = !permissions?.length || auth.hasAnyPermission(permissions);
+  const hasMenuFallback = allowAssignedMenu && menuName ? auth.hasMenu(menuName) : false;
+  const isPermDenied = !hasPerm && !hasMenuFallback;
 
   if (isPermDenied) {
     // When default landing hits /dashboard for a user without Dashboard permission,

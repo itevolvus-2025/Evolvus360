@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   HostListener,
+  OnInit,
   computed,
   inject,
   signal,
@@ -16,6 +17,8 @@ import {
   MyAttendanceService,
 } from '../../data-access/my-attendance.service';
 
+type StatusFilter = 'All' | 'Pending Approval' | 'Approved' | 'Rejected' | 'Withdrawn';
+
 @Component({
   selector: 'app-correction-requests',
   standalone: true,
@@ -24,17 +27,18 @@ import {
   styleUrl: './correction-requests.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CorrectionRequestsComponent {
+export class CorrectionRequestsComponent implements OnInit {
   readonly attendanceService = inject(MyAttendanceService);
   private readonly notification = inject(NotificationService);
 
   readonly searchQuery = signal('');
-  readonly statusFilter = signal<'All' | 'Pending Approval' | 'Approved' | 'Rejected'>('All');
-  readonly statusOptions: Array<'All' | 'Pending Approval' | 'Approved' | 'Rejected'> = [
+  readonly statusFilter = signal<StatusFilter>('All');
+  readonly statusOptions: Array<StatusFilter> = [
     'All',
     'Pending Approval',
     'Approved',
     'Rejected',
+    'Withdrawn',
   ];
   readonly showFilterMenu = signal(false);
   readonly currentPage = signal(1);
@@ -42,44 +46,38 @@ export class CorrectionRequestsComponent {
 
   // Modal state
   readonly showCorrectionModal = signal(false);
-  readonly correctDate = signal('2026-11-21');
-  readonly startTime = signal('09:30');
-  readonly endTime = signal('18:30');
+  readonly submitting = signal(false);
+  readonly correctDate = signal(this.todayIso());
+  readonly startTime = signal('09:00');
+  readonly endTime = signal('18:00');
   readonly reason = signal('');
   readonly reasonError = signal('');
 
-  readonly totalCount = computed(() => this.attendanceService.correctionRequests().length);
-  readonly pendingCount = computed(
-    () =>
-      this.attendanceService
-        .correctionRequests()
-        .filter((r) => r.status === 'Pending Approval').length
-  );
-  readonly approvedCount = computed(
-    () =>
-      this.attendanceService
-        .correctionRequests()
-        .filter((r) => r.status === 'Approved').length
-  );
+  ngOnInit(): void {
+    this.loadRequests();
+  }
 
-  readonly filteredRequests = computed(() => {
-    const query = this.searchQuery().trim().toLowerCase();
-    const filter = this.statusFilter();
+  loadRequests(): void {
+    this.attendanceService
+      .loadMyCorrectionRequests({
+        search: this.searchQuery(),
+        status: this.statusFilter(),
+        page: this.currentPage(),
+        pageSize: this.pageSize,
+      })
+      .subscribe();
+  }
 
-    return this.attendanceService.correctionRequests().filter((item) => {
-      if (filter !== 'All' && item.status !== filter) return false;
-      if (query) {
-        const hay = `${item.displayDate} ${item.reason} ${item.approver} ${item.status}`.toLowerCase();
-        if (!hay.includes(query)) return false;
-      }
-      return true;
-    });
-  });
+  private todayIso(): string {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
 
-  readonly paginatedRequests = computed(() => {
-    const start = (this.currentPage() - 1) * this.pageSize;
-    return this.filteredRequests().slice(start, start + this.pageSize);
-  });
+  readonly totalCount = computed(() => this.attendanceService.correctionsSummary().total);
+  readonly pendingCount = computed(() => this.attendanceService.correctionsSummary().pending);
+  readonly approvedCount = computed(() => this.attendanceService.correctionsSummary().approved);
+
+  readonly paginatedRequests = computed(() => this.attendanceService.correctionRequests());
 
   @HostListener('document:click')
   onDocumentClick(): void {
@@ -93,21 +91,28 @@ export class CorrectionRequestsComponent {
     this.showFilterMenu.update((v) => !v);
   }
 
-  setStatusFilter(status: 'All' | 'Pending Approval' | 'Approved' | 'Rejected'): void {
+  setStatusFilter(status: StatusFilter): void {
     this.statusFilter.set(status);
     this.currentPage.set(1);
     this.showFilterMenu.set(false);
+    this.loadRequests();
   }
 
   onSearchChange(query: string): void {
     this.searchQuery.set(query);
     this.currentPage.set(1);
+    this.loadRequests();
+  }
+
+  onPageChange(page: number): void {
+    this.currentPage.set(page);
+    this.loadRequests();
   }
 
   openCorrectionModal(): void {
-    this.correctDate.set('2026-11-21');
-    this.startTime.set('09:30');
-    this.endTime.set('18:30');
+    this.correctDate.set(this.todayIso());
+    this.startTime.set('09:00');
+    this.endTime.set('18:00');
     this.reason.set('');
     this.reasonError.set('');
     this.showCorrectionModal.set(true);
@@ -119,6 +124,7 @@ export class CorrectionRequestsComponent {
   }
 
   submitCorrection(): void {
+    if (this.submitting()) return;
     if (!this.correctDate() || !this.startTime() || !this.endTime()) {
       this.notification.show('Please fill in date, start time, and end time.', 'error');
       return;
@@ -135,20 +141,45 @@ export class CorrectionRequestsComponent {
       return;
     }
 
-    this.attendanceService.submitCorrectionRequest({
-      correctDate: this.correctDate(),
-      startTime: this.startTime(),
-      endTime: this.endTime(),
-      reason: this.reason(),
-    });
-
-    this.closeCorrectionModal();
-    this.currentPage.set(1);
-    this.notification.show('Correction request submitted to approver.', 'success');
+    this.submitting.set(true);
+    this.attendanceService
+      .submitCorrectionRequest({
+        correctDate: this.correctDate(),
+        startTime: this.startTime(),
+        endTime: this.endTime(),
+        reason: this.reason(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.submitting.set(false);
+          this.closeCorrectionModal();
+          this.currentPage.set(1);
+          const approver = res.data?.approver || 'Project Manager';
+          this.notification.show(`Correction request submitted to ${approver}.`, 'success');
+          this.loadRequests();
+        },
+        error: (err) => {
+          this.submitting.set(false);
+          this.notification.show(
+            err.message || 'Could not submit correction request.',
+            'error'
+          );
+        },
+      });
   }
 
   cancelRequest(item: CorrectionRequestItem): void {
-    this.attendanceService.cancelCorrectionRequest(item.id);
-    this.notification.show('Correction request withdrawn.', 'info');
+    this.attendanceService.cancelCorrectionRequest(item.id).subscribe({
+      next: () => {
+        this.notification.show('Correction request withdrawn.', 'info');
+        this.loadRequests();
+      },
+      error: (err) => {
+        this.notification.show(
+          err.message || 'Could not withdraw correction request.',
+          'error'
+        );
+      },
+    });
   }
 }

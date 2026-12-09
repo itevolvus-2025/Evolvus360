@@ -28,6 +28,14 @@ export interface WorkSessionStateResponse {
   history: WorkSessionHistoryItem[];
 }
 
+export interface PaginatedWorkSessionsResponse {
+  items: WorkSessionHistoryItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
 export interface SendOtpResponse {
   mode: 'start' | 'stop';
   location: WorkLocationOption;
@@ -63,6 +71,7 @@ export class SessionManagementService implements OnDestroy {
   });
 
   readonly sessionHistory = signal<WorkSessionHistoryItem[]>([]);
+  readonly historyTotal = signal(0);
 
   ngOnDestroy(): void {
     this.stopTicker();
@@ -83,9 +92,18 @@ export class SessionManagementService implements OnDestroy {
     });
   }
 
-  loadHistory(): void {
-    this.api.get<WorkSessionHistoryItem[]>(`${this.rootUrl}/history`).subscribe({
-      next: (res) => this.sessionHistory.set(res.data ?? []),
+  loadHistory(params?: { search?: string; page?: number; pageSize?: number }): void {
+    const query: Record<string, string | number> = {
+      page: params?.page ?? 1,
+      page_size: params?.pageSize ?? 10,
+    };
+    if (params?.search?.trim()) query['search'] = params.search.trim();
+    this.api.get<PaginatedWorkSessionsResponse>(`${this.rootUrl}/history`, query).subscribe({
+      next: (res) => {
+        const items = res.data?.items ?? [];
+        this.sessionHistory.set(items);
+        this.historyTotal.set(res.data?.total ?? items.length);
+      },
       error: (err) => this.loadError.set(err.message || 'Could not load session history.'),
     });
   }

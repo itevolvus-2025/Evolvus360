@@ -9,7 +9,8 @@ from sqlalchemy.exc import DBAPIError
 
 from app.core.security import normalize_email, validate_password_strength
 from app.database.session import SessionLocal
-from app.services.auth_service import SUPER_ADMIN_PERMISSIONS, create_super_admin
+from app.services.auth_service import create_super_admin
+from app.services.authorization_service import effective_permission_codes
 
 
 def main() -> int:
@@ -74,7 +75,7 @@ def main() -> int:
         print(f" Role       : SUPER_ADMIN (Super Admin)")
         print(f" Status     : {user.account_status}")
         print(" All Module Access Granted:")
-        for perm in [p for p in SUPER_ADMIN_PERMISSIONS if p not in {"*", "all"}]:
+        for perm in sorted(effective_permission_codes(db, user.id)):
             print(f"   [✓] {perm}")
         print("=======================================================\n")
         return 0

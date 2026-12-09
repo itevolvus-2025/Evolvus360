@@ -82,7 +82,11 @@ export const routes: Routes = [
       {
         path: 'my-attendance',
         canActivate: [roleGuard],
-        data: { permissions: ['employees.self.view'] },
+        data: {
+          permissions: ['employees.self.view', 'attendance.self.view'],
+          menu: 'My Attendance',
+          allowAssignedMenu: true,
+        },
         loadChildren: () =>
           import('./features/my-attendance/my-attendance.routes')
             .then((m) => m.MY_ATTENDANCE_ROUTES)
@@ -90,7 +94,7 @@ export const routes: Routes = [
       {
         path: 'employee-attendance',
         canActivate: [roleGuard],
-        data: { permissions: ['employees.view'] },
+        data: { permissions: ['employees.view', 'attendance.team.view'] },
         loadChildren: () =>
           import('./features/employee-attendance/employee-attendance.routes')
             .then((m) => m.EMPLOYEE_ATTENDANCE_ROUTES)
@@ -130,7 +134,11 @@ export const routes: Routes = [
       {
         path: 'session-management',
         canActivate: [roleGuard],
-        data: { permissions: ['employees.view'] },
+        data: {
+          permissions: ['employees.self.view', 'sessions.self.view', 'employees.view'],
+          menu: 'Session Management',
+          allowAssignedMenu: true,
+        },
         loadChildren: () =>
           import('./features/session-management/session-management.routes')
             .then((m) => m.SESSION_MANAGEMENT_ROUTES)
@@ -138,7 +146,7 @@ export const routes: Routes = [
       {
         path: 'timesheets',
         canActivate: [roleGuard],
-        data: { permissions: ['employees.view'] },
+        data: { permissions: ['employees.view', 'projects.view', 'timesheets.view'] },
         loadChildren: () =>
           import('./features/timesheets/timesheet.routes')
             .then((m) => m.TIMESHEET_ROUTES)

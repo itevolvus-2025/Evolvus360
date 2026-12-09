@@ -35,6 +35,7 @@ export type SubpageActionType =
   | 'leave-apply-form'
   | 'employee-attendance-upload'
   | 'my-attendance-correction'
+  | 'timesheet-approval'
   | 'project-create'
   | 'project-add'
   | 'project-edit';
@@ -121,9 +122,10 @@ export class MainLayoutComponent implements OnInit {
     { label: 'Project Management', path: '/projects', icon: 'folder', permission: ['projects.view'] },
     { label: 'Leave Request', path: '/leave/request', icon: 'calendar-plus', permission: ['employees.self.view', 'employees.view'] },
     { label: 'Leave Management', path: '/leave', icon: 'calendar', permission: ['employees.view'] },
-    { label: 'My Attendance', path: '/my-attendance', icon: 'my-attendance', permission: ['employees.self.view'] },
-    { label: 'Employee Attendance', path: '/employee-attendance', icon: 'employee-attendance', permission: ['employees.view'] },
-    { label: 'Session Management', path: '/session-management', icon: 'session', permission: ['employees.view'] },
+    { label: 'My Attendance', path: '/my-attendance', icon: 'my-attendance', permission: ['employees.self.view', 'attendance.self.view'] },
+    { label: 'Employee Attendance', path: '/employee-attendance', icon: 'employee-attendance', permission: ['employees.view', 'attendance.team.view'] },
+    { label: 'Employee Timesheet', path: '/timesheets', icon: 'clock', permission: ['employees.view', 'projects.view', 'timesheets.view'] },
+    { label: 'Session Management', path: '/session-management', icon: 'session', permission: ['employees.self.view', 'sessions.self.view', 'employees.view'] },
     { label: 'Reports', path: '/reports', icon: 'chart-bars', permission: ['reports.view'] },
   ];
 
@@ -411,6 +413,16 @@ export class MainLayoutComponent implements OnInit {
       };
     }
 
+    // Employee Timesheet (Project Manager)
+    if (url === '/timesheets' || url.startsWith('/timesheets/')) {
+      return {
+        isSubpage: false,
+        title: 'Employee Timesheet',
+        subtitle: 'Track and manage weekly team attendance status',
+        actionType: 'timesheet-approval',
+      };
+    }
+
     // Session Management
     if (url === '/session-management' || url.startsWith('/session-management/')) {
       return {
@@ -558,6 +570,20 @@ export class MainLayoutComponent implements OnInit {
     const comp = this.activeChildComponent();
     if (comp && typeof comp.rejectReviewed === 'function') {
       comp.rejectReviewed();
+    }
+  }
+
+  triggerTimesheetApprove(): void {
+    const comp = this.activeChildComponent();
+    if (comp && typeof comp.approveSelected === 'function') {
+      comp.approveSelected();
+    }
+  }
+
+  triggerTimesheetReject(): void {
+    const comp = this.activeChildComponent();
+    if (comp && typeof comp.rejectSelected === 'function') {
+      comp.rejectSelected();
     }
   }
 

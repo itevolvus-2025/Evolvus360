@@ -469,7 +469,14 @@ def get_session_state(db: Session, user: User) -> dict:
     }
 
 
-def get_session_history(db: Session, user: User) -> list[dict]:
+def get_session_history(
+    db: Session,
+    user: User,
+    *,
+    search: str | None = None,
+    page: int | None = None,
+    page_size: int = 10,
+) -> list[dict] | dict:
     app_tz = get_reminder_timezone()
     auto_close_stale_running_sessions(db, user.id)
     rows = db.scalars(
@@ -479,9 +486,33 @@ def get_session_history(db: Session, user: User) -> list[dict]:
             WorkSession.status.in_(["Completed", "Auto-Closed"]),
         )
         .order_by(WorkSession.started_at.desc())
-        .limit(100)
+        .limit(500)
     ).all()
-    return [_serialize_session(row, app_tz) for row in rows]
+    serialized = [_serialize_session(row, app_tz) for row in rows]
+    term = (search or "").strip().casefold()
+    if term:
+        serialized = [
+            item
+            for item in serialized
+            if term
+            in (
+                f"{item.get('date', '')} {item.get('startTime', '')} "
+                f"{item.get('endTime', '')} {item.get('duration', '')} "
+                f"{item.get('location', '')} {item.get('status', '')}"
+            ).casefold()
+        ]
+    if page is None:
+        return serialized
+    total = len(serialized)
+    start = max(0, (page - 1) * page_size)
+    total_pages = max(1, (total + page_size - 1) // page_size) if total else 1
+    return {
+        "items": serialized[start : start + page_size],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+    }
 
 
 def send_work_session_otp(

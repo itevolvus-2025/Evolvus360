@@ -1,0 +1,274 @@
+<div class="employee-timesheet-page">
+  <!-- 1. Top 3 KPI Summary Cards (Matching Employee Timesheet Design) -->
+  <section class="timesheet-kpi-grid" aria-label="Timesheet summary cards">
+    <article class="timesheet-kpi-card">
+      <div class="kpi-left">
+        <span class="kpi-value">{{ summary().total_employees }}</span>
+        <span class="kpi-label">Total Employees</span>
+      </div>
+      <div class="kpi-icon-badge">
+        <app-icon name="users" [size]="18" color="#2563EB" />
+      </div>
+    </article>
+
+    <article class="timesheet-kpi-card">
+      <div class="kpi-left">
+        <span class="kpi-value">{{ summary().present_today }}</span>
+        <span class="kpi-label">Present Today</span>
+      </div>
+      <div class="kpi-icon-badge">
+        <app-icon name="check-circle" [size]="18" color="#2563EB" />
+      </div>
+    </article>
+
+    <article class="timesheet-kpi-card">
+      <div class="kpi-left">
+        <span class="kpi-value">{{ summary().on_leave_or_absent }}</span>
+        <span class="kpi-label">On Leave/Absent</span>
+      </div>
+      <div class="kpi-icon-badge">
+        <app-icon name="alert-circle" [size]="18" color="#2563EB" />
+      </div>
+    </article>
+  </section>
+
+  <!-- 2. Weekly Team Attendance & Correction Requests Table Card -->
+  <section class="timesheet-table-section">
+    @if (loadError()) {
+      <div class="timesheet-error-banner" role="alert">
+        <span>{{ loadError() }}</span>
+        <button type="button" (click)="loadWeekly()">Retry</button>
+      </div>
+    }
+
+    <app-data-table
+      [searchable]="true"
+      searchPlaceholder="Search by Employee name..."
+      [searchQuery]="searchQuery()"
+      (searchQueryChange)="onSearchChange($event)"
+      [showToolbar]="true"
+      [showPagination]="true"
+      [pageSize]="pageSize"
+      [currentPage]="currentPage()"
+      [totalItems]="totalActiveTableItems()"
+      [itemLabel]="activeTab() === 'weekly' ? 'users' : 'requests'"
+      (pageChange)="onPageChange($event)"
+    >
+      <div table-actions class="toolbar-right-controls">
+        <div class="tab-switcher" role="tablist">
+          <button
+            type="button"
+            class="tab-pill-btn"
+            [class.active]="activeTab() === 'weekly'"
+            (click)="setTab('weekly')"
+          >
+            Weekly Attendance ({{ weeklyTotalItems() }})
+          </button>
+          <button
+            type="button"
+            class="tab-pill-btn"
+            [class.active]="activeTab() === 'corrections'"
+            (click)="setTab('corrections')"
+          >
+            Correction Requests
+            @if (pendingCorrectionsCount() > 0) {
+              <span class="pending-badge">{{ pendingCorrectionsCount() }}</span>
+            }
+          </button>
+        </div>
+
+        @if (activeTab() === 'weekly') {
+          <div class="week-navigator">
+            <button
+              type="button"
+              class="week-nav-btn"
+              title="Previous Week"
+              (click)="shiftWeek(-1)"
+            >
+              <app-icon name="chevron-left" [size]="14" color="#475569" />
+            </button>
+            <div class="week-range-pill">
+              <app-icon name="calendar" [size]="15" color="#2563EB" />
+              <span>{{ weekRangeLabel() }}</span>
+            </div>
+            <button
+              type="button"
+              class="week-nav-btn"
+              title="Next Week"
+              (click)="shiftWeek(1)"
+            >
+              <app-icon name="chevron-right" [size]="14" color="#475569" />
+            </button>
+          </div>
+        }
+      </div>
+
+      @if (activeTab() === 'weekly') {
+        <thead>
+          <tr>
+            <th style="min-width: 220px;">EMPLOYEE</th>
+            <th style="width: 14%;">DATE</th>
+            <th style="width: 12%;">IN TIME</th>
+            <th style="width: 12%;">OUT TIME</th>
+            <th style="width: 16%;">WORKED / IDLE TIME</th>
+            <th style="width: 20%;">TIMESHEET STATUS</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of paginatedEntries(); track item.id) {
+            <tr>
+              <td>
+                <div class="employee-cell">
+                  <span class="employee-avatar">{{ item.initials }}</span>
+                  <div class="employee-meta">
+                    <span class="employee-name">{{ item.employee_name }}</span>
+                    <span class="employee-sub">
+                      {{ item.employee_code }} &bull; {{ item.designation }} &bull; {{ item.project_name }}
+                    </span>
+                  </div>
+                </div>
+              </td>
+              <td class="cell-date">{{ item.date_display }}</td>
+              <td class="cell-mono">{{ item.in_time }}</td>
+              <td class="cell-mono">{{ item.out_time }}</td>
+              <td>
+                <div class="hours-cell">
+                  <span
+                    class="hours-pill"
+                    [class.pill-ok]="item.hours_completed"
+                    [class.pill-short]="!item.hours_completed && item.attendance_status !== 'on_leave' && item.attendance_status !== 'absent'"
+                    [class.pill-neutral]="item.attendance_status === 'on_leave' || item.attendance_status === 'absent'"
+                  >
+                    {{ item.worked_time }}
+                  </span>
+                  <span class="idle-sub">Idle: {{ item.idle_time }}</span>
+                </div>
+              </td>
+              <td>
+                <div class="status-cell">
+                  <span
+                    class="ts-status-pill"
+                    [class.ts-approved]="item.timesheet_status === 'Auto-Approved' || item.timesheet_status === 'Approved Correction'"
+                    [class.ts-shortfall]="item.timesheet_status === 'Hours Shortfall'"
+                    [class.ts-neutral]="item.timesheet_status === 'On Leave' || item.timesheet_status === 'Absent' || item.timesheet_status === 'Holiday / Off'"
+                  >
+                    {{ item.timesheet_status }}
+                  </span>
+                  @if (item.shortfall_mail_sent) {
+                    <span class="mail-sent-note">Shortfall mail sent</span>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="empty-cell">
+                {{
+                  isLoading()
+                    ? 'Loading team attendance...'
+                    : 'No project member attendance records found for this week.'
+                }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      } @else {
+        <thead>
+          <tr>
+            <th style="width: 44px; text-align: center;"></th>
+            <th style="min-width: 190px;">EMPLOYEE</th>
+            <th style="width: 12%;">DATE</th>
+            <th style="width: 17%;">REQUESTED WINDOW</th>
+            <th style="width: 13%;">CURRENT RECORD</th>
+            <th style="width: 18%;">REASON</th>
+            <th style="width: 12%; text-align: center;">STATUS</th>
+            <th style="width: 13%; text-align: center;">ACTION</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (req of paginatedCorrections(); track req.id) {
+            <tr>
+              <td style="text-align: center;">
+                @if (req.rawStatus === 'PENDING') {
+                  <input
+                    type="checkbox"
+                    [checked]="isSelected(req.id)"
+                    (change)="toggleSelect(req.id)"
+                    aria-label="Select correction request"
+                  />
+                }
+              </td>
+              <td>
+                <div class="employee-cell">
+                  <span class="employee-avatar">{{ req.initials }}</span>
+                  <div class="employee-meta">
+                    <span class="employee-name">{{ req.employeeName }}</span>
+                    <span class="employee-sub">{{ req.employeeCode }} &bull; {{ req.projectName }}</span>
+                  </div>
+                </div>
+              </td>
+              <td class="cell-date">{{ req.displayDate }}</td>
+              <td>
+                <div class="hours-cell">
+                  <span class="cell-mono">{{ req.startTime }} – {{ req.endTime }}</span>
+                  <span class="idle-sub">{{ req.requestedWorkedTime }}</span>
+                </div>
+              </td>
+              <td>
+                <div class="hours-cell">
+                  <span class="cell-mono">{{ req.currentInTime }} – {{ req.currentOutTime }}</span>
+                  <span class="idle-sub">{{ req.currentWorkedTime }}</span>
+                </div>
+              </td>
+              <td>
+                <span class="reason-text" [title]="req.reason">{{ req.reason }}</span>
+              </td>
+              <td style="text-align: center;">
+                <span
+                  class="cr-status-pill"
+                  [class.cr-pending]="req.rawStatus === 'PENDING'"
+                  [class.cr-approved]="req.rawStatus === 'APPROVED'"
+                  [class.cr-rejected]="req.rawStatus === 'REJECTED' || req.rawStatus === 'WITHDRAWN'"
+                >
+                  {{ req.status }}
+                </span>
+              </td>
+              <td style="text-align: center;">
+                @if (req.rawStatus === 'PENDING') {
+                  <div class="row-actions">
+                    <button
+                      type="button"
+                      class="mini-action-btn approve"
+                      [disabled]="reviewBusy()"
+                      (click)="approveSingle(req)"
+                      title="Approve & Update Attendance"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      class="mini-action-btn reject"
+                      [disabled]="reviewBusy()"
+                      (click)="rejectSingle(req)"
+                      title="Reject Request"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                } @else {
+                  <span class="idle-sub">{{ req.reviewedAt || 'Reviewed' }}</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="empty-cell">
+                {{ correctionsLoading() ? 'Loading correction requests...' : 'No attendance correction requests found.' }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      }
+    </app-data-table>
+  </section>
+</div>

@@ -54,6 +54,7 @@ export class AuthService {
 
     if (Number.isFinite(expiryTimestamp) && remainingSeconds > 60) {
       this.scheduleTokenRefresh(remainingSeconds);
+      this.refreshCurrentUser();
       return;
     }
 
@@ -150,6 +151,35 @@ export class AuthService {
       );
 
     return this.refreshInProgress$;
+  }
+
+  refreshCurrentUser(): void {
+    const token = this.getStoredItem(this.tokenKey);
+    if (!token) return;
+    this.apiService.get<any>(API_ENDPOINTS.auth.me).subscribe({
+      next: (res) => {
+        const ctx = res?.data;
+        if (!ctx?.user) return;
+        const authUser = ctx.user;
+        const fullName =
+          [authUser.first_name, authUser.last_name].filter(Boolean).join(' ').trim() ||
+          authUser.email;
+        const primaryRole = (authUser.roles?.[0]?.name ?? '') as UserRole;
+        const updated: User = {
+          id: authUser.id,
+          name: fullName,
+          email: authUser.email,
+          role: primaryRole,
+          roles: authUser.roles ?? [],
+          token,
+          permissions: ctx.permissions ?? [],
+          permissionCodes: ctx.permissions ?? [],
+          menus: ctx.menus ?? [],
+        };
+        this.persistSession(updated);
+      },
+      error: () => {},
+    });
   }
 
   /**
@@ -307,11 +337,24 @@ export class AuthService {
     if (this.hasPermission('employees.approvals.view')) return '/approval-hub';
     if (this.hasPermission('projects.view')) return '/projects';
     if (this.hasPermission('employees.self.view')) return '/leave/request';
-    if (this.hasPermission('employees.view')) return '/leave';
-    if (this.hasPermission('employees.view')) return '/employee-attendance';
-    if (this.hasPermission('employees.self.view')) return '/my-attendance';
+    if (this.hasPermission('attendance.self.view')) return '/my-attendance';
+    if (this.hasPermission('sessions.self.view')) return '/session-management';
+    if (this.hasPermission('attendance.team.view')) return '/employee-attendance';
+    if (this.hasPermission('timesheets.view')) return '/timesheets';
 
     return '/access-denied';
+  }
+
+  hasMenu(menuName: string): boolean {
+    const menus = this.currentUser()?.menus ?? [];
+    const norm = (v: string) =>
+      v
+        .toLowerCase()
+        .replace(/\bmanagement\b/g, '')
+        .replace(/[^a-z0-9]/g, '')
+        .replace(/s$/, '');
+    const target = norm(menuName);
+    return menus.some((m) => norm(m.menu_name) === target);
   }
 
   /**

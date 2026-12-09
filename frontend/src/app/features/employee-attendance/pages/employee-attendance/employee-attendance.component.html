@@ -89,9 +89,9 @@
       [showPagination]="true"
       [pageSize]="pageSize"
       [currentPage]="currentPage()"
-      [totalItems]="filteredRecords().length"
+      [totalItems]="totalItems()"
       itemLabel="users"
-      (pageChange)="currentPage.set($event)"
+      (pageChange)="onPageChange($event)"
     >
       <!-- Toolbar Right: Week Range Navigator -->
       <div table-actions class="week-navigator">

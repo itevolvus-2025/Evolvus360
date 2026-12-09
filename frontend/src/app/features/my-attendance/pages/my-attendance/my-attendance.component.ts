@@ -49,6 +49,7 @@ export class MyAttendanceComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadMonth();
+    this.attendanceService.loadMyCorrectionRequests().subscribe();
   }
 
   loadMonth(): void {
@@ -113,15 +114,29 @@ export class MyAttendanceComponent implements OnInit {
       return;
     }
 
-    this.attendanceService.submitCorrectionRequest({
-      correctDate: this.correctDate(),
-      startTime: this.startTime(),
-      endTime: this.endTime(),
-      reason: this.reason(),
-    });
-
-    this.closeCorrectionModal();
-    this.notification.show('Correction request submitted to approver.', 'success');
+    this.attendanceService
+      .submitCorrectionRequest({
+        correctDate: this.correctDate(),
+        startTime: this.startTime(),
+        endTime: this.endTime(),
+        reason: this.reason(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.closeCorrectionModal();
+          const approver = res.data?.approver || 'Project Manager';
+          this.notification.show(
+            `Correction request submitted to ${approver}.`,
+            'success'
+          );
+        },
+        error: (err) => {
+          this.notification.show(
+            err.message || 'Could not submit correction request.',
+            'error'
+          );
+        },
+      });
   }
 
   private toYearMonth(d: Date): string {

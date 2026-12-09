@@ -546,6 +546,39 @@ def get_upload_history(db: Session, *, limit: int = 50) -> list[dict]:
     return [_format_upload_log(row, uploader_names, tz) for row in rows]
 
 
+def get_upload_history_paginated(
+    db: Session,
+    *,
+    search: str | None = None,
+    page: int = 1,
+    page_size: int = 10,
+) -> dict:
+    """Return filtered and paginated Excel upload history logs from database."""
+    all_rows = get_upload_history(db, limit=500)
+    term = (search or "").strip().casefold()
+    if term:
+        all_rows = [
+            row
+            for row in all_rows
+            if term in (row.get("file_name") or "").casefold()
+            or term in (row.get("attendance_date_display") or "").casefold()
+            or term in (row.get("attendance_date") or "").casefold()
+            or term in (row.get("uploaded_at_display") or "").casefold()
+            or term in (row.get("uploaded_by_name") or "").casefold()
+        ]
+    total = len(all_rows)
+    start = max(0, (page - 1) * page_size)
+    items = all_rows[start : start + page_size]
+    total_pages = max(1, (total + page_size - 1) // page_size) if total else 1
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+    }
+
+
 def find_pending_attendance_dates(
     db: Session,
     *,

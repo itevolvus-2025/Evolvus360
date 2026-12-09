@@ -67,14 +67,21 @@
     <app-data-table
       title="Session History"
       subtitle="Recent work sessions merged into your daily attendance record"
-      [searchable]="false"
+      [searchable]="true"
+      searchPlaceholder="Search by date, location, or status..."
+      [searchQuery]="historySearch()"
+      (searchQueryChange)="onHistorySearchChange($event)"
       [showToolbar]="true"
-      [showPagination]="false"
-      [totalItems]="sessionService.sessionHistory().length"
+      [showPagination]="true"
+      [pageSize]="historyPageSize"
+      [currentPage]="historyPage()"
+      [totalItems]="sessionService.historyTotal()"
+      itemLabel="sessions"
+      (pageChange)="onHistoryPageChange($event)"
     >
       <div table-actions>
         <span class="sessions-count-pill">
-          {{ sessionService.sessionHistory().length }} sessions
+          {{ sessionService.historyTotal() }} sessions
         </span>
       </div>
 

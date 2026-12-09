@@ -26,6 +26,15 @@ export interface EmployeeWeeklyAttendance {
 
 interface WeeklyAttendanceResponse {
   week_start: string;
+  total?: number;
+  page?: number;
+  page_size?: number;
+  total_pages?: number;
+  summary?: {
+    total_employees: number;
+    present_today: number;
+    on_leave_or_absent: number;
+  };
   employees: {
     id: string;
     name: string;
@@ -35,6 +44,14 @@ interface WeeklyAttendanceResponse {
     designation: string;
     days: Record<string, string>;
   }[];
+}
+
+export interface PaginatedUploadHistoryResponse {
+  items: AttendanceUploadLogItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
 }
 
 export interface AttendanceImportResult {
@@ -130,8 +147,12 @@ export class EmployeeAttendanceService {
   private readonly pendingStatusUrl = `${this.baseUrl}/attendance/pending-upload-status`;
   private readonly sendPendingReminderUrl = `${this.baseUrl}/attendance/send-pending-upload-reminder`;
 
-  loadWeek(weekStart: string) {
-    return this.api.get<WeeklyAttendanceResponse>(this.url, { week_start: weekStart });
+  loadWeek(weekStart: string, params?: { search?: string; page?: number; pageSize?: number }) {
+    const query: Record<string, string | number> = { week_start: weekStart };
+    if (params?.search?.trim()) query['search'] = params.search.trim();
+    if (params?.page) query['page'] = params.page;
+    if (params?.pageSize) query['page_size'] = params.pageSize;
+    return this.api.get<WeeklyAttendanceResponse>(this.url, query);
   }
 
   loadEmployeeMonthly(employeeId: string, month: string) {
@@ -161,8 +182,13 @@ export class EmployeeAttendanceService {
     return this.api.post<AttendanceReminderSendResult>(this.sendReminderUrl, {});
   }
 
-  getUploadHistory(limit = 50) {
-    return this.api.get<AttendanceUploadLogItem[]>(this.uploadHistoryUrl, { limit });
+  getUploadHistory(params?: { search?: string; page?: number; pageSize?: number }) {
+    const query: Record<string, string | number> = {
+      page: params?.page ?? 1,
+      page_size: params?.pageSize ?? 10,
+    };
+    if (params?.search?.trim()) query['search'] = params.search.trim();
+    return this.api.get<PaginatedUploadHistoryResponse>(this.uploadHistoryUrl, query);
   }
 
   getPendingUploadStatus() {

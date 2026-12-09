@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { tap } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { environment } from '../../../../environments/environment';
 
@@ -85,63 +86,109 @@ export interface CorrectionRequestItem {
   endTime: string;
   reason: string;
   approver: string;
+  projectName?: string;
   submittedOn: string;
-  status: 'Pending Approval' | 'Approved' | 'Rejected';
+  status: 'Pending Approval' | 'Approved' | 'Rejected' | 'Withdrawn';
+  rawStatus?: string;
+  reviewRemarks?: string | null;
+  reviewedAt?: string | null;
+}
+
+export interface PaginatedMyCorrectionsResponse {
+  items: CorrectionRequestItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  summary: {
+    total: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+  };
 }
 
 @Injectable({ providedIn: 'root' })
 export class MyAttendanceService {
   private readonly api = inject(ApiService);
-  private readonly myUrl = `${environment.apiUrl.replace(/\/$/, '')}/attendance/my`;
+  private readonly baseUrl = environment.apiUrl.replace(/\/$/, '');
+  private readonly myUrl = `${this.baseUrl}/attendance/my`;
+  private readonly myCorrectionsUrl = `${this.baseUrl}/attendance/correction-requests/my`;
+  private readonly submitCorrectionUrl = `${this.baseUrl}/attendance/correction-requests`;
 
   loadMonth(month: string) {
     return this.api.get<MyAttendanceResponse>(this.myUrl, { month });
   }
 
   readonly correctionRequests = signal<CorrectionRequestItem[]>([]);
+  readonly correctionsTotal = signal(0);
+  readonly correctionsSummary = signal({ total: 0, pending: 0, approved: 0, rejected: 0 });
+  readonly correctionsLoading = signal(false);
+
+  loadMyCorrectionRequests(params?: {
+    search?: string;
+    status?: string;
+    page?: number;
+    pageSize?: number;
+  }) {
+    this.correctionsLoading.set(true);
+    const query: Record<string, string | number> = {
+      page: params?.page ?? 1,
+      page_size: params?.pageSize ?? 10,
+    };
+    if (params?.search?.trim()) query['search'] = params.search.trim();
+    if (params?.status && params.status !== 'All') query['status'] = params.status;
+    return this.api.get<PaginatedMyCorrectionsResponse>(this.myCorrectionsUrl, query).pipe(
+      tap({
+        next: (res) => {
+          const items = res.data?.items ?? [];
+          this.correctionRequests.set(items);
+          this.correctionsTotal.set(res.data?.total ?? items.length);
+          if (res.data?.summary) {
+            this.correctionsSummary.set(res.data.summary);
+          }
+          this.correctionsLoading.set(false);
+        },
+        error: () => {
+          this.correctionsLoading.set(false);
+        },
+      })
+    );
+  }
 
   submitCorrectionRequest(payload: {
     correctDate: string;
     startTime: string;
     endTime: string;
     reason: string;
-  }): void {
-    const newItem: CorrectionRequestItem = {
-      id: `CR-${Math.floor(402 + Math.random() * 500)}`,
-      correctDate: payload.correctDate,
-      displayDate: this.formatDisplayDate(payload.correctDate),
-      startTime: this.formatTime12h(payload.startTime),
-      endTime: this.formatTime12h(payload.endTime),
-      reason: payload.reason.trim(),
-      approver: 'Reporting Manager',
-      submittedOn: 'Today',
-      status: 'Pending Approval',
-    };
-    this.correctionRequests.update((list) => [newItem, ...list]);
+  }) {
+    return this.api
+      .post<CorrectionRequestItem>(this.submitCorrectionUrl, {
+        correct_date: payload.correctDate,
+        start_time: payload.startTime,
+        end_time: payload.endTime,
+        reason: payload.reason.trim(),
+      })
+      .pipe(
+        tap((res) => {
+          if (res.data) {
+            this.correctionRequests.update((list) => [res.data, ...list]);
+          }
+        })
+      );
   }
 
-  cancelCorrectionRequest(id: string): void {
-    this.correctionRequests.update((list) => list.filter((item) => item.id !== id));
-  }
-
-  private formatDisplayDate(iso: string): string {
-    const parts = iso.split('-').map(Number);
-    if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
-    const d = new Date(parts[0], parts[1] - 1, parts[2]);
-    return d.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  }
-
-  private formatTime12h(hhmm: string): string {
-    const [hStr, mStr] = hhmm.split(':');
-    const h = Number(hStr);
-    const m = Number(mStr);
-    if (Number.isNaN(h) || Number.isNaN(m)) return hhmm;
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    const hour12 = h % 12 === 0 ? 12 : h % 12;
-    return `${String(hour12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+  cancelCorrectionRequest(id: string) {
+    return this.api
+      .post<CorrectionRequestItem>(`${this.submitCorrectionUrl}/${id}/withdraw`, {})
+      .pipe(
+        tap((res) => {
+          if (res.data) {
+            this.correctionRequests.update((list) =>
+              list.map((item) => (item.id === id ? res.data : item))
+            );
+          }
+        })
+      );
   }
 }

@@ -33,9 +33,15 @@ export class EmployeeAttendanceComponent implements OnInit {
   readonly searchQuery = signal('');
   readonly currentPage = signal(1);
   readonly pageSize = 10;
+  readonly totalItems = signal(0);
   readonly isLoading = signal(false);
   readonly loadError = signal('');
   readonly records = signal<ReturnType<EmployeeAttendanceService['toRows']>>([]);
+  readonly serverSummary = signal<{
+    total_employees: number;
+    present_today: number;
+    on_leave_or_absent: number;
+  } | null>(null);
 
   readonly weekStart = signal<Date>(this.currentMonday());
 
@@ -59,18 +65,27 @@ export class EmployeeAttendanceComponent implements OnInit {
     const date = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
     this.isLoading.set(true);
     this.loadError.set('');
-    this.attendanceService.loadWeek(date).subscribe({
-      next: (response) => {
-        this.records.set(this.attendanceService.toRows(response.data));
-        this.currentPage.set(1);
-        this.isLoading.set(false);
-      },
-      error: (error) => {
-        this.records.set([]);
-        this.loadError.set(error.message || 'Could not load attendance.');
-        this.isLoading.set(false);
-      },
-    });
+    this.attendanceService
+      .loadWeek(date, {
+        search: this.searchQuery(),
+        page: this.currentPage(),
+        pageSize: this.pageSize,
+      })
+      .subscribe({
+        next: (response) => {
+          const rows = this.attendanceService.toRows(response.data);
+          this.records.set(rows);
+          this.totalItems.set(response.data.total ?? rows.length);
+          this.serverSummary.set(response.data.summary ?? null);
+          this.isLoading.set(false);
+        },
+        error: (error) => {
+          this.records.set([]);
+          this.totalItems.set(0);
+          this.loadError.set(error.message || 'Could not load attendance.');
+          this.isLoading.set(false);
+        },
+      });
   }
 
   readonly weekDayHeaders = computed<WeekDayHeader[]>(() => {
@@ -96,46 +111,18 @@ export class EmployeeAttendanceComponent implements OnInit {
     return `${this.formatWeekDate(start)} - ${this.formatWeekDate(end)}`;
   });
 
-  readonly filteredRecords = computed(() => {
-    const query = this.searchQuery().trim().toLowerCase();
-    const all = this.records();
-    if (!query) return all;
-    return all.filter((emp) =>
-      `${emp.name} ${emp.code} ${emp.biometricCode ?? ''} ${emp.role}`
-        .toLowerCase()
-        .includes(query)
-    );
-  });
+  readonly filteredRecords = computed(() => this.records());
 
-  readonly paginatedRecords = computed(() => {
-    const start = (this.currentPage() - 1) * this.pageSize;
-    return this.filteredRecords().slice(start, start + this.pageSize);
-  });
+  readonly paginatedRecords = computed(() => this.records());
 
-  readonly totalEmployeesCount = computed(() => this.records().length);
-  readonly presentTodayCount = computed(
-    () =>
-      this.records().filter(
-        (e) =>
-          e.days[this.todayIndex()] === 'Present' ||
-          e.days[this.todayIndex()] === 'Late'
-      ).length
+  readonly totalEmployeesCount = computed(
+    () => this.serverSummary()?.total_employees ?? 0
   );
-  readonly todayIndex = computed(() => {
-    const today = new Date();
-    const start = this.weekStart();
-    const index = Math.round(
-      (new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() -
-        start.getTime()) /
-        86400000
-    );
-    return index >= 0 && index < 7 ? index : -1;
-  });
+  readonly presentTodayCount = computed(
+    () => this.serverSummary()?.present_today ?? 0
+  );
   readonly onLeaveOrAbsentCount = computed(
-    () =>
-      this.records().filter((e) =>
-        e.days.some((d) => d === 'Absent' || d === 'Leave')
-      ).length
+    () => this.serverSummary()?.on_leave_or_absent ?? 0
   );
 
   shiftWeek(deltaWeeks: number): void {
@@ -144,12 +131,19 @@ export class EmployeeAttendanceComponent implements OnInit {
       next.setDate(curr.getDate() + deltaWeeks * 7);
       return next;
     });
+    this.currentPage.set(1);
     this.loadWeek();
   }
 
   onSearchChange(val: string): void {
     this.searchQuery.set(val);
     this.currentPage.set(1);
+    this.loadWeek();
+  }
+
+  onPageChange(page: number): void {
+    this.currentPage.set(page);
+    this.loadWeek();
   }
 
   triggerExcelUpload(): void {

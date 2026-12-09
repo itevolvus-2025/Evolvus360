@@ -1,6 +1,7 @@
 """Import all ORM models so Base.metadata is complete for Alembic."""
 
 from app.models.attendance import (
+    AttendanceCorrectionRequest,
     AttendancePunch,
     AttendanceUploadLog,
     DailyAttendance,
@@ -38,6 +39,7 @@ from app.models.project import (
 )
 
 __all__ = [
+    "AttendanceCorrectionRequest",
     "AttendancePunch",
     "AttendanceUploadLog",
     "DailyAttendance",

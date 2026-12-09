@@ -45,9 +45,9 @@
       [showPagination]="true"
       [pageSize]="pageSize"
       [currentPage]="currentPage()"
-      [totalItems]="filteredRequests().length"
+      [totalItems]="attendanceService.correctionsTotal()"
       itemLabel="requests"
-      (pageChange)="currentPage.set($event)"
+      (pageChange)="onPageChange($event)"
     >
       <div table-actions class="filter-dropdown-wrapper">
         <app-button
@@ -102,7 +102,7 @@
                 class="status-pill"
                 [class.status-pending]="item.status === 'Pending Approval'"
                 [class.status-approved]="item.status === 'Approved'"
-                [class.status-rejected]="item.status === 'Rejected'"
+                [class.status-rejected]="item.status === 'Rejected' || item.status === 'Withdrawn'"
               >
                 {{ item.status }}
               </span>
