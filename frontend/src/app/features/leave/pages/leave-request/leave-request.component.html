@@ -1,7 +1,10 @@
 <div class="leave-request-page">
-  <!-- 8 Leave Summary & KPI Cards (2 rows x 4 columns) -->
+  @if (leaveService.error()) {
+    <div class="leave-load-error" role="alert">{{ leaveService.error() }}</div>
+  }
+  <!-- Four dynamic leave summary cards -->
   <section class="leave-kpi-grid" aria-label="Leave summary cards">
-    @for (card of summaryCards; track card.key) {
+    @for (card of summaryCards(); track card.key) {
       <article class="leave-kpi-card">
         <div class="kpi-left">
           <div class="kpi-value-row">
@@ -22,7 +25,7 @@
     }
   </section>
 
-  <!-- Middle 2-Column Section: Upcoming Holidays & Leave Policy Rules -->
+  <!-- Policy and calendar details appear when configured by HR. -->
   <section class="info-panels-grid">
     <!-- Left Card: Upcoming Holidays -->
     <article class="info-card">
@@ -100,7 +103,7 @@
       [pageSize]="pageSize"
       [currentPage]="currentPage()"
       [totalItems]="filteredRequests().length"
-      itemLabel="users"
+      itemLabel="leave requests"
       (pageChange)="currentPage.set($event)"
     >
       <!-- Toolbar Right Filter Action using Common Button -->
@@ -154,7 +157,7 @@
                 [class.type-privilege]="req.leaveType === 'Privilege'"
                 [class.type-wfh]="req.leaveType === 'Work From Home'"
               >
-                {{ req.leaveType }}
+                {{ req.leaveType === 'Sick' ? 'Sick Leave (Unpaid)' : req.leaveType }}
               </span>
             </td>
 
@@ -199,23 +202,9 @@
                   >
                     <app-icon name="eye" [size]="17" color="#2563EB" />
                   </button>
-                } @else if (req.status === 'Approved') {
-                  <button
-                    type="button"
-                    class="table-action-icon-btn"
-                    title="View Application"
-                    (click)="viewRequest(req)"
-                  >
-                    <app-icon name="eye" [size]="17" color="#2563EB" />
-                  </button>
                 } @else {
-                  <button
-                    type="button"
-                    class="table-action-icon-btn"
-                    title="Re-apply Leave"
-                    (click)="reapplyLeave(req)"
-                  >
-                    <app-icon name="rotate-ccw" [size]="17" color="#2563EB" />
+                  <button type="button" class="table-action-icon-btn" title="View Application" (click)="viewRequest(req)">
+                    <app-icon name="eye" [size]="17" color="#2563EB" />
                   </button>
                 }
               </div>
@@ -224,7 +213,15 @@
         } @empty {
           <tr class="empty-row">
             <td colspan="5" class="empty-cell">
-              <p>No leave applications match the selected filter.</p>
+              @if (leaveService.loading()) {
+                <p>Loading your leave requestsâ€¦</p>
+              } @else if (leaveService.error()) {
+                <p>Leave requests could not be loaded. Please refresh or contact HR if the problem continues.</p>
+              } @else if (selectedStatusFilter() !== 'All') {
+                <p>No leave applications match the selected filter.</p>
+              } @else {
+                <p>You have not submitted any leave requests yet.</p>
+              }
             </td>
           </tr>
         }
@@ -247,7 +244,7 @@
           <div class="detail-grid">
             <div class="detail-field">
               <span class="detail-label">Leave Type</span>
-              <span class="detail-value">{{ req.leaveType }} Leave</span>
+              <span class="detail-value">{{ req.leaveType === 'Sick' ? 'Sick Leave (Unpaid)' : req.leaveType + ' Leave' }}</span>
             </div>
             <div class="detail-field">
               <span class="detail-label">Status</span>
@@ -267,6 +264,17 @@
             <span class="detail-label">Reason</span>
             <p class="detail-paragraph">{{ req.reason }}</p>
           </div>
+
+          <div class="detail-field">
+            <span class="detail-label">Approval Progress</span>
+            @if (req.status === 'Pending Approval' && req.pendingApproval) {
+              <p class="detail-paragraph">Pending with {{ req.pendingApproval.approver_name }} ({{ req.pendingApproval.approver_role }})</p>
+            }
+            @for (step of req.approvalHistory ?? []; track step.level + step.timestamp) {
+              <p class="detail-paragraph">{{step.approver_name}} ({{step.approver_role}}) · {{step.decision}} · {{step.timestamp}} @if (step.comments) { — {{step.comments}} }</p>
+            } @empty {
+              @if (req.status !== 'Pending Approval' || !req.pendingApproval) { <p class="detail-paragraph">No approval activity recorded.</p> }
+            }</div>
 
           @if (req.remarks) {
             <div class="detail-field">

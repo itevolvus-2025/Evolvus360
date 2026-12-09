@@ -3,6 +3,7 @@ import {
   Component,
   OnInit,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -16,6 +17,7 @@ import { LeaveService } from '../../data-access/leave.service';
 
 export type SessionTabType = 'full-day' | 'half-day' | 'wfh';
 export type HalfDayShiftType = 'morning' | 'evening';
+type LeaveTypeCode = 'CL' | 'PL' | 'SL';
 
 @Component({
   selector: 'app-leave-apply',
@@ -28,40 +30,61 @@ export type HalfDayShiftType = 'morning' | 'evening';
 export class LeaveApplyComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private readonly leaveService = inject(LeaveService);
+  readonly leaveService = inject(LeaveService);
   private readonly notification = inject(NotificationService);
 
   readonly activeTab = signal<SessionTabType>('full-day');
   readonly validationError = signal('');
+  readonly submitting = signal(false);
+  readonly minimumLeaveDate = (() => {
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+    return local.toISOString().slice(0, 10);
+  })();
 
+  constructor() {
+    this.leaveService.loadMine();
+    effect(() => {
+      if (this.leaveService.loading()) return;
+      const options = this.leaveTypeOptions();
+      if (!options.length) return;
+      const allowed = options.map((option) => option.value as LeaveTypeCode);
+      if (!allowed.includes(this.fullDayLeaveType())) this.fullDayLeaveType.set(allowed[0]);
+      if (!allowed.includes(this.halfDayLeaveType())) this.halfDayLeaveType.set(allowed[0]);
+    });
+  }
+
+  readonly fullDaySelectedBalance = computed(() =>
+    this.leaveService.balances().find((balance) => balance.leave_type === this.fullDayLeaveType())?.available ?? 0
+  );
+  readonly halfDaySelectedBalance = computed(() =>
+    this.leaveService.balances().find((balance) => balance.leave_type === this.halfDayLeaveType())?.available ?? 0
+  );
   // Tab 1: Full Day
-  readonly fullDayLeaveType = signal<'Casual' | 'Sick' | 'Privilege'>('Casual');
-  readonly fullDayFromDate = signal('2025-11-24');
-  readonly fullDayToDate = signal('2025-11-26');
-  readonly fullDayReason = signal('Attending scheduled personal family function.');
+  readonly fullDayLeaveType = signal<LeaveTypeCode>('CL');
+  readonly leaveTypeOptions = computed<DropdownOption[]>(() => this.leaveService.balances()
+    .filter((balance) => ['CL', 'PL'].includes(balance.leave_type))
+    .map((balance) => ({
+      label: ({ CL: 'Casual Leave (CL)', PL: 'Privilege Leave (PL)', SL: 'Sick Leave (SL)' } as Record<string, string>)[balance.leave_type],
+      value: balance.leave_type,
+    }))
+    .concat([{ label: 'Sick Leave (SL) · Unpaid', value: 'SL' }]));
+  readonly fullDayFromDate = signal('');
+  readonly fullDayToDate = signal('');
+  readonly fullDayReason = signal('');
 
-  readonly fullDayLeaveTypeOptions: DropdownOption[] = [
-    { label: 'Casual Leave (CL) — Available: 12 Days', value: 'Casual' },
-    { label: 'Sick Leave (SL) — Available: 08 Days', value: 'Sick' },
-    { label: 'Privilege Leave (PL) — Available: 14 Days', value: 'Privilege' },
-  ];
 
   // Tab 2: Half Day
-  readonly halfDayLeaveType = signal<'Casual' | 'Sick' | 'Privilege'>('Casual');
-  readonly halfDayDate = signal('2026-11-26');
+  readonly halfDayLeaveType = signal<LeaveTypeCode>('CL');
+  readonly halfDayDate = signal('');
   readonly selectedShift = signal<HalfDayShiftType>('morning');
-  readonly halfDayReason = signal('Attending scheduled personal family function.');
+  readonly halfDayReason = signal('');
 
-  readonly halfDayLeaveTypeOptions: DropdownOption[] = [
-    { label: 'Casual Leave (CL) — Available: 12.0 Days', value: 'Casual' },
-    { label: 'Sick Leave (SL) — Available: 08.0 Days', value: 'Sick' },
-    { label: 'Privilege Leave (PL) — Available: 14.0 Days', value: 'Privilege' },
-  ];
 
   // Tab 3: Work From Home
   readonly wfhRequestType = signal('full-day-wfh');
-  readonly wfhFromDate = signal('2026-11-19');
-  readonly wfhToDate = signal('2026-11-19');
+  readonly wfhFromDate = signal('');
+  readonly wfhToDate = signal('');
   readonly wfhLocation = signal('Primary Residence (Registered Home Address)');
   readonly wfhReason = signal('');
   readonly wfhAttachment = signal<File | null>(null);
@@ -77,6 +100,12 @@ export class LeaveApplyComponent implements OnInit {
   readonly fullDayWorkingDays = computed(() =>
     this.countWorkingDays(this.fullDayFromDate(), this.fullDayToDate())
   );
+  readonly fullDayDateError = computed(() => this.leaveDateError(
+    this.fullDayFromDate(), this.fullDayToDate(), this.fullDayWorkingDays(), this.fullDayLeaveType(),
+  ));
+  readonly halfDayDateError = computed(() => this.leaveDateError(
+    this.halfDayDate(), this.halfDayDate(), 0.5, this.halfDayLeaveType(),
+  ));
 
   readonly halfDayWeekdayText = computed(() => {
     const raw = this.halfDayDate();
@@ -116,12 +145,22 @@ export class LeaveApplyComponent implements OnInit {
 
   ngOnInit(): void {
     const prefillType = this.route.snapshot.queryParamMap.get('type');
-    if (prefillType === 'Casual' || prefillType === 'Sick' || prefillType === 'Privilege') {
-      this.fullDayLeaveType.set(prefillType);
-      this.halfDayLeaveType.set(prefillType);
+    if (prefillType === 'Casual' || prefillType === 'CL') {
+      this.fullDayLeaveType.set('CL');
+      this.halfDayLeaveType.set('CL');
+    } else if (prefillType === 'Privilege' || prefillType === 'PL') {
+      this.fullDayLeaveType.set('PL');
+      this.halfDayLeaveType.set('PL');
+    } else if (prefillType === 'Sick' || prefillType === 'Sick Leave' || prefillType === 'SL') {
+      this.fullDayLeaveType.set('SL');
+      this.halfDayLeaveType.set('SL');
     } else if (prefillType === 'Work From Home') {
       this.activeTab.set('wfh');
     }
+  }
+
+  leaveTypeLabel(type: LeaveTypeCode): string {
+    return ({ CL: 'Casual', PL: 'Privilege', SL: 'Sick' } as Record<LeaveTypeCode, string>)[type];
   }
 
   switchTab(tab: SessionTabType): void {
@@ -183,11 +222,14 @@ export class LeaveApplyComponent implements OnInit {
         this.notification.show('Please select start and end dates.', 'error');
         return;
       }
-      if (this.fullDayToDate() < this.fullDayFromDate()) {
-        this.notification.show('End date cannot be earlier than start date.', 'error');
+      if (this.fullDayDateError()) {
+        this.notification.show(this.fullDayDateError(), 'error');
         return;
       }
       const days = Math.max(1, this.fullDayWorkingDays());
+      this.submitToApi(this.fullDayLeaveType(), this.fullDayFromDate(), this.fullDayToDate(), days, false, this.fullDayReason());
+      return;
+      /*
       this.leaveService.addLeaveApplication({
         leaveType: this.fullDayLeaveType(),
         dateRange: this.formatDateRange(this.fullDayFromDate(), this.fullDayToDate()),
@@ -197,6 +239,7 @@ export class LeaveApplyComponent implements OnInit {
       });
       this.notification.show('Full day leave request submitted.', 'success');
       void this.router.navigateByUrl('/leave/request');
+      */
       return;
     }
 
@@ -205,7 +248,13 @@ export class LeaveApplyComponent implements OnInit {
         this.notification.show('Please select a date for your half-day leave.', 'error');
         return;
       }
-      const shiftLabel =
+      if (this.halfDayDateError()) {
+        this.notification.show(this.halfDayDateError(), 'error');
+        return;
+      }
+      this.submitToApi(this.halfDayLeaveType(), this.halfDayDate(), this.halfDayDate(), 0.5, true, this.halfDayReason(), this.selectedShift());
+      return;
+      /* const shiftLabel =
         this.selectedShift() === 'morning' ? 'Morning Shift (First Half)' : 'Evening Shift (Second Half)';
       this.leaveService.addLeaveApplication({
         leaveType: this.halfDayLeaveType(),
@@ -216,6 +265,7 @@ export class LeaveApplyComponent implements OnInit {
       });
       this.notification.show('Half day leave request submitted.', 'success');
       void this.router.navigateByUrl('/leave/request');
+      */
       return;
     }
 
@@ -235,6 +285,9 @@ export class LeaveApplyComponent implements OnInit {
     }
 
     const days = Math.max(1, this.wfhWorkingDays());
+    this.validationError.set('Work From Home uses the work arrangement request flow.');
+    return;
+    /*
     const typeLabel =
       this.wfhTypeOptions.find((o) => o.value === this.wfhRequestType())?.label ||
       'Work From Home (Full Day)';
@@ -248,6 +301,36 @@ export class LeaveApplyComponent implements OnInit {
     });
     this.notification.show('Work From Home request submitted.', 'success');
     void this.router.navigateByUrl('/leave/request');
+    */
+  }
+
+  private submitToApi(type: string, from: string, to: string, days: number, halfDay: boolean, reason: string, shift?: HalfDayShiftType): void {
+    if (!reason.trim()) { this.validationError.set('Please provide a reason for your leave.'); this.notification.show('Please provide a reason for your leave.', 'error'); return; }
+    this.submitting.set(true);
+    this.leaveService.submit({leave_type:type, from_date:from, to_date:to, days, half_day:halfDay, half_day_shift:halfDay && shift ? shift.toUpperCase() as 'MORNING' | 'EVENING' : undefined, reason:reason.trim()}, (ok, errorMessage) => {
+      this.submitting.set(false);
+      if (!ok) { this.validationError.set(errorMessage || 'Unable to submit leave request.'); this.notification.show(errorMessage || 'Unable to submit leave request.', 'error'); return; }
+      this.notification.show('Leave request submitted for approval.', 'success');
+      void this.router.navigateByUrl('/leave/request');
+    });
+  }
+
+  private leaveDateError(from: string, to: string, days: number, type: LeaveTypeCode): string {
+    if (!from || !to) return '';
+    if (from <= this.minimumLeaveDate || to <= this.minimumLeaveDate) {
+      return 'Leave dates must be after today. Select a future date.';
+    }
+    if (to < from) return 'End date cannot be earlier than start date.';
+    if (type === 'SL' || days === 0.5) return '';
+    const notice = days >= 2 ? 6 : 3;
+    const start = this.parseIsoDate(from);
+    const today = this.parseIsoDate(this.minimumLeaveDate);
+    if (start && today && Math.round((start.getTime() - today.getTime()) / 86_400_000) < notice) {
+      return days >= 2
+        ? 'Leave requests for 2 or more days need at least 6 days’ notice.'
+        : 'One-day leave requests need at least 3 days’ notice.';
+    }
+    return '';
   }
 
   private parseIsoDate(iso: string): Date | null {

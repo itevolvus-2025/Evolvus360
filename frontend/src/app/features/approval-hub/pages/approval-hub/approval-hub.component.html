@@ -362,6 +362,10 @@
     </div>
   </section>
 
+  @if (approvalService.leaveApprovalError()) {
+    <p class="approval-load-error" role="alert">Leave approvals could not be loaded: {{ approvalService.leaveApprovalError() }}</p>
+  }
+
   <!-- Requests Stream List Section -->
   <section class="requests-feed" aria-label="Approval Requests List">
     @for (item of filteredItems(); track item.id) {
@@ -401,7 +405,7 @@
         </div>
 
         <div class="meta-col">
-          <span class="meta-col-label">ASSIGNED ROLE</span>
+          <span class="meta-col-label">{{ item.type === 'LEAVES & TIME-OFF' ? 'REQUESTED LEAVE' : 'ASSIGNED ROLE' }}</span>
           <span class="role-pill-badge">{{ item.assignedRole }}</span>
         </div>
 
@@ -417,6 +421,10 @@
 
       <!-- Bottom Right: Resend Mail (if Rejected or Pending) & View Request Action Button -->
       <div class="request-actions-row">
+        @if (item.type === 'LEAVES & TIME-OFF' && item.status === 'Pending') {
+          <button type="button" class="btn-view-request" (click)="approvalService.authorize(item.id)">Approve Leave</button>
+          <button type="button" class="btn-resend-mail-hub" (click)="approvalService.reject(item.id, 'Rejected by approver')">Reject</button>
+        } @else if (item.type !== 'LEAVES & TIME-OFF') {
         @if (item.status === 'Rejected' || item.status === 'Pending') {
           <button type="button" class="btn-resend-mail-hub" (click)="sendInvitation(item)"
             title="Resend onboarding invitation email to candidate">
@@ -428,6 +436,7 @@
           title="View Request and review submitted details">
           View Request
         </button>
+        }
       </div>
     </article>
     } @empty {

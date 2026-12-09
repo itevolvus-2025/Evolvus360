@@ -236,6 +236,8 @@ def merge_daily_attendance(
     )
     if existing_daily is not None and existing_daily.manual_override:
         return existing_daily
+    if existing_daily is not None and existing_daily.finalized_at is not None:
+        return existing_daily
 
     # Recover preserved biometric base snapshot if present
     history = list(existing_daily.adjustment_history or []) if existing_daily else []

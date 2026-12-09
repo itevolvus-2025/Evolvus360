@@ -167,6 +167,17 @@ def seed_master_data(connection: Connection) -> dict[str, int]:
         )
         inserted["role_permissions"] += res.rowcount or 0
 
+    # Retain row-level manager scoping for approvals, but keep employee
+    # approval-capable roles authorized to call the assigned-requests endpoint.
+    connection.execute(
+        text(
+            "DELETE FROM public.role_permissions rp USING public.roles r, public.permissions p "
+            "WHERE rp.role_id = r.id AND rp.permission_id = p.id "
+            "AND upper(r.role_code) = 'EMPLOYEE' "
+            "AND p.permission_code = 'employees.view'"
+        )
+    )
+
     for row in seed.get("role_menus", []):
         res = connection.execute(
             text(

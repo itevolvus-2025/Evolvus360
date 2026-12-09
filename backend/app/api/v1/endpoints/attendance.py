@@ -15,6 +15,8 @@ from app.models.attendance import AttendancePunch, DailyAttendance
 from app.models.hrms import EmployeeEmploymentDetails, User
 from app.schemas.auth import ApiResponse
 from app.services.attendance_import_service import (
+    correct_finalized_attendance as save_attendance_correction,
+    finalize_attendance as finalize_attendance_service,
     import_parsed_attendance,
     parse_attendance_workbook,
     read_xlsx_upload,
@@ -410,6 +412,34 @@ def import_attendance_excel(
             **summary,
         },
     )
+
+
+@router.post("/finalize", response_model=ApiResponse[dict])
+def finalize_attendance(
+    db: Db,
+    user: Manager,
+    from_date: date = Query(),
+    to_date: date = Query(),
+    employee_id: UUID | None = None,
+):
+    """Approve and finalize calculated attendance for a date range."""
+    require_hr_or_admin(user)
+    if to_date < from_date:
+        raise HTTPException(422, "End date must be on or after start date")
+    return success_response("Attendance finalized", {"finalized_count": finalize_attendance_service(db, user, from_date, to_date, employee_id)})
+
+
+@router.post("/{attendance_id}/correction", response_model=ApiResponse[dict])
+def correct_finalized_attendance(
+    attendance_id: int,
+    payload: dict,
+    db: Db,
+    user: Manager,
+):
+    """Apply an audited HR correction and reset approval for re-finalization."""
+    require_hr_or_admin(user)
+    result = save_attendance_correction(db, attendance_id, user, payload)
+    return success_response("Attendance correction saved; record requires re-finalization", result)
 
 
 @router.post("/public-import", response_model=ApiResponse[dict])

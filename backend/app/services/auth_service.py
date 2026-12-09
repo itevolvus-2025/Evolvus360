@@ -237,6 +237,18 @@ def _user_payload(user: User, db: Session) -> dict:
         if role_ids and execute is not None
         else []
     )
+    # Super Admin access must not disappear because of stale/missing legacy
+    # RoleMenu rows. Preserve explicitly assigned menus and always include the
+    # leave manager menu for roles with the admin permission.
+    menu_items = {row[1]: {"id": str(row[0]), "menu_name": row[1], "seq_no": row[2]} for row in menu_rows}
+    if "leave.admin.view" in permission_codes:
+        leave_menu = db.scalar(select(Menu).where(func.lower(Menu.menu_name) == "leave management"))
+        if leave_menu is not None:
+            menu_items[leave_menu.menu_name] = {
+                "id": str(leave_menu.id),
+                "menu_name": leave_menu.menu_name,
+                "seq_no": leave_menu.seq_no,
+            }
     return {
         "user": {
             "id": str(user.id),
@@ -249,14 +261,7 @@ def _user_payload(user: User, db: Session) -> dict:
             ],
         },
         "permissions": permission_codes,
-        "menus": [
-            {
-                "id": str(menu.id),
-                "menu_name": menu.menu_name,
-                "seq_no": menu.seq_no,
-            }
-            for menu in menu_rows
-        ],
+        "menus": sorted(menu_items.values(), key=lambda menu: (menu["seq_no"], menu["menu_name"])),
     }
 
 

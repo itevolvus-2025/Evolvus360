@@ -18,6 +18,16 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    if op.get_context().as_sql:
+        # Data migrations cannot inspect rows while producing offline SQL. Emit
+        # equivalent PostgreSQL set-based SQL so offline scripts remain usable.
+        op.execute("""
+            UPDATE public.roles
+            SET permissions = COALESCE(permissions, '[]'::jsonb) || '[\"Session Management\"]'::jsonb
+            WHERE NOT is_deleted
+              AND NOT COALESCE(permissions, '[]'::jsonb) ? 'Session Management'
+        """)
+        return
     bind = op.get_bind()
     roles_table = sa.table(
         "roles",
@@ -42,6 +52,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_context().as_sql:
+        op.execute("""
+            UPDATE public.roles
+            SET permissions = COALESCE(permissions, '[]'::jsonb) - 'Session Management'
+        """)
+        return
     bind = op.get_bind()
     roles_table = sa.table(
         "roles",

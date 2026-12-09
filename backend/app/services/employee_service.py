@@ -402,6 +402,9 @@ def create_employee(db: Session, actor: User, payload: object) -> dict:
         )
         db.add(employee)
         db.flush()
+        from app.services.leave_service import initialize_employee_balances
+
+        initialize_employee_balances(db, employee)
         settings = get_settings()
         db.add(
             OnboardingInvitation(

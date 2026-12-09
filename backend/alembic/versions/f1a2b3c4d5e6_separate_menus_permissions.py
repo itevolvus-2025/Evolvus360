@@ -89,6 +89,14 @@ LEGACY_ROLE_MENUS = {
 
 def upgrade() -> None:
     connection = op.get_bind()
+    if op.get_context().as_sql:
+        for name, sequence in MENUS:
+            connection.execute(sa.text("INSERT INTO public.menus (id, menu_name, menu_icon_svg, seq_no) VALUES (gen_random_uuid(), :name, '<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>', :seq) ON CONFLICT (menu_name) DO UPDATE SET seq_no=EXCLUDED.seq_no"), {"name": name, "seq": sequence})
+        connection.execute(sa.text("UPDATE public.roles r SET permissions = COALESCE((SELECT jsonb_agg(DISTINCT p.permission_code) FROM public.permissions p WHERE p.is_active AND NOT p.is_deleted AND (upper(r.role_code) IN ('SUPER_ADMIN','SUPERADMIN','SUPER_ADMINISTRATOR','SYSTEM_ADMIN','ADMIN') OR p.permission_code = ANY(ARRAY(SELECT jsonb_array_elements_text(COALESCE(r.permissions,'[]'::jsonb)))) OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(r.permissions,'[]'::jsonb)) v WHERE v.value = ANY(CASE WHEN p.permission_code='reports.view' THEN ARRAY['Dashboard'] WHEN p.permission_code='employees.view' THEN ARRAY['User Management','Leave Management','Attendance Management','Employee Attendance'] WHEN p.permission_code='employees.self.view' THEN ARRAY['Leave Request','My Attendance','Session Management'] WHEN p.permission_code='projects.view' THEN ARRAY['Project'] ELSE ARRAY[]::text[] END))), '[]'::jsonb)"))
+        connection.execute(sa.text("DELETE FROM public.role_permissions"))
+        connection.execute(sa.text("INSERT INTO public.role_permissions (id,role_id,permission_id) SELECT gen_random_uuid(),r.id,p.id FROM public.roles r CROSS JOIN public.permissions p WHERE p.is_active AND NOT p.is_deleted AND p.permission_code = ANY(ARRAY(SELECT jsonb_array_elements_text(COALESCE(r.permissions,'[]'::jsonb))))"))
+        connection.execute(sa.text("INSERT INTO public.role_menus (id,role_id,menu_id) SELECT gen_random_uuid(),r.id,m.id FROM public.roles r CROSS JOIN public.menus m WHERE upper(r.role_code) IN ('SUPER_ADMIN','SUPERADMIN','SUPER_ADMINISTRATOR','SYSTEM_ADMIN','ADMIN') AND r.is_active AND NOT r.is_deleted ON CONFLICT (role_id,menu_id) DO NOTHING"))
+        return
     for name, sequence in MENUS:
         connection.execute(
             sa.text("""

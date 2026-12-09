@@ -50,6 +50,24 @@ def _is_hr_or_admin(role_code: str | None, role_name: str | None) -> bool:
 
 
 def upgrade() -> None:
+    if op.get_context().as_sql:
+        op.execute("""
+            INSERT INTO public.permissions (id, permission_code, permission_name, module_name, description, is_active, is_deleted)
+            VALUES (gen_random_uuid(),'projects.view','View projects','projects','View projects, managers, and members',true,false),
+                   (gen_random_uuid(),'projects.manage','Manage projects','projects','Create projects and manage project teams',true,false)
+            ON CONFLICT (permission_code) DO NOTHING
+        """)
+        op.execute("""
+            INSERT INTO public.role_permissions (id, role_id, permission_id)
+            SELECT gen_random_uuid(), r.id, p.id FROM public.roles r CROSS JOIN public.permissions p
+            WHERE p.permission_code IN ('projects.view','projects.manage') AND NOT p.is_deleted
+              AND r.is_active AND NOT r.is_deleted
+              AND (upper(trim(r.role_code)) IN ('HR','HR_MANAGER','HR_ADMIN','HR_LEAD','HR_GENERALIST','HR_OPERATIONS','SUPER_ADMIN','SUPERADMIN','SUPER_ADMINISTRATOR','SYSTEM_ADMIN','ADMIN')
+                OR lower(r.role_name) LIKE '%hr%' OR lower(r.role_name) LIKE '%human resource%' OR lower(r.role_name) LIKE '%super admin%' OR lower(r.role_name) LIKE '%superadmin%')
+            ON CONFLICT (role_id, permission_id) DO NOTHING
+        """)
+        op.execute("UPDATE public.roles SET permissions = COALESCE(permissions, '[]'::jsonb) || '[\"Project\"]'::jsonb WHERE NOT is_deleted AND (upper(trim(role_code)) IN ('HR','HR_MANAGER','HR_ADMIN','HR_LEAD','HR_GENERALIST','HR_OPERATIONS','SUPER_ADMIN','SUPERADMIN','SUPER_ADMINISTRATOR','SYSTEM_ADMIN','ADMIN') OR lower(role_name) LIKE '%hr%' OR lower(role_name) LIKE '%human resource%' OR lower(role_name) LIKE '%super admin%' OR lower(role_name) LIKE '%superadmin%') AND NOT COALESCE(permissions, '[]'::jsonb) ? 'Project'")
+        return
     bind = op.get_bind()
 
     permissions_table = sa.table(
@@ -145,6 +163,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_context().as_sql:
+        op.execute("DELETE FROM public.role_permissions rp USING public.permissions p, public.roles r WHERE rp.permission_id=p.id AND rp.role_id=r.id AND p.permission_code IN ('projects.view','projects.manage') AND (upper(trim(r.role_code)) IN ('HR','HR_MANAGER','HR_ADMIN','HR_LEAD','HR_GENERALIST','HR_OPERATIONS','SUPER_ADMIN','SUPERADMIN','SUPER_ADMINISTRATOR','SYSTEM_ADMIN','ADMIN') OR lower(r.role_name) LIKE '%hr%' OR lower(r.role_name) LIKE '%human resource%' OR lower(r.role_name) LIKE '%super admin%' OR lower(r.role_name) LIKE '%superadmin%')")
+        op.execute("DELETE FROM public.permissions WHERE permission_code IN ('projects.view','projects.manage')")
+        return
     bind = op.get_bind()
     permissions_table = sa.table(
         "permissions",

@@ -7,10 +7,12 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
 import { ButtonComponent } from '../../../../shared/ui/button/button.component';
 import { DataTableComponent } from '../../../../shared/ui/data-table';
 import { NotificationService } from '../../../../core/services/notification.service';
+import { LeaveEmployeeBalanceDto, LeaveService } from '../../data-access/leave.service';
 
 export type LeaveScheduleTab = 'All' | 'Full Day' | 'Half Day' | 'Work From Home';
 export type LeaveMgmtStatus = 'Approved' | 'Pending' | 'Rejected';
@@ -47,27 +49,111 @@ export interface LeaveMgmtKpiCard {
   icon: string;
 }
 
+interface LeavePolicyForm {
+  financial_year_start: string; financial_year_end: string; effective_date: string;
+  active: boolean; leave_types: string[]; cl_annual_entitlement: number;
+  pl_eligibility_months: number; pl_working_days_per_credit: number;
+  max_continuous_days: number | null; advance_notice_days: number | null;
+  post_facto_deadline_days: number | null; cl_carry_forward: boolean;
+  pl_carry_forward_days: number | null; encashment_allowed: boolean;
+  encashment_approval_required: boolean; lop_allowance_days: number | null;
+  employee_categories: string[]; settings: Record<string, unknown>; change_reason: string;
+}
+
 @Component({
   selector: 'app-leave',
   standalone: true,
-  imports: [CommonModule, IconComponent, ButtonComponent, DataTableComponent],
+  imports: [CommonModule, FormsModule, IconComponent, ButtonComponent, DataTableComponent],
   templateUrl: './leave.component.html',
   styleUrl: './leave.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LeaveComponent {
   private readonly notification = inject(NotificationService);
+  readonly leaveService = inject(LeaveService);
+  constructor() { this.leaveService.loadAdmin(); }
+  readonly employeeBalances = this.leaveService.employeeBalances;
+  readonly employeeSearch = signal('');
+  readonly balancePage = signal(1);
+  readonly selectedEmployee = signal('');
+  readonly leaveTypeFilter = signal('');
+  readonly dateFromFilter = signal('');
+  readonly dateToFilter = signal('');
+  selectEmployee(id: string): void { this.selectedEmployee.set(id); this.setTab('All'); }
+  filterEmployees(): void { this.balancePage.set(1); this.leaveService.loadEmployeeBalances(this.employeeSearch(), "", 1); }
+  changeBalancePage(page: number): void { if(page < 1) return; this.balancePage.set(page); this.leaveService.loadEmployeeBalances(this.employeeSearch(), "", page); }
 
-  // Top 4 KPI Cards (Matching Design)
-  readonly kpiCards: LeaveMgmtKpiCard[] = [
-    { key: 'total', count: '6', label: 'Total On Leave', icon: 'users' },
-    { key: 'annual', count: '3', label: 'Annual Leave', icon: 'calendar' },
-    { key: 'sick', count: '3', label: 'Sick Leave', icon: 'face-smile' },
-    { key: 'other', count: '3', label: 'Other Leave', icon: 'briefcase' },
+  readonly showAdjustmentForm = signal(false);
+  readonly adjustmentEmployee = signal<LeaveEmployeeBalanceDto | null>(null);
+  readonly adjustmentType = signal('CL');
+  readonly adjustmentAction = signal<'CREDIT' | 'DEBIT' | 'CORRECTION'>('CREDIT');
+  readonly adjustmentAmount = signal<number | null>(null);
+  readonly adjustmentReason = signal('');
+  readonly adjustmentSaving = signal(false);
+
+  openAdjustment(employee: LeaveEmployeeBalanceDto): void {
+    this.adjustmentEmployee.set(employee);
+    this.adjustmentType.set('CL');
+    this.adjustmentAction.set('CREDIT');
+    this.adjustmentAmount.set(null);
+    this.adjustmentReason.set('');
+    this.leaveService.loadAdjustmentHistory(employee.employee_id);
+    this.showAdjustmentForm.set(true);
+  }
+
+  closeAdjustment(): void { this.showAdjustmentForm.set(false); this.adjustmentEmployee.set(null); }
+
+  saveAdjustment(): void {
+    const employee = this.adjustmentEmployee();
+    const amount = this.adjustmentAmount();
+    const reason = this.adjustmentReason().trim();
+    if (!employee || !amount || amount <= 0 || !reason || this.adjustmentSaving()) return;
+    this.adjustmentSaving.set(true);
+    this.leaveService.adjustBalance({
+      employee_id: employee.employee_id,
+      leave_type: this.adjustmentType(),
+      amount,
+      adjustment_type: this.adjustmentAction(),
+      reason,
+      idempotency_key: globalThis.crypto.randomUUID(),
+    }, ok => {
+      this.adjustmentSaving.set(false);
+      if (!ok) { this.notification.show('Unable to adjust leave balance.', 'error'); return; }
+      this.notification.show('Leave balance updated.', 'success');
+      this.adjustmentAmount.set(null);
+      this.adjustmentReason.set('');
+    });
+  }
+  // KPI cards retain the approved card component and visual tokens.
+  readonly kpiCardConfig: LeaveMgmtKpiCard[] = [
+    { key: 'total', count: '', label: 'Total Leave Requests', icon: 'users' },
+    { key: 'pending', count: '', label: 'Pending Requests', icon: 'calendar' },
+    { key: 'approved', count: '', label: 'Approved Leaves', icon: 'face-smile' },
+    { key: 'rejected', count: '', label: 'Rejected Leaves', icon: 'briefcase' },
   ];
+  readonly kpiCards = computed(() => {
+    const s = this.leaveService.statistics();
+    return [
+      {...this.kpiCardConfig[0], count: String(s.total)},
+      {...this.kpiCardConfig[1], count: String(s.pending)},
+      {...this.kpiCardConfig[2], count: String(s.approved)},
+      {...this.kpiCardConfig[3], count: String(s.rejected)},
+    ];
+  });
 
   // Dummy Leave Activity Records (Matching Screenshots)
-  readonly records = signal<LeaveActivityRecord[]>([
+  readonly records = computed<LeaveActivityRecord[]>(() => this.leaveService.adminRequests().map((row, i) => ({
+    id: row.id, employeeName: row.employee_name, employeeCode: row.employee_code,
+    initials: row.employee_name.split(/\s+/).map(x => x[0] ?? '').join('').slice(0, 2),
+    designation: '', department: row.department, avatarBg: i % 2 ? '#EFF6FF' : '#F1F5F9', avatarColor: '#475569',
+    leaveType: row.leave_type === 'SL' ? 'Sick Leave (Unpaid)' : row.leave_type, schedule: row.half_day ? 'Half Day' : 'Full Day',
+    submitDate: row.applied_at.slice(0, 10), submittedAt: `Submitted ${row.applied_at.slice(0, 10)}`,
+    period: row.from_date === row.to_date ? row.from_date : `${row.from_date} – ${row.to_date}`,
+    returnDate: row.to_date, duration: `${row.days} Days`, durationWorkingDays: `${row.days} Working Days`,
+    reason: row.reason, status: row.status === 'APPROVED' ? 'Approved' : row.status === 'REJECTED' ? 'Rejected' : 'Pending',
+  })));
+  /*
+  readonly legacyRecords = signal<LeaveActivityRecord[]>([
     {
       id: 'LA-201',
       employeeName: 'Lina Armand',
@@ -90,7 +176,7 @@ export class LeaveComponent {
       status: 'Approved',
       attachment: {
         fileName: 'Medical_Consultation_Certificate.pdf',
-        meta: '1.4 MB • St. Jude Medical Clinic • Digitally signed',
+        meta: '1.4 MB â€¢ St. Jude Medical Clinic â€¢ Digitally signed',
       },
     },
     {
@@ -115,7 +201,7 @@ export class LeaveComponent {
       status: 'Pending',
       attachment: {
         fileName: 'Handover_Checklist_EMP0115.pdf',
-        meta: '420 KB • Signed by Team Lead',
+        meta: '420 KB â€¢ Signed by Team Lead',
       },
     },
     {
@@ -179,6 +265,7 @@ export class LeaveComponent {
       status: 'Rejected',
     },
   ]);
+  */
 
   // Filter / Search / Pagination state
   readonly activeTab = signal<LeaveScheduleTab>('All');
@@ -196,6 +283,43 @@ export class LeaveComponent {
 
   // Details Modal state
   readonly selectedApplication = signal<LeaveActivityRecord | null>(null);
+  readonly showPolicyForm = signal(false);
+  readonly policyForm = signal<LeavePolicyForm>({financial_year_start:'', financial_year_end:'', effective_date:'', active:true, leave_types:['CL','PL'], cl_annual_entitlement:8, pl_eligibility_months:11, pl_working_days_per_credit:20, max_continuous_days:3, advance_notice_days:null, post_facto_deadline_days:3, cl_carry_forward:false, pl_carry_forward_days:null, encashment_allowed:false, encashment_approval_required:true, lop_allowance_days:null, employee_categories:['PERMANENT','TEMPORARY'], settings:{}, change_reason:''});
+
+  togglePolicyLeaveType(type: string, enabled: boolean): void {
+    const current = this.policyForm().leave_types;
+    this.updatePolicyField('leave_types', enabled ? [...new Set([...current, type])] : current.filter((item) => item !== type));
+  }
+
+  updatePolicyField<K extends keyof LeavePolicyForm>(field: K, value: LeavePolicyForm[K]): void {
+    this.policyForm.update(policy => ({...policy, [field]: value}));
+  }
+
+  openPolicyForm(): void {
+    const existing = this.leaveService.policies().find(policy => policy.active) ?? this.leaveService.policies()[0];
+    if (existing) {
+      this.policyForm.update(form => ({ ...form, ...existing, change_reason: '' }));
+    } else {
+      const year = new Date().getFullYear();
+      this.policyForm.update(form => ({ ...form, financial_year_start: `${year}-04-01`, financial_year_end: `${year + 1}-03-31`, effective_date: `${year}-04-01` }));
+    }
+    this.showPolicyForm.set(true);
+  }
+  savePolicy(): void {
+    const policy = this.policyForm();
+    if (!policy.financial_year_start || !policy.financial_year_end || !policy.effective_date) {
+      this.notification.show('Enter financial year dates and effective date.', 'error');
+      return;
+    }
+    if (policy.financial_year_end <= policy.financial_year_start || policy.effective_date < policy.financial_year_start || policy.effective_date > policy.financial_year_end) {
+      this.notification.show('Check the financial year and effective date.', 'error');
+      return;
+    }
+    this.leaveService.savePolicy(this.policyForm(), ok => {
+      if (!ok) { this.notification.show('Unable to save leave policy.', 'error'); return; }
+      this.notification.show('Leave policy version created.', 'success'); this.showPolicyForm.set(false);
+    });
+  }
 
   // Tab counts
   readonly allCount = computed(() => this.records().length);
@@ -216,6 +340,12 @@ export class LeaveComponent {
     const query = this.searchQuery().trim().toLowerCase();
 
     return this.records().filter((item) => {
+      const selectedEmployeeId = this.selectedEmployee();
+      if (selectedEmployeeId && this.leaveService.adminRequests().find(r => r.id === item.id)?.employee_id !== selectedEmployeeId) return false;
+      if (this.leaveTypeFilter() && item.leaveType !== this.leaveTypeFilter()) return false;
+      const request = this.leaveService.adminRequests().find(r => r.id === item.id);
+      if (this.dateFromFilter() && (request?.from_date ?? '') < this.dateFromFilter()) return false;
+      if (this.dateToFilter() && (request?.to_date ?? '') > this.dateToFilter()) return false;
       if (tab !== 'All' && item.schedule !== tab) return false;
       if (status !== 'All' && item.status !== status) return false;
       if (query) {
@@ -295,8 +425,6 @@ export class LeaveComponent {
   }
 
   private updateApplicationStatus(id: string, status: LeaveMgmtStatus): void {
-    this.records.update((list) =>
-      list.map((item) => (item.id === id ? { ...item, status } : item))
-    );
+    this.notification.show(`Request actions are handled through Approval Hub.`, 'info');
   }
 }

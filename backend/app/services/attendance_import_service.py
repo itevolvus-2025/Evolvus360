@@ -24,6 +24,57 @@ MAX_XLSX_BYTES = 10_000_000
 MAX_XLSX_ROWS = 50_000
 
 
+def finalize_attendance(db: Session, user: User, from_date: date, to_date: date, employee_id: UUID | None = None) -> int:
+    from app.models.attendance import DailyAttendance
+    from sqlalchemy import select
+
+    query = select(DailyAttendance).where(
+        DailyAttendance.work_date >= from_date,
+        DailyAttendance.work_date <= to_date,
+        DailyAttendance.finalized_at.is_(None),
+        DailyAttendance.status.in_(["present", "absent", "half_day", "late", "on_leave", "holiday", "week_off"]),
+    )
+    if employee_id:
+        query = query.where(DailyAttendance.employee_id == employee_id)
+    rows = db.scalars(query.with_for_update()).all()
+    finalized_at = datetime.now(UTC)
+    for row in rows:
+        row.approved_by_user_id = user.id
+        row.approved_at = finalized_at
+        row.finalized_by_user_id = user.id
+        row.finalized_at = finalized_at
+        row.adjustment_history = [*(row.adjustment_history or []), {"kind": "finalized", "actor_user_id": str(user.id), "timestamp": finalized_at.isoformat()}]
+    db.commit()
+    return len(rows)
+
+
+def correct_finalized_attendance(db: Session, attendance_id: int, user: User, payload: dict) -> dict:
+    from app.models.attendance import DailyAttendance
+    from sqlalchemy import select
+
+    reason = str(payload.get("reason", "")).strip()
+    if not reason:
+        raise HTTPException(422, "Correction reason is required")
+    row = db.scalar(select(DailyAttendance).where(DailyAttendance.id == attendance_id).with_for_update())
+    if row is None:
+        raise HTTPException(404, "Attendance record not found")
+    before = {"status": row.status, "worked_minutes": row.worked_minutes, "first_in": row.first_in.isoformat() if row.first_in else None, "last_out": row.last_out.isoformat() if row.last_out else None}
+    if "status" in payload:
+        if payload["status"] not in {"present", "absent", "half_day", "late", "on_leave", "holiday", "week_off", "incomplete"}:
+            raise HTTPException(422, "Invalid attendance status")
+        row.status = payload["status"]
+    if "worked_minutes" in payload:
+        minutes = int(payload["worked_minutes"])
+        if minutes < 0:
+            raise HTTPException(422, "Worked minutes cannot be negative")
+        row.worked_minutes = minutes
+    row.adjustment_history = [*(row.adjustment_history or []), {"kind": "authorized_correction", "actor_user_id": str(user.id), "timestamp": datetime.now(UTC).isoformat(), "reason": reason, "before": before}]
+    row.approved_by_user_id = row.approved_at = None
+    row.finalized_by_user_id = row.finalized_at = None
+    db.commit()
+    return {"id": row.id, "status": row.status}
+
+
 def read_xlsx_upload(file: UploadFile) -> bytes:
     """Validate .xlsx extension, read bounded bytes, and reject oversized files."""
     if not (file.filename or "").lower().endswith(".xlsx"):
@@ -1033,6 +1084,10 @@ def import_parsed_attendance(
             "status": item.status,
         }
         if existing_daily is not None:
+            if existing_daily.finalized_at is not None:
+                # Finalized records are immutable through routine imports. HR
+                # must record an explicit correction before new source data lands.
+                continue
             if not existing_daily.manual_override:
                 other_history = [
                     h

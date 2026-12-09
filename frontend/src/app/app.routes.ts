@@ -106,7 +106,7 @@ export const routes: Routes = [
       {
         path: 'approval-hub',
         canActivate: [roleGuard],
-        data: { permissions: ['employees.approvals.view'] },
+        data: { permissions: ['employees.approvals.view', 'leave.approvals.decide'] },
         loadChildren: () =>
           import('./features/approval-hub/approval-hub.routes')
             .then((m) => m.APPROVAL_HUB_ROUTES)
@@ -122,7 +122,7 @@ export const routes: Routes = [
       {
         path: 'leave',
         canActivate: [roleGuard],
-        data: { permissions: ['employees.self.view', 'employees.view'] },
+      data: { permissions: ['leave.self.view', 'leave.admin.view'] },
         loadChildren: () =>
           import('./features/leave/leave.routes')
             .then((m) => m.LEAVE_ROUTES)

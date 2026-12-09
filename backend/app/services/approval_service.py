@@ -94,7 +94,13 @@ def list_pending(
     onboarding_status: str | None,
 ) -> dict:
     query = select(EmployeeEmploymentDetails).where(
-        EmployeeEmploymentDetails.deleted_at.is_(None)
+        EmployeeEmploymentDetails.deleted_at.is_(None),
+        # A manager must never receive their own onboarding application as an
+        # approval task, even when employee scope includes self plus reports.
+        or_(
+            EmployeeEmploymentDetails.user_id.is_(None),
+            EmployeeEmploymentDetails.user_id != actor.id,
+        ),
     )
     state = (onboarding_status or "PENDING_APPROVAL").upper()
     if state not in {"PENDING_APPROVAL", "REJECTED", "APPROVED"}:

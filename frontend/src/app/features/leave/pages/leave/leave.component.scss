@@ -709,3 +709,60 @@
   padding: 14px 24px 20px;
   border-top: 1px solid #f1f5f9;
 }
+
+.leave-admin-toolbar { display: flex; justify-content: flex-end; }
+.leave-admin-toolbar .schedule-tab-btn, .primary-action { border: 1px solid #2563eb; border-radius: 9px; background: #2563eb; color: #fff; padding: 9px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.primary-action:disabled { opacity: .55; cursor: not-allowed; }
+.filter-dropdown-wrapper { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.filter-dropdown-wrapper input, .filter-dropdown-wrapper select, .leave-request-filters input, .leave-request-filters select { min-height: 38px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; font: inherit; font-size: 13px; }
+.balance-table-scroll { width: 100%; overflow-x: auto; }
+.balance-table { width: 100%; min-width: 920px; border-collapse: collapse; }
+.balance-table th, .balance-table td { padding: 12px 14px; border-bottom: 1px solid #eef2f7; text-align: left; white-space: nowrap; font-size: 12px; color: #475569; }
+.balance-table th { background: #f8fafc; color: #64748b; font-size: 10px; letter-spacing: .04em; font-weight: 700; }
+.balance-table td:first-child { min-width: 160px; }
+.balance-available { color: #0f172a !important; font-weight: 700; }
+.employee-balance-link { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; border: 0; padding: 0; background: transparent; color: #0f172a; font: inherit; font-weight: 600; cursor: pointer; }
+.employee-balance-link small { color: #94a3b8; font-weight: 400; }
+.action-link { border: 0; background: transparent; color: #2563eb; font: inherit; font-weight: 600; cursor: pointer; }
+.balance-empty { padding: 22px !important; text-align: center !important; color: #64748b !important; }
+.balance-pagination { display: flex; justify-content: flex-end; align-items: center; gap: 12px; color: #64748b; font-size: 12px; }
+.balance-pagination button { border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; padding: 6px 10px; color: #334155; cursor: pointer; }
+.leave-request-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.leave-request-filters label { display: flex; align-items: center; gap: 8px; color: #64748b; font-size: 12px; }
+.policy-version-list { display: grid; gap: 8px; }
+.policy-version-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; color: #64748b; font-size: 12px; }
+.policy-version-row strong { color: #0f172a; }
+.modal-subtitle { margin: 4px 0 0; color: #64748b; font-size: 12px; }
+.adjustment-dialog { max-width: 560px; }
+.adjustment-current { display: flex; justify-content: space-between; align-items: center; border: 1px solid #dbeafe; border-radius: 10px; background: #eff6ff; padding: 12px 14px; color: #475569; font-size: 13px; }
+.adjustment-current strong { color: #1d4ed8; font-size: 15px; }
+.adjustment-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.adjustment-fields label { display: flex; flex-direction: column; gap: 6px; color: #475569; font-size: 12px; font-weight: 600; }
+.adjustment-fields input, .adjustment-fields select, .adjustment-fields textarea { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 8px; padding: 9px 10px; color: #0f172a; font: inherit; font-size: 13px; }
+.adjustment-fields textarea { resize: vertical; }
+.adjustment-reason { grid-column: 1 / -1; }
+.adjustment-history { border-top: 1px solid #e2e8f0; padding-top: 12px; }
+.adjustment-history h3 { margin: 0 0 8px; color: #0f172a; font-size: 13px; }
+.adjustment-history article { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f1f5f9; color: #334155; font-size: 12px; }
+.adjustment-history article div { display: flex; flex-direction: column; gap: 3px; }
+.adjustment-history small, .adjustment-history p { margin: 0; color: #64748b; font-size: 11px; }
+@media (max-width: 640px) { .adjustment-fields { grid-template-columns: 1fr; } .adjustment-reason { grid-column: auto; } .leave-request-filters > * { width: 100%; } .leave-request-filters label { justify-content: space-between; } }
+
+.policy-dialog { max-width: 760px; }
+.policy-dialog .modal-header-row { align-items: flex-start; }
+.policy-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; overflow-y: auto; }
+.policy-form-section-title { grid-column: 1 / -1; margin: 8px 0 0; padding-bottom: 7px; border-bottom: 1px solid #e2e8f0; color: #1e3a8a; font-size: 12px; font-weight: 700; }
+.policy-form-grid > label { display: flex; flex-direction: column; gap: 6px; color: #475569; font-size: 12px; font-weight: 600; }
+.policy-form-grid > label:has(input[type="checkbox"]) { flex-direction: row; align-items: center; min-height: 38px; font-weight: 500; }
+.policy-form-grid input:not([type="checkbox"]) { min-height: 38px; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 13px; }
+.policy-history-heading { margin-bottom: 10px; }
+.policy-history-heading h2 { margin: 0; color: #0f172a; font-size: 16px; }
+.policy-history-heading p { margin: 4px 0 0; color: #64748b; font-size: 12px; }
+.policy-version-main { display: flex; flex-direction: column; gap: 3px; }
+.policy-version-main small { color: #64748b; }
+.policy-version-badge { border-radius: 999px; background: #eff6ff; color: #1d4ed8; padding: 4px 8px; font-size: 11px; font-weight: 600; }
+.policy-status { border-radius: 999px; background: #f1f5f9; color: #64748b; padding: 4px 8px; font-size: 11px; font-weight: 600; }
+.policy-status.active { background: #ecfdf5; color: #15803d; }
+@media (max-width: 640px) { .policy-form-grid { grid-template-columns: 1fr; } .policy-form-section-title { grid-column: auto; } }
+.request-filters-section h2 { margin: 0 0 8px; color: #0f172a; font-size: 14px; }
+.request-filters-section .leave-request-filters { margin: 0; }

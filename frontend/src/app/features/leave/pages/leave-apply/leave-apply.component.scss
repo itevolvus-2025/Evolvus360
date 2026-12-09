@@ -6,6 +6,40 @@
   padding-bottom: 24px;
 }
 
+.apply-submit-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 44px;
+}
+
+.apply-submit-button {
+  min-height: 42px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.apply-submit-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.leave-balance-hint {
+  color: #475569;
+  font-size: 12px;
+}
+
+.leave-balance-hint.no-balance {
+  color: #b45309;
+  font-weight: 600;
+}
+
 .apply-card {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;

@@ -5,6 +5,9 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import configure_mappers
 
 import app.models as models
+import app.models.attendance  # noqa: F401
+import app.models.leave  # noqa: F401
+import app.models.project  # noqa: F401
 from app.database.base import Base
 
 
@@ -30,13 +33,33 @@ def test_all_hrms_models_are_registered_with_uuid_primary_keys() -> None:
         "password_reset_tokens",
         "email_dispatch_outbox",
         "employee_approval_decisions",
+        "attendance_punches",
+        "daily_attendance",
+        "work_sessions",
+        "work_session_otps",
+        "attendance_upload_logs",
+        "menus",
+        "role_menus",
+        "projects",
+        "project_managers",
+        "project_members",
+        "project_assignment_history",
+        "leave_policies",
+        "employee_leave_balances",
+        "leave_requests",
+        "leave_approval_history",
+        "leave_transactions",
+        "leave_balance_adjustments",
     }
     assert {table.name for table in Base.metadata.tables.values()} == expected
     assert all(table.c.id.primary_key for table in Base.metadata.tables.values())
     assert all(
         table.c.id.type.python_type.__name__ == "UUID"
         for table in Base.metadata.tables.values()
+        if table.name not in {"attendance_punches", "daily_attendance"}
     )
+    assert Base.metadata.tables["attendance_punches"].c.id.primary_key
+    assert Base.metadata.tables["daily_attendance"].c.id.primary_key
     assert not hasattr(models, "Company")
 
 
