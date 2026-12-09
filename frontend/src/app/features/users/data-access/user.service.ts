@@ -17,6 +17,8 @@ export interface UserRow {
   // Department & Role Assignment
   department: string;
   departmentId?: string;
+  userType?: string;
+  userTypeId?: string;
   role: string;
   roleId?: string;
   designation: string;
@@ -111,6 +113,8 @@ export class UserService {
               phone: u.phone || u.phone_number || '',
               role: typeof u.role === 'object' ? u.role?.name || 'Employee' : u.role || 'Employee',
               roleId: typeof u.role === 'object' ? u.role?.id : undefined,
+              userType: typeof u.user_type === 'object' ? u.user_type?.name || '' : u.user_type || '',
+              userTypeId: typeof u.user_type === 'object' ? u.user_type?.id : undefined,
               department: typeof u.department === 'object' ? u.department?.name || '' : u.department || '',
               departmentId: typeof u.department === 'object' ? u.department?.id : undefined,
               designation: u.designation || 'Specialist',
@@ -258,6 +262,8 @@ export class UserService {
             phone: hr.phone || d.employee_details?.mobile_number || '',
             role: typeof hr.role === 'object' ? hr.role?.name : hr.role || 'Employee',
             roleId: typeof hr.role === 'object' ? hr.role?.id : undefined,
+            userType: typeof hr.user_type === 'object' ? hr.user_type?.name : hr.user_type || '',
+            userTypeId: typeof hr.user_type === 'object' ? hr.user_type?.id : undefined,
             department: typeof hr.department === 'object' ? hr.department?.name : hr.department || '',
             departmentId: typeof hr.department === 'object' ? hr.department?.id : undefined,
             designation: hr.designation || '',

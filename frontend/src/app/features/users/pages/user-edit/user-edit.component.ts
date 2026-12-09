@@ -31,12 +31,16 @@ export class UserEditComponent implements OnInit {
 
   readonly userId = signal<number | string>('');
   readonly departments = this.userService.departments;
+  readonly userTypes = this.userService.userTypes;
   readonly roles = this.userService.roles;
   readonly entities = this.userService.entities;
 
   // Dropdown Options
   readonly departmentOptions = computed<DropdownOption[]>(() =>
     this.departments().map((d) => ({ label: d.name, value: d.id }))
+  );
+  readonly userTypeOptions = computed<DropdownOption[]>(() =>
+    this.userTypes().map((t) => ({ label: t.name, value: t.id }))
   );
   readonly roleOptions = computed<DropdownOption[]>(() =>
     this.roles().map((r) => ({ label: r.name, value: r.id }))
@@ -66,6 +70,7 @@ export class UserEditComponent implements OnInit {
 
   // 02 Department & Role Assignment
   readonly department = signal('');
+  readonly userType = signal('');
   readonly role = signal('');
   readonly designation = signal('');
   readonly location = signal('');
@@ -157,6 +162,9 @@ export class UserEditComponent implements OnInit {
     const roleId = existing.roleId || this.resolveRoleId(existing.role);
     this.role.set(roleId);
 
+    const userTypeId = existing.userTypeId || this.resolveUserTypeId(existing.userType);
+    this.userType.set(userTypeId);
+
     this.designation.set(existing.designation || '');
     this.location.set(existing.location || '');
 
@@ -190,6 +198,12 @@ export class UserEditComponent implements OnInit {
   resolveRoleId(val?: string): string {
     if (!val) return '';
     const match = this.roles().find((r) => r.id === val || r.name.toLowerCase() === val.toLowerCase());
+    return match ? match.id : val;
+  }
+
+  resolveUserTypeId(val?: string): string {
+    if (!val) return '';
+    const match = this.userTypes().find((t) => t.id === val || t.name.toLowerCase() === val.toLowerCase());
     return match ? match.id : val;
   }
 
@@ -320,6 +334,7 @@ export class UserEditComponent implements OnInit {
     const firstName = this.firstName().trim();
     const lastName = this.lastName().trim();
     const department = this.department().trim();
+    const userType = this.userType().trim();
     const role = this.role().trim();
     const designation = this.designation().trim();
     const companyEmail = this.companyEmail().trim();
@@ -345,6 +360,11 @@ export class UserEditComponent implements OnInit {
 
     if (!role) {
       this.notification.show('Role is mandatory', 'error');
+      return;
+    }
+
+    if (!userType) {
+      this.notification.show('User type is mandatory', 'error');
       return;
     }
 
@@ -416,6 +436,7 @@ export class UserEditComponent implements OnInit {
 
     if (isBackendUuid) {
       const deptOption = this.departments().find((d) => d.id === department || d.name === department);
+      const userTypeOption = this.userTypes().find((t) => t.id === userType || t.name === userType);
       const roleOption = this.roles().find((r) => r.id === role || r.name === role);
       const entityOption = this.entities().find((e) => e.id === this.entity() || e.name === this.entity());
 
@@ -425,6 +446,7 @@ export class UserEditComponent implements OnInit {
         middle_name: this.middleName().trim() || null,
         last_name: lastName,
         department_id: deptOption?.id || (department.includes('-') ? department : undefined),
+        user_type_id: userTypeOption?.id || (userType.includes('-') ? userType : undefined),
         role_id: roleOption?.id || (role.includes('-') ? role : undefined),
         entity_id: entityOption?.id || (this.entity().includes('-') ? this.entity() : undefined),
         designation,
