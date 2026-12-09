@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -11,6 +11,7 @@ from app.services.leave_service import (
     decide,
     request_cancellation,
     entitlement,
+    required_advance_notice_days,
     working_days_between,
 )
 
@@ -103,10 +104,21 @@ def test_post_facto_deadline_counts_workdays() -> None:
     assert working_days_between(date(2026, 12, 4), date(2026, 12, 8)) == 3
 
 
-from datetime import timedelta
+def test_fixed_advance_notice_rules_by_leave_duration() -> None:
+    assert required_advance_notice_days("CL", Decimal("1")) == 3
+    assert required_advance_notice_days("PL", Decimal("1")) == 3
+    assert required_advance_notice_days("CL", Decimal("2")) == 6
+    assert required_advance_notice_days("PL", Decimal("4")) == 6
+    assert required_advance_notice_days("SL", Decimal("1")) == 0
+    assert required_advance_notice_days("CL", Decimal("0.5")) == 0
+
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from app.models.leave import LeaveRequestRecord
+from app.services import leave_service
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
@@ -421,5 +433,30 @@ def test_new_policy_version_carries_same_year_leave_usage_forward():
             assert cl["entitlement"] == 2.5
             assert cl["consumed"] == 1.5
             assert cl["available"] == 1.0
+    finally:
+        engine.dispose()
+
+
+def test_submit_enforces_future_dates_and_fixed_notice_boundaries(monkeypatch):
+    engine = _leave_db()
+    try:
+        with Session(engine) as db:
+            applicant_user, _, applicant, _, _, _, existing_request = _fixture(db)
+            existing_request.status = "CANCELLED"
+            db.commit()
+            monkeypatch.setattr(leave_service, "project_manager_for_employee", lambda *_: None)
+            today = date.today()
+            with pytest.raises(HTTPException, match="after today"):
+                leave_service.submit(db, applicant_user, "CL", today, today, Decimal("1"), False, "test")
+            with pytest.raises(HTTPException, match="3 days in advance"):
+                leave_service.submit(db, applicant_user, "CL", today + timedelta(days=2), today + timedelta(days=2), Decimal("1"), False, "test")
+            one_day = today + timedelta(days=3)
+            assert leave_service.submit(db, applicant_user, "CL", one_day, one_day, Decimal("1"), False, "test")['status'] == "PENDING"
+            two_day_start = today + timedelta(days=6)
+            two_day_end = two_day_start + timedelta(days=1)
+            assert leave_service.submit(db, applicant_user, "CL", two_day_start, two_day_end, Decimal("2"), False, "test")['status'] == "PENDING"
+            with pytest.raises(HTTPException, match="6 days in advance"):
+                leave_service.submit(db, applicant_user, "CL", today + timedelta(days=5), today + timedelta(days=6), Decimal("2"), False, "test")
+            assert db.query(LeaveRequestRecord).filter_by(employee_id=applicant.id, status="PENDING").count() == 2
     finally:
         engine.dispose()

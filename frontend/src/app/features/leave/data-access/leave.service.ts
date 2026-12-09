@@ -139,7 +139,7 @@ export class LeaveService {
     if (message.toLowerCase().includes('overlap an existing')) {
       return 'These dates overlap another pending or approved leave request. Change the dates and try again.';
     }
-    if (message.toLowerCase().includes('at least 3 days before') || message.toLowerCase().includes('at least 6 days before')) {
+    if (message.toLowerCase().includes('at least 3 days in advance') || message.toLowerCase().includes('at least 6 days in advance')) {
       return message;
     }
     if (message.toLowerCase().includes('must be after today')) {

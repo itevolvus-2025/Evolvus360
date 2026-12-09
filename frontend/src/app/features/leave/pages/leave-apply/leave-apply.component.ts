@@ -305,6 +305,8 @@ export class LeaveApplyComponent implements OnInit {
   }
 
   private submitToApi(type: string, from: string, to: string, days: number, halfDay: boolean, reason: string, shift?: HalfDayShiftType): void {
+    const dateError = this.leaveDateError(from, to, days, type as LeaveTypeCode);
+    if (dateError) { this.validationError.set(dateError); this.notification.show(dateError, 'error'); return; }
     if (!reason.trim()) { this.validationError.set('Please provide a reason for your leave.'); this.notification.show('Please provide a reason for your leave.', 'error'); return; }
     this.submitting.set(true);
     this.leaveService.submit({leave_type:type, from_date:from, to_date:to, days, half_day:halfDay, half_day_shift:halfDay && shift ? shift.toUpperCase() as 'MORNING' | 'EVENING' : undefined, reason:reason.trim()}, (ok, errorMessage) => {

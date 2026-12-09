@@ -214,7 +214,7 @@
           <tr class="empty-row">
             <td colspan="5" class="empty-cell">
               @if (leaveService.loading()) {
-                <p>Loading your leave requests…</p>
+                <p>Loading your leave requestsâ€¦</p>
               } @else if (leaveService.error()) {
                 <p>Leave requests could not be loaded. Please refresh or contact HR if the problem continues.</p>
               } @else if (selectedStatusFilter() !== 'All') {
@@ -271,7 +271,7 @@
               <p class="detail-paragraph">Pending with {{ req.pendingApproval.approver_name }} ({{ req.pendingApproval.approver_role }})</p>
             }
             @for (step of req.approvalHistory ?? []; track step.level + step.timestamp) {
-              <p class="detail-paragraph">{{step.approver_name}} ({{step.approver_role}}) � {{step.decision}} � {{step.timestamp}} @if (step.comments) { � {{step.comments}} }</p>
+              <p class="detail-paragraph">{{step.approver_name}} ({{step.approver_role}}) — {{step.decision}} — {{step.timestamp}} @if (step.comments) { — {{step.comments}} }</p>
             } @empty {
               @if (req.status !== 'Pending Approval' || !req.pendingApproval) { <p class="detail-paragraph">No approval activity recorded.</p> }
             }</div>
