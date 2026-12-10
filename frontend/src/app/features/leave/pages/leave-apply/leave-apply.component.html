@@ -61,12 +61,25 @@
               LEAVE TYPE <span class="required">*</span>
             </label>
             <app-dropdown
-              [options]="fullDayLeaveTypeOptions"
+              [options]="leaveTypeOptions()"
               [value]="fullDayLeaveType()"
               (valueChange)="fullDayLeaveType.set($event)"
               placeholder="Select leave type"
               width="100%"
             />
+            <small class="leave-balance-hint" [class.no-balance]="fullDayLeaveType() !== 'SL' && fullDaySelectedBalance() < fullDayWorkingDays()">
+              @if (fullDayLeaveType() === 'SL') {
+                Unpaid Sick Leave. No leave balance is used; manager approval is required.
+              } @else if (leaveService.loading()) {
+                Loading leave balance…
+              } @else if (fullDaySelectedBalance() <= 0) {
+                {{ leaveTypeLabel(fullDayLeaveType()) }} balance is not available.
+              } @else if (fullDaySelectedBalance() < fullDayWorkingDays()) {
+                {{ fullDaySelectedBalance() }} day(s) available; {{ fullDayWorkingDays() }} day(s) requested.
+              } @else {
+                {{ fullDaySelectedBalance() }} day(s) available for {{ leaveTypeLabel(fullDayLeaveType()) }}.
+              }
+            </small>
           </div>
 
           <div class="form-field-block">
@@ -84,8 +97,9 @@
                 <input
                   type="date"
                   class="field-input"
+                  [min]="minimumLeaveDate"
                   [value]="fullDayFromDate()"
-                  (input)="fullDayFromDate.set($any($event.target).value)"
+                  (input)="fullDayFromDate.set($any($event.target).value); validationError.set('')"
                   aria-label="Start date"
                 />
               </div>
@@ -94,18 +108,20 @@
                 <input
                   type="date"
                   class="field-input"
+                  [min]="fullDayFromDate() || minimumLeaveDate"
                   [value]="fullDayToDate()"
-                  (input)="fullDayToDate.set($any($event.target).value)"
+                  (input)="fullDayToDate.set($any($event.target).value); validationError.set('')"
                   aria-label="End date"
                 />
               </div>
             </div>
+            @if (fullDayDateError()) { <small class="validation-error-text">{{ fullDayDateError() }}</small> }
           </div>
 
           <div class="form-field-block">
             <div class="field-label-row">
               <label class="field-heading upper" for="fullDayReasonInput">
-                REASON <span class="optional-tag">(optional)</span>
+                REASON <span class="required">*</span>
               </label>
               <span class="char-counter">{{ fullDayReason().length }} / 300</span>
             </div>
@@ -117,8 +133,9 @@
               maxlength="300"
               placeholder="Enter reason for leave..."
               [value]="fullDayReason()"
-              (input)="fullDayReason.set($any($event.target).value)"
+                (input)="fullDayReason.set($any($event.target).value); validationError.set('')"
             ></textarea>
+            @if (validationError()) { <small class="validation-error-text">{{ validationError() }}</small> }
           </div>
         </form>
       }
@@ -133,12 +150,23 @@
               Leave Type <span class="required">*</span>
             </label>
             <app-dropdown
-              [options]="halfDayLeaveTypeOptions"
+              [options]="leaveTypeOptions()"
               [value]="halfDayLeaveType()"
               (valueChange)="halfDayLeaveType.set($event)"
               placeholder="Select leave type"
               width="100%"
             />
+            <small class="leave-balance-hint" [class.no-balance]="halfDayLeaveType() !== 'SL' && halfDaySelectedBalance() < 0.5">
+              @if (halfDayLeaveType() === 'SL') {
+                Unpaid Sick Leave. No leave balance is used; manager approval is required.
+              } @else if (leaveService.loading()) {
+                Loading leave balance…
+              } @else if (halfDaySelectedBalance() < 0.5) {
+                {{ leaveTypeLabel(halfDayLeaveType()) }} balance is not available for a half-day request.
+              } @else {
+                {{ halfDaySelectedBalance() }} day(s) available for {{ leaveTypeLabel(halfDayLeaveType()) }}.
+              }
+            </small>
           </div>
 
           <div class="form-field-block">
@@ -161,10 +189,12 @@
                 id="halfDayDateInput"
                 type="date"
                 class="field-input"
+                [min]="minimumLeaveDate"
                 [value]="halfDayDate()"
-                (input)="halfDayDate.set($any($event.target).value)"
+                (input)="halfDayDate.set($any($event.target).value); validationError.set('')"
               />
             </div>
+            @if (halfDayDateError()) { <small class="validation-error-text">{{ halfDayDateError() }}</small> }
           </div>
 
           <div class="form-field-block">
@@ -237,7 +267,7 @@
           <div class="form-field-block">
             <div class="field-label-row">
               <label class="field-heading upper" for="halfDayReasonInput">
-                REASON <span class="optional-tag">(optional)</span>
+                REASON <span class="required">*</span>
               </label>
               <span class="char-counter">{{ halfDayReason().length }} / 300</span>
             </div>
@@ -249,8 +279,9 @@
               maxlength="300"
               placeholder="Enter reason for half day leave..."
               [value]="halfDayReason()"
-              (input)="halfDayReason.set($any($event.target).value)"
+              (input)="halfDayReason.set($any($event.target).value); validationError.set('')"
             ></textarea>
+            @if (validationError()) { <small class="validation-error-text">{{ validationError() }}</small> }
           </div>
         </form>
       }
@@ -333,7 +364,7 @@
               <label class="field-heading" for="wfhReasonInput">
                 Reason <span class="required">*</span>
               </label>
-              <span class="char-counter">Character limit: {{ wfhReason().length }} / 250</span>
+              <span class="char-counter">{{ wfhReason().length }} / 300</span>
             </div>
 
             <textarea
@@ -341,7 +372,7 @@
               class="field-textarea"
               [class.invalid]="!!validationError()"
               rows="3"
-              maxlength="250"
+              maxlength="300"
               placeholder="Please provide a reason..."
               [value]="wfhReason()"
               (input)="wfhReason.set($any($event.target).value); validationError.set('')"
@@ -413,7 +444,7 @@
               Single-day leave must be applied at least <strong>3 days</strong> in advance (except Sick Leave).
             </p>
             <p class="notice-line">
-              Leave of more than 2 days must be applied at least <strong>1 week (6 days)</strong> in advance.
+              Leave of 2 or more days must be applied at least <strong>6 days</strong> in advance.
             </p>
           </div>
         </div>
@@ -450,5 +481,8 @@
         </div>
       </section>
     }
+  }
+  @if (activeTab() === 'wfh') {
+    <div class="apply-submit-row"><p class="validation-error-text">Work From Home requests are not available in the leave request service yet.</p></div>
   }
 </div>

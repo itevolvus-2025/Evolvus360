@@ -8,7 +8,6 @@ from app.models.attendance import (
     WorkSession,
     WorkSessionOtp,
 )
-
 from app.models.hrms import (
     Department,
     Designation,
@@ -31,11 +30,21 @@ from app.models.hrms import (
     UserRole,
     UserType,
 )
-from app.models.project import (
-    Project,
-    ProjectAssignmentHistory,
-    ProjectManager,
-    ProjectMember,
+from app.models.attendance import (
+    AttendancePunch,
+    AttendanceUploadLog,
+    DailyAttendance,
+    WorkSession,
+    WorkSessionOtp,
+)
+from app.models.project import Project, ProjectAssignmentHistory, ProjectManager, ProjectMember
+from app.models.leave import (
+    EmployeeLeaveBalance,
+    LeaveApprovalHistory,
+    LeaveBalanceAdjustment,
+    LeavePolicy,
+    LeaveRequestRecord,
+    LeaveTransaction,
 )
 
 __all__ = [
@@ -65,8 +74,4 @@ __all__ = [
     "Entity",
     "OnboardingInvitation",
     "PasswordResetToken",
-    "Project",
-    "ProjectManager",
-    "ProjectMember",
-    "ProjectAssignmentHistory",
 ]

@@ -37,6 +37,7 @@ from app.models.hrms import (
     User,
     UserRole,
 )
+from app.models.leave import LeavePolicy, LeaveRequestRecord
 from app.services import email_dispatch, work_session_service
 
 
@@ -60,6 +61,8 @@ def _setup_db():
             DailyAttendance.__table__,
             WorkSession.__table__,
             WorkSessionOtp.__table__,
+            LeaveRequestRecord.__table__,
+            LeavePolicy.__table__,
         ],
     )
     return engine
@@ -369,7 +372,24 @@ def test_employee_monthly_attendance_endpoint_month_filter_and_scope():
         )
         db.commit()
 
+        today = date.today()
+        policy_year_start = date(today.year, 1, 1)
+        db.add(
+            LeavePolicy(
+                financial_year_start=policy_year_start,
+                financial_year_end=date(today.year, 12, 31),
+                version=1,
+                effective_date=policy_year_start,
+                active=True,
+                leave_types=["CL", "PL"],
+                cl_annual_entitlement=8,
+                settings={"weekly_off_days": ["SATURDAY", "SUNDAY"]},
+            )
+        )
+        db.commit()
+
         nov = employee_monthly_attendance(anita.id, db, hr_user, month="2026-11")["data"]
+        assert nov["weekly_off_days"] == ["SATURDAY", "SUNDAY"]
         assert nov["month"] == "2026-11"
         assert nov["employee"]["name"] == "Anita Rao"
         assert "2026-11-20" in nov["days"]

@@ -1,7 +1,8 @@
 <div class="leave-management-page">
+  <div class="leave-admin-toolbar"><button type="button" class="schedule-tab-btn" (click)="openPolicyForm()">Manage Leave Policy</button></div>
   <!-- 1. Top 4 KPI Cards Row -->
   <section class="leave-kpi-row" aria-label="Leave summary metrics">
-    @for (card of kpiCards; track card.key) {
+    @for (card of kpiCards(); track card.key) {
       <article class="kpi-stat-card">
         <div class="kpi-left">
           <span class="kpi-count">{{ card.count }}</span>
@@ -13,6 +14,85 @@
         </div>
       </article>
     }
+  </section>
+
+  <section class="leave-activity-section" aria-label="Employee leave balance overview">
+    <app-data-table title="Employee Leave Overview" subtitle="Current financial year balances" [searchable]="false" [showToolbar]="false" [showPagination]="false">
+      <div table-actions class="filter-dropdown-wrapper">
+        <input aria-label="Search by name or employee ID" placeholder="Search by name or employee ID" maxlength="300" [value]="employeeSearch()" (input)="employeeSearch.set($any($event.target).value); filterEmployees()" />
+
+      </div>
+      <div class="balance-table-scroll"><table class="balance-table"><thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>PL ENTITLEMENT</th><th>PL USED</th><th>PL AVAILABLE</th><th>CL ENTITLEMENT</th><th>CL USED</th><th>CL AVAILABLE</th><th>ACTIONS</th></tr></thead>
+      <tbody>@for (employee of employeeBalances(); track employee.employee_id) {@let pl = employee.balances.find(b => b.leave_type === 'PL'); @let cl = employee.balances.find(b => b.leave_type === 'CL');<tr><td><button type="button" class="employee-balance-link" (click)="selectEmployee(employee.employee_id)"><span>{{employee.employee_name}}</span><small>{{employee.employee_code}}</small></button></td><td>{{employee.department || '—'}}</td><td>{{pl?.entitlement ?? 0}}</td><td>{{pl?.consumed ?? 0}}</td><td class="balance-available">{{pl?.available ?? 0}}</td><td>{{cl?.entitlement ?? 0}}</td><td>{{cl?.consumed ?? 0}}</td><td class="balance-available">{{cl?.available ?? 0}}</td><td><button type="button" class="action-link" (click)="openAdjustment(employee)">Adjust</button></td></tr>} @empty {<tr><td colspan="9" class="balance-empty">No employee balances found.</td></tr>}</tbody></table></div>
+    </app-data-table>
+    <div class="balance-pagination"><button type="button" (click)="changeBalancePage(balancePage()-1)">Previous</button><span>Page {{balancePage()}}</span><button type="button" (click)="changeBalancePage(balancePage()+1)">Next</button></div>
+  </section>
+
+  @if (showAdjustmentForm() && adjustmentEmployee(); as employee) {
+    <div class="details-modal-backdrop" (click)="closeAdjustment()">
+      <section class="details-modal-dialog adjustment-dialog" role="dialog" aria-modal="true" aria-labelledby="adjustmentTitle" (click)="$event.stopPropagation()">
+        <header class="modal-header-row"><div><h2 id="adjustmentTitle" class="modal-title">Adjust leave balance</h2><p class="modal-subtitle">{{employee.employee_name}} · {{employee.employee_code}}</p></div><button type="button" class="modal-close-btn" aria-label="Close" (click)="closeAdjustment()">×</button></header>
+        <div class="modal-body-stack">
+          <div class="adjustment-current"><span>Current balance</span><strong>{{(employee.balances.find(b => b.leave_type === adjustmentType())?.available ?? 0) | number:'1.0-2'}} days</strong></div>
+          <div class="adjustment-fields">
+            <label>Leave type<select [ngModel]="adjustmentType()" (ngModelChange)="adjustmentType.set($event)"><option value="CL">Casual leave (CL)</option><option value="PL">Privilege leave (PL)</option></select></label>
+            <label>Action<select [ngModel]="adjustmentAction()" (ngModelChange)="adjustmentAction.set($event)"><option value="CREDIT">Credit</option><option value="DEBIT">Debit</option><option value="CORRECTION">Set correction amount</option></select></label>
+            <label>Days<input type="number" min="0.5" step="0.5" [ngModel]="adjustmentAmount()" (ngModelChange)="adjustmentAmount.set($event === null ? null : +$event)" placeholder="e.g. 1"></label>
+            <label class="adjustment-reason">Reason<textarea rows="3" maxlength="300" [ngModel]="adjustmentReason()" (ngModelChange)="adjustmentReason.set($event)" placeholder="Explain why this balance is changing"></textarea><small class="leave-character-count">{{adjustmentReason().length}} / 300</small></label>
+          </div>
+          <section class="adjustment-history"><h3>Recent adjustments</h3>@for (item of leaveService.selectedEmployeeAdjustments(); track item.id) {<article><div><strong>{{item.leave_type || adjustmentType()}} · {{item.adjustment_type}}</strong><small>{{item.reason}}</small></div><span>{{item.adjustment_amount > 0 ? '+' : ''}}{{item.adjustment_amount}} days</span></article>} @empty {<p>No previous adjustments.</p>}</section>
+        </div>
+        <footer class="modal-footer-actions"><button type="button" class="schedule-tab-btn" (click)="closeAdjustment()">Cancel</button><button type="button" class="primary-action" [disabled]="adjustmentSaving() || !adjustmentAmount() || !adjustmentReason().trim()" (click)="saveAdjustment()">{{adjustmentSaving() ? 'Saving…' : 'Save adjustment'}}</button></footer>
+      </section>
+    </div>
+  }
+
+  @if (showPolicyForm()) {
+    <div class="details-modal-backdrop" (click)="showPolicyForm.set(false)">
+      <section class="details-modal-dialog policy-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <header class="modal-header-row"><div><h2 class="modal-title">Manage Leave Policy</h2><p class="modal-subtitle">Set leave rules for a financial year. Saving creates a new policy version.</p></div><button type="button" class="modal-close-btn" aria-label="Close" (click)="showPolicyForm.set(false)">×</button></header>
+        <div class="modal-body-stack policy-form-grid">
+          <h3 class="policy-form-section-title">Financial year</h3>
+          <label>Financial year start<input type="date" [value]="policyForm().financial_year_start" (input)="updatePolicyField('financial_year_start', $any($event.target).value)"></label>
+          <label>Financial year end<input type="date" [value]="policyForm().financial_year_end" (input)="updatePolicyField('financial_year_end', $any($event.target).value)"></label>
+          <label>Effective date<input type="date" [value]="policyForm().effective_date" (input)="updatePolicyField('effective_date', $any($event.target).value)"></label>
+          <h3 class="policy-form-section-title">Leave entitlements and accrual</h3>
+          <div class="policy-leave-types"><span>Enabled leave types</span>@for (type of ['CL', 'PL']; track type) {<label><input type="checkbox" [checked]="policyForm().leave_types.includes(type)" (change)="togglePolicyLeaveType(type, $any($event.target).checked)">{{type === 'CL' ? 'Casual Leave (CL)' : 'Privilege Leave (PL)'}}</label>}</div>
+          <label>Annual CL entitlement<input type="number" min="0" step="0.5" [value]="policyForm().cl_annual_entitlement" (input)="updatePolicyField('cl_annual_entitlement', +$any($event.target).value)"></label>
+          <label>PL eligibility months<input type="number" min="0" [value]="policyForm().pl_eligibility_months" (input)="updatePolicyField('pl_eligibility_months', +$any($event.target).value)"></label>
+          <label>PL workdays per credit<input type="number" min="1" [value]="policyForm().pl_working_days_per_credit" (input)="updatePolicyField('pl_working_days_per_credit', +$any($event.target).value)"></label>
+          <h3 class="policy-form-section-title">Request rules</h3>
+          <fieldset class="policy-leave-types"><legend>Weekly off days</legend><p>Selected days are excluded from leave balance deductions and leave attendance marks.</p>@for (day of weekdays; track day) {<label><input type="checkbox" [checked]="weeklyOffDays().includes(day)" (change)="toggleWeeklyOffDay(day, $any($event.target).checked)">{{day}}</label>}</fieldset>
+          <label>Max continuous leave days<input type="number" min="0" step="0.5" [value]="policyForm().max_continuous_days" (input)="updatePolicyField('max_continuous_days', +$any($event.target).value)"></label>
+          <label>Post-facto deadline (working days)<input type="number" min="0" [value]="policyForm().post_facto_deadline_days" (input)="updatePolicyField('post_facto_deadline_days', +$any($event.target).value)"></label>
+          <label>Advance notice (days; blank = policy controlled)<input type="number" min="0" [value]="policyForm().advance_notice_days" (input)="updatePolicyField('advance_notice_days', $any($event.target).value ? +$any($event.target).value : null)"></label>
+          <h3 class="policy-form-section-title">Change tracking</h3><label>Reason for change<input type="text" maxlength="300" [value]="policyForm().change_reason" (input)="updatePolicyField('change_reason', $any($event.target).value)"><small class="leave-character-count">{{policyForm().change_reason.length}} / 300</small></label>
+          <label>LOP allowance days (blank = not specified)<input type="number" min="0" step="0.5" [value]="policyForm().lop_allowance_days" (input)="updatePolicyField('lop_allowance_days', $any($event.target).value ? +$any($event.target).value : null)"></label>
+          <label>PL carry-forward days (blank = not specified)<input type="number" min="0" step="0.5" [value]="policyForm().pl_carry_forward_days" (input)="updatePolicyField('pl_carry_forward_days', $any($event.target).value ? +$any($event.target).value : null)"></label>
+          <h3 class="policy-form-section-title">Policy status</h3>
+          <label><input type="checkbox" [checked]="policyForm().active" (change)="updatePolicyField('active', $any($event.target).checked)"> Active for its effective financial year</label>
+          <label><input type="checkbox" [checked]="policyForm().cl_carry_forward" (change)="updatePolicyField('cl_carry_forward', $any($event.target).checked)"> Allow CL carry-forward</label>
+          <label><input type="checkbox" [checked]="policyForm().encashment_allowed" (change)="updatePolicyField('encashment_allowed', $any($event.target).checked)"> Allow encashment by approval</label>
+        </div>
+        <footer class="modal-footer-actions"><button type="button" class="schedule-tab-btn" (click)="showPolicyForm.set(false)">Cancel</button><button type="button" class="schedule-tab-btn active" (click)="savePolicy()">Save policy version</button></footer>
+      </section>
+    </div>
+  }
+
+  <section class="request-filters-section" aria-label="Filter leave requests"><h2>Filter leave requests</h2><div class="leave-request-filters">
+
+    <select aria-label="Leave type" [value]="leaveTypeFilter()" (change)="leaveTypeFilter.set($any($event.target).value)"><option value="">All leave types</option><option value="CL">CL</option><option value="PL">PL</option></select>
+    <label>From <input type="date" [value]="dateFromFilter()" (input)="dateFromFilter.set($any($event.target).value)"></label>
+    <label>To <input type="date" [value]="dateToFilter()" (input)="dateToFilter.set($any($event.target).value)"></label>
+  </div></section>
+
+  <section class="leave-activity-section policy-history-section" aria-label="Leave policy history">
+    <div class="policy-history-heading"><div><h2>Policy versions</h2><p>A read only history of saved leave policy versions.</p></div></div>
+    <div class="policy-version-list">
+      @for (policy of leaveService.policies(); track policy.id) {
+        <article class="policy-version-row"><div class="policy-version-main"><strong>FY {{policy.financial_year_start}} – {{policy.financial_year_end}}</strong><small>Effective {{policy.effective_date}}</small></div><span class="policy-version-badge">Version {{policy.version}}</span><span>{{policy.leave_types.join(', ')}}</span><span class="policy-status" [class.active]="policy.active">{{policy.active ? 'Active' : 'Inactive'}}</span></article>
+      } @empty {<p>No leave policy versions have been configured.</p>}
+    </div>
   </section>
 
   <!-- 2. Schedule Filter Tabs Row -->

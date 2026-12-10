@@ -21,6 +21,16 @@ TARGET_ROLE_NAMES = {"super admin", "hr", "hr manager"}
 
 
 def upgrade() -> None:
+    if op.get_context().as_sql:
+        op.execute("""
+            UPDATE public.roles
+            SET permissions = COALESCE(permissions, '[]'::jsonb) || '[\"Employee Attendance\"]'::jsonb
+            WHERE NOT is_deleted
+              AND (upper(trim(role_code)) IN ('SUPER_ADMIN','HR','HR_MANAGER')
+                OR lower(trim(role_name)) IN ('super admin','hr','hr manager'))
+              AND NOT COALESCE(permissions, '[]'::jsonb) ? 'Employee Attendance'
+        """)
+        return
     bind = op.get_bind()
     roles_table = sa.table(
         "roles",
@@ -54,6 +64,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_context().as_sql:
+        op.execute("UPDATE public.roles SET permissions = COALESCE(permissions, '[]'::jsonb) - 'Employee Attendance'")
+        return
     bind = op.get_bind()
     roles_table = sa.table(
         "roles",

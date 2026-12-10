@@ -124,13 +124,34 @@ def test_migration_discovery_finds_hrms_head_and_preserves_baseline() -> None:
     revision = scripts.get_revision(scripts.get_heads()[0])
     assert revision is not None
     assert revision.revision == scripts.get_heads()[0]
-    assert revision.revision == "b7c8d9e0f1a2"
-    assert revision.down_revision == "a6e5b1c2d3f4"
+    assert revision.revision == "d9e0f1a2b3c4"
+    assert revision.down_revision == "c7d8e9f0a1b2"
     assert scripts.get_revision("7b3f04ce89a1").down_revision == "5d24a1e09c13"
     assert scripts.get_revision("5d24a1e09c13").down_revision == "9a6c2f81d4b0"
     assert scripts.get_revision("9a6c2f81d4b0").down_revision == "fbc93a10e662"
     assert scripts.get_revision("0001_initial_baseline").down_revision is None
     assert scripts.get_revision("b8f3c14e6a29").down_revision == "a7d9c2e84b16"
+    assert scripts.get_revision("a1b2c3d4e5f6").down_revision == "fbc93a10e662"
+
+
+def test_leave_migration_follows_attendance_log_and_has_reversible_changes() -> None:
+    scripts = ScriptDirectory.from_config(alembic_config())
+    leave = scripts.get_revision("d8e9f0a1b2c3")
+    assert leave is not None and leave.down_revision == "d1e2f3a4b5c6"
+    final = scripts.get_revision("e1f2a3b4c5d6")
+    assert final is not None and callable(final.module.upgrade) and callable(final.module.downgrade)
+    source = Path(final.module.__file__).read_text(encoding="utf-8")
+    assert "upper(r.role_code) IN ('SUPER_ADMIN','SUPERADMIN','SUPER_ADMINISTRATOR','SYSTEM_ADMIN','ADMIN')" in source
+    assert "lower(m.menu_name) = 'leave management'" in source
+    assert "p.permission_code IN ('leave.admin.view','leave.policy.manage')" in source
+
+
+def test_session_permission_migration_supports_offline_mode() -> None:
+    scripts = ScriptDirectory.from_config(alembic_config())
+    migration = Path(scripts.get_revision("a1b2c3d4e5f6").module.__file__).read_text(encoding="utf-8")
+    assert "op.get_context().as_sql" in migration
+    assert "fetchall()" in migration  # retained for online row-wise behavior
+    assert "UPDATE public.roles" in migration
 
 
 def test_relational_restore_migrates_legacy_master_rows_before_drop() -> None:

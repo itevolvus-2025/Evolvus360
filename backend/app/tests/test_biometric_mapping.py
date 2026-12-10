@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 from datetime import date
+from decimal import Decimal
 from io import BytesIO
 from uuid import uuid4
 
@@ -37,6 +38,7 @@ from app.models.hrms import (
     User,
     UserRole,
 )
+from app.models.leave import LeavePolicy, LeaveRequestRecord
 
 
 def employee(name, code=None):
@@ -130,6 +132,8 @@ def test_excel_upload_maps_active_first_last_names_and_persists_attendance():
             AttendancePunch.__table__,
             DailyAttendance.__table__,
             WorkSession.__table__,
+            LeavePolicy.__table__,
+            LeaveRequestRecord.__table__,
         ],
     )
     with Session(engine, expire_on_commit=False) as db:
@@ -194,6 +198,29 @@ def test_excel_upload_maps_active_first_last_names_and_persists_attendance():
             onboarding_status="APPROVED",
         )
         db.add_all([active_emp, inactive_emp])
+        leave_policy = LeavePolicy(
+            financial_year_start=date(2026, 1, 1),
+            financial_year_end=date(2026, 12, 31),
+            effective_date=date(2026, 1, 1),
+            active=True,
+            leave_types=["CL"],
+        )
+        db.commit()
+        db.add(leave_policy)
+        db.flush()
+        db.add(
+            LeaveRequestRecord(
+                employee_id=active_emp.id,
+                policy_id=leave_policy.id,
+                leave_type="CL",
+                from_date=date(2026, 11, 23),
+                to_date=date(2026, 11, 23),
+                days=Decimal("1"),
+                half_day=False,
+                reason="Approved test leave",
+                status="APPROVED",
+            )
+        )
         db.commit()
 
         # Reload actor with role_assignments populated
@@ -227,7 +254,7 @@ def test_excel_upload_maps_active_first_last_names_and_persists_attendance():
             select(DailyAttendance).where(DailyAttendance.employee_id == active_emp.id)
         ).all()
         assert {(r.work_date.isoformat(), r.status) for r in daily_rows} == {
-            ("2026-11-23", "present"),
+            ("2026-11-23", "on_leave"),
             ("2026-11-24", "half_day"),
         }
 
@@ -243,7 +270,7 @@ def test_excel_upload_maps_active_first_last_names_and_persists_attendance():
         emps = weekly["data"]["employees"]
         assert len(emps) == 1
         assert emps[0]["biometric_employee_code"] == "BIO-101"
-        assert emps[0]["days"] == {"2026-11-23": "present", "2026-11-24": "half_day"}
+        assert emps[0]["days"] == {"2026-11-23": "on_leave", "2026-11-24": "half_day"}
 
         # Direct Excel import without Employee Code: matches active names, rejects unmatched/inactive into unmatched_names
         wb2 = Workbook()
@@ -542,6 +569,7 @@ def test_excel_upload_records_upload_tracking_log():
             DailyAttendance.__table__,
             WorkSession.__table__,
             AttendanceUploadLog.__table__,
+            LeaveRequestRecord.__table__,
         ],
     )
     with Session(engine, expire_on_commit=False) as db:

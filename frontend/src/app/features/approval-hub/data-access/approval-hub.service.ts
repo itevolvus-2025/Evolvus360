@@ -1,9 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
 import { API_ENDPOINTS } from '../../../core/constants/api-endpoints';
 import { EmployeeApprovalRecord } from '../../../core/models/api.models';
+import { AuthService } from '../../../core/services/auth.service';
 
 export type ApprovalType = 'EMPLOYEE ONBOARDING' | 'LEAVES & TIME-OFF' | 'ROLE ESCALATION';
 export type ApprovalStatus = 'Pending' | 'Authorized' | 'Rejected';
@@ -84,8 +85,10 @@ export interface ApprovalDetails {
 export class ApprovalHubService {
   private readonly apiService = inject(ApiService);
   private readonly notification = inject(NotificationService);
+  private readonly auth = inject(AuthService);
 
   readonly items = signal<ApprovalItem[]>([]);
+  readonly leaveApprovalError = signal('');
   readonly totalApprovalCount = signal(0);
   readonly isLoading = signal(false);
   readonly reviewDetails = signal<ApprovalDetails | null>(null);
@@ -96,7 +99,7 @@ export class ApprovalHubService {
 
   readonly totalPending = computed(() => this.items().filter((item) => item.status === 'Pending').length);
   readonly employeeOnboardingCount = computed(() => this.items().filter((item) => item.type === 'EMPLOYEE ONBOARDING' && item.status === 'Pending' && item.loginState.includes('Active')).length);
-  readonly leavesCount = computed(() => 0);
+  readonly leavesCount = computed(() => this.items().filter((item) => item.type === 'LEAVES & TIME-OFF' && item.status === 'Pending').length);
   readonly authorizedCount = computed(() => this.items().filter((item) => item.status === 'Authorized').length);
   readonly totalCount = computed(() => this.totalApprovalCount());
 
@@ -106,6 +109,7 @@ export class ApprovalHubService {
 
   loadApprovals(onboardingStatus?: string, search?: string): void {
     this.isLoading.set(true);
+    this.leaveApprovalError.set('');
     const statusMap: Record<string, string> = { 'Pending Only': 'PENDING_APPROVAL', Authorized: 'APPROVED', Rejected: 'REJECTED' };
     const params: Record<string, string | number> = { page: 1, page_size: 100 };
     if (search && search.trim()) {
@@ -114,13 +118,41 @@ export class ApprovalHubService {
     const selectedStatus = onboardingStatus ? statusMap[onboardingStatus] : undefined;
     if (selectedStatus) params['onboarding_status'] = selectedStatus;
     const loadStatus = (status: string) => this.apiService.get<{ items: EmployeeApprovalRecord[]; total?: number; page?: number; page_size?: number }>(API_ENDPOINTS.approvals.employees, { ...params, onboarding_status: status });
-    const request = forkJoin(['PENDING_APPROVAL', 'APPROVED', 'REJECTED'].map(loadStatus));
+    const onboardingRequest = this.auth.hasPermission('employees.approvals.view')
+      ? forkJoin(['PENDING_APPROVAL', 'APPROVED', 'REJECTED'].map(loadStatus)).pipe(catchError(() => of([])))
+      : of([]);
+    const leaveRequest = this.apiService.get<any[]>(API_ENDPOINTS.leave.pendingApprovals).pipe(
+      catchError((error: unknown) => {
+        const message = error instanceof Error ? error.message : 'Unable to load assigned leave approvals.';
+        this.leaveApprovalError.set(message);
+        return of({ statusCode: 200, message: '', data: [] as any[] });
+      }),
+    );
+    const request = forkJoin({ onboarding: onboardingRequest, leaves: leaveRequest });
     request.subscribe({
-      next: (responses) => {
+      next: ({onboarding: responses, leaves}) => {
         const mapped = responses.flatMap((response) => (response.data?.items || []).map((record) => this.toItem(record)));
-        this.items.set(mapped);
+        const leaveItems: ApprovalItem[] = (leaves.data ?? []).map((r: any) => {
+          const dateRange = r.from_date === r.to_date ? r.from_date : `${r.from_date} to ${r.to_date}`;
+          const shift = r.half_day
+            ? `Half day${r.half_day_shift ? ` · ${r.half_day_shift === 'MORNING' ? 'Morning shift' : 'Evening shift'}` : ''}`
+            : 'Full day';
+          return {
+            id: r.id,
+            type: 'LEAVES & TIME-OFF',
+            title: r.leave_type === 'SL' ? 'Sick Leave (Unpaid) request' : `${r.leave_type} leave request`,
+            description: `${dateRange} - ${shift} - ${r.days} day(s)${r.leave_type === 'SL' ? ' - unpaid, manager approval required' : ''}: ${r.reason}`,
+            status: 'Pending',
+            submittedDate: r.applied_at?.slice(0, 10) ?? '',
+            employeeName: r.employee_name,
+            department: r.department ?? '',
+            assignedRole: r.leave_type === 'SL' ? 'Sick Leave - Unpaid' : r.leave_type,
+            loginState: 'Approval required',
+          };
+        });
+        this.items.set([...mapped, ...leaveItems]);
         const total = responses.reduce((sum, response) => sum + (response.data?.total ?? response.data?.items?.length ?? 0), 0);
-        this.totalApprovalCount.set(total);
+        this.totalApprovalCount.set(total + leaveItems.length);
         this.isLoading.set(false);
       },
       error: () => {
@@ -439,9 +471,11 @@ export class ApprovalHubService {
           onError?.(message);
         },
       });
-  }
+    }
 
   reject(id: string | number, reason: string): void {
+    const item = this.items().find(x => String(x.id) === String(id));
+    if (item?.type === 'LEAVES & TIME-OFF') { this.decideLeave(id, 'REJECT', reason); return; }
     this.apiService.post(API_ENDPOINTS.approvals.rejectEmployee(id), { reason }).subscribe({
       next: () => {
         this.notification.show('Employee profile rejected with feedback notice sent to candidate.', 'info');
@@ -450,6 +484,11 @@ export class ApprovalHubService {
       },
       error: (err) => this.notification.show(err.message || 'Rejection failed.', 'error'),
     });
+  }
+
+  private decideLeave(id: string | number, decision: 'APPROVE' | 'REJECT', comments?: string): void {
+    const url = `${API_ENDPOINTS.leave.decide(String(id))}?decision=${decision}${comments ? `&comments=${encodeURIComponent(comments)}` : ''}`;
+    this.apiService.post(url, {}).subscribe({next:()=>{this.notification.show(`Leave request ${decision === 'APPROVE' ? 'approved' : 'rejected'}.`, 'success');this.loadApprovals();},error:err=>this.notification.show(err.message || 'Leave decision failed.', 'error')});
   }
 
   retryEmail(id: string | number, event: 'approval' | 'rejection' | string): void {

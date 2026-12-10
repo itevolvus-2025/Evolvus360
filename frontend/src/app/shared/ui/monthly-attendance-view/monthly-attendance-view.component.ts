@@ -41,6 +41,7 @@ export class MonthlyAttendanceViewComponent {
   );
   readonly employeeProfile = input<MyAttendanceEmployeeInfo | null>(null);
   readonly monthDaysMap = input<Record<string, MyAttendanceDayApi>>({});
+  readonly weeklyOffDays = input<Array<'MONDAY'|'TUESDAY'|'WEDNESDAY'|'THURSDAY'|'FRIDAY'|'SATURDAY'|'SUNDAY'>>(['SUNDAY']);
   readonly showCorrectionActions = input(false);
   readonly correctionRequestsCount = input(0);
 
@@ -111,7 +112,7 @@ export class MonthlyAttendanceViewComponent {
   readonly weekdayHeaders = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   readonly calendarDays = computed<CalendarAttendanceDay[]>(() =>
-    this.buildMonthGrid(this.selectedMonth(), this.monthDaysMap())
+    this.buildMonthGrid(this.selectedMonth(), this.monthDaysMap(), this.weeklyOffDays())
   );
 
   readonly monthHeading = computed(() => {
@@ -203,7 +204,8 @@ export class MonthlyAttendanceViewComponent {
 
   private buildMonthGrid(
     ym: string,
-    daysMap: Record<string, MyAttendanceDayApi>
+    daysMap: Record<string, MyAttendanceDayApi>,
+    weeklyOffDays: string[],
   ): CalendarAttendanceDay[] {
     const [year, mon] = ym.split('-').map(Number);
     const firstOfMonth = new Date(year, mon - 1, 1);
@@ -232,8 +234,9 @@ export class MonthlyAttendanceViewComponent {
       const cellDate = new Date(year, mon - 1, day);
       const iso = `${ym}-${String(day).padStart(2, '0')}`;
       const record = daysMap[iso];
+      const isWeeklyOff = weeklyOffDays.includes(this.weekdayName(cellDate.getDay()));
 
-      if (record) {
+      if (record && !(isWeeklyOff && record.status === 'absent' && record.worked_minutes === 0)) {
         const mapped = this.mapStatus(record.status);
         list.push({
           day,
@@ -248,7 +251,7 @@ export class MonthlyAttendanceViewComponent {
           workedTime: record.worked_time || '00h 00m 00s',
           sourceNote: record.source_note || 'Daily Attendance Record',
         });
-      } else if (cellDate.getDay() === 0) {
+      } else if (isWeeklyOff) {
         list.push({
           day,
           isoDate: iso,
@@ -294,6 +297,10 @@ export class MonthlyAttendanceViewComponent {
     }
 
     return list;
+  }
+
+  private weekdayName(jsDay: number): string {
+    return (['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'] as const)[jsDay];
   }
 
   private mapStatus(status: MyAttendanceDayApi['status']): {

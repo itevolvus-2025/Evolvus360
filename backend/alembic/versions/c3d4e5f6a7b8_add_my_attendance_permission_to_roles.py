@@ -18,6 +18,9 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    if op.get_context().as_sql:
+        op.execute("UPDATE public.roles SET permissions = COALESCE(permissions, '[]'::jsonb) || '[\"My Attendance\"]'::jsonb WHERE NOT is_deleted AND NOT COALESCE(permissions, '[]'::jsonb) ? 'My Attendance'")
+        return
     bind = op.get_bind()
     roles_table = sa.table(
         "roles",
@@ -43,6 +46,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_context().as_sql:
+        op.execute("UPDATE public.roles SET permissions = COALESCE(permissions, '[]'::jsonb) - 'My Attendance'")
+        return
     bind = op.get_bind()
     roles_table = sa.table(
         "roles",

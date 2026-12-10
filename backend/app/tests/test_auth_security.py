@@ -13,6 +13,22 @@ from app.core import security
 from app.services import approval_service, auth_service
 
 
+def test_super_admin_auth_payload_includes_leave_management_even_without_legacy_menu_assignment() -> None:
+    admin = SimpleNamespace(id=uuid4(), role_assignments=[], email="admin@example.test", first_name="Super", last_name="Admin")
+    menu = SimpleNamespace(id=uuid4(), menu_name="Leave Management", seq_no=7)
+    db = Mock()
+    db.execute.return_value.all.return_value = []
+    db.scalar.return_value = menu
+    monkeypatch_codes = {"leave.admin.view"}
+    original = auth_service.effective_permission_codes
+    auth_service.effective_permission_codes = lambda _db, _user_id: monkeypatch_codes
+    try:
+        payload = auth_service._user_payload(admin, db)
+    finally:
+        auth_service.effective_permission_codes = original
+    assert payload["menus"] == [{"id": str(menu.id), "menu_name": "Leave Management", "seq_no": 7}]
+
+
 def test_password_hashing_uses_one_way_argon2_hashes() -> None:
     encoded = security.hash_password("StrongPassword123!")
     assert encoded.startswith("$argon2")

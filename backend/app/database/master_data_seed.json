@@ -93,7 +93,9 @@
       "description": null,
       "permissions": [
         "employees.self.view",
-        "employees.view",
+        "leave.self.view",
+        "leave.request",
+        "leave.approvals.decide",
         "projects.view",
         "reports.view"
       ],
@@ -106,7 +108,11 @@
       "description": "testin purpose",
       "permissions": [
         "employees.self.view",
-        "employees.view"
+        "employees.view",
+        "leave.self.view",
+        "leave.request",
+        "leave.approvals.decide",
+        "projects.view"
       ],
       "is_active": true,
       "is_deleted": false
@@ -118,6 +124,9 @@
       "permissions": [
         "employees.approvals.view",
         "employees.view",
+        "leave.self.view",
+        "leave.request",
+        "leave.approvals.decide",
         "permissions.manage",
         "projects.view",
         "reports.view",
@@ -132,7 +141,10 @@
       "description": "It Team",
       "permissions": [
         "employees.self.view",
-        "employees.view"
+        "employees.view",
+        "leave.self.view",
+        "leave.request",
+        "leave.approvals.decide"
       ],
       "is_active": true,
       "is_deleted": false
@@ -164,6 +176,11 @@
         "employees.view",
         "employees.view.department",
         "employees.view.manager",
+        "leave.self.view",
+        "leave.request",
+        "leave.admin.view",
+        "leave.policy.manage",
+        "leave.approvals.decide",
         "master_data.manage",
         "master_data.view",
         "permissions.manage",
@@ -175,6 +192,19 @@
         "roles.manage",
         "user_types.manage",
         "user_types.view"
+      ],
+      "is_active": true,
+      "is_deleted": false
+    },
+    {
+      "role_code": "ADMIN",
+      "role_name": "Admin",
+      "description": "Administrator",
+      "permissions": [
+        "leave.self.view",
+        "leave.request",
+        "leave.admin.view",
+        "leave.policy.manage"
       ],
       "is_active": true,
       "is_deleted": false
@@ -379,6 +409,11 @@
       "is_active": true,
       "is_deleted": false
     },
+    {"permission_code":"leave.self.view","permission_name":"View own leave","module_name":"leave","description":"View own leave balances and history","is_active":true,"is_deleted":false},
+    {"permission_code":"leave.request","permission_name":"Request leave","module_name":"leave","description":"Submit and cancel own leave requests","is_active":true,"is_deleted":false},
+    {"permission_code":"leave.admin.view","permission_name":"View leave management","module_name":"leave","description":"View employee leave records and statistics","is_active":true,"is_deleted":false},
+    {"permission_code":"leave.policy.manage","permission_name":"Manage leave policies","module_name":"leave","description":"Create versioned leave policies","is_active":true,"is_deleted":false},
+    {"permission_code":"leave.approvals.decide","permission_name":"Decide leave approvals","module_name":"leave","description":"Approve or reject assigned leave requests","is_active":true,"is_deleted":false},
     {
       "permission_code": "employees.view.department",
       "permission_name": "View department employees",
@@ -505,6 +540,9 @@
       "role_code": "EMPLOYEE",
       "permission_code": "employees.self.view"
     },
+    {"role_code":"EMPLOYEE","permission_code":"leave.self.view"},
+    {"role_code":"EMPLOYEE","permission_code":"leave.request"},
+    {"role_code":"EMPLOYEE","permission_code":"leave.approvals.decide"},
     {
       "role_code": "EMPLOYEE",
       "permission_code": "attendance.self.view"
@@ -541,6 +579,24 @@
       "role_code": "HR",
       "permission_code": "employees.view"
     },
+    {"role_code":"HR","permission_code":"leave.self.view"},
+    {"role_code":"HR","permission_code":"leave.request"},
+    {"role_code":"HR","permission_code":"leave.approvals.decide"},
+    {"role_code":"FINANNCE","permission_code":"leave.self.view"},
+    {"role_code":"FINANNCE","permission_code":"leave.request"},
+    {"role_code":"FINANNCE","permission_code":"leave.approvals.decide"},
+    {"role_code":"IT","permission_code":"leave.self.view"},
+    {"role_code":"IT","permission_code":"leave.request"},
+    {"role_code":"IT","permission_code":"leave.approvals.decide"},
+    {"role_code":"SUPER_ADMIN","permission_code":"leave.self.view"},
+    {"role_code":"SUPER_ADMIN","permission_code":"leave.request"},
+    {"role_code":"SUPER_ADMIN","permission_code":"leave.admin.view"},
+    {"role_code":"SUPER_ADMIN","permission_code":"leave.policy.manage"},
+    {"role_code":"ADMIN","permission_code":"leave.self.view"},
+    {"role_code":"ADMIN","permission_code":"leave.request"},
+    {"role_code":"ADMIN","permission_code":"leave.admin.view"},
+    {"role_code":"ADMIN","permission_code":"leave.policy.manage"},
+    {"role_code":"SUPER_ADMIN","permission_code":"leave.approvals.decide"},
     {
       "role_code": "HR",
       "permission_code": "permissions.manage"
@@ -857,17 +913,21 @@
       "role_code": "EMPLOYEE",
       "menu_name": "Leave Request"
     },
-    {
-      "role_code": "EMPLOYEE",
-      "menu_name": "Leave Management"
-    },
+    {"role_code":"EMPLOYEE","menu_name":"Approval Hub"},
+    {"role_code":"FINANNCE","menu_name":"Leave Request"},
+    {"role_code":"FINANNCE","menu_name":"Approval Hub"},
+    {"role_code":"IT","menu_name":"Leave Request"},
+    {"role_code":"IT","menu_name":"Approval Hub"},
+    {"role_code":"TESTING","menu_name":"Leave Request"},
+    {"role_code":"VENDOR","menu_name":"Leave Request"},
+    {"role_code":"SUPER_ADMIN","menu_name":"Leave Request"},
+    {"role_code":"ADMIN","menu_name":"Leave Management"},
+    {"role_code":"ADMIN","menu_name":"Leave Request"},
+    {"role_code":"ADMIN","menu_name":"Leave Management"},
+    {"role_code":"ADMIN","menu_name":"Leave Request"},
     {
       "role_code": "FINANNCE",
       "menu_name": "User Management"
-    },
-    {
-      "role_code": "FINANNCE",
-      "menu_name": "Leave Management"
     },
     {
       "role_code": "FINANNCE",
@@ -893,10 +953,7 @@
       "role_code": "HR",
       "menu_name": "Approval Hub"
     },
-    {
-      "role_code": "HR",
-      "menu_name": "Leave Management"
-    },
+    {"role_code":"HR","menu_name":"Leave Request"},
     {
       "role_code": "HR",
       "menu_name": "Session Management"
@@ -912,10 +969,6 @@
     {
       "role_code": "IT",
       "menu_name": "User Management"
-    },
-    {
-      "role_code": "IT",
-      "menu_name": "Leave Management"
     },
     {
       "role_code": "IT",
@@ -975,10 +1028,6 @@
     },
     {
       "role_code": "TESTING",
-      "menu_name": "Leave Management"
-    },
-    {
-      "role_code": "TESTING",
       "menu_name": "Employee Attendance"
     },
     {
@@ -988,10 +1037,6 @@
     {
       "role_code": "VENDOR",
       "menu_name": "User Management"
-    },
-    {
-      "role_code": "VENDOR",
-      "menu_name": "Leave Management"
     },
     {
       "role_code": "VENDOR",

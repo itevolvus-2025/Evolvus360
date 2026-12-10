@@ -118,10 +118,10 @@ export class MainLayoutComponent implements OnInit {
       permission: ['roles.manage'],
     },
     { label: 'Users Management', path: '/users', icon: 'users', permission: ['employees.view'] },
-    { label: 'Approval Hub', path: '/approval-hub', icon: 'approval-hub', permission: ['employees.approvals.view'] },
+    { label: 'Approval Hub', path: '/approval-hub', icon: 'approval-hub', permission: ['employees.approvals.view', 'leave.approvals.decide'] },
     { label: 'Project Management', path: '/projects', icon: 'folder', permission: ['projects.view'] },
-    { label: 'Leave Request', path: '/leave/request', icon: 'calendar-plus', permission: ['employees.self.view', 'employees.view'] },
-    { label: 'Leave Management', path: '/leave', icon: 'calendar', permission: ['employees.view'] },
+    { label: 'Leave Request', path: '/leave/request', icon: 'calendar-plus', permission: ['leave.self.view'] },
+    { label: 'Leave Management', path: '/leave', icon: 'calendar', permission: ['leave.admin.view'] },
     { label: 'My Attendance', path: '/my-attendance', icon: 'my-attendance', permission: ['employees.self.view', 'attendance.self.view'] },
     { label: 'Employee Attendance', path: '/employee-attendance', icon: 'employee-attendance', permission: ['employees.view', 'attendance.team.view'] },
     { label: 'Employee Timesheet', path: '/timesheets', icon: 'clock', permission: ['employees.view', 'projects.view', 'timesheets.view'] },
@@ -133,10 +133,18 @@ export class MainLayoutComponent implements OnInit {
   readonly workspaceNav = computed(() => {
     const menus = this.auth.user()?.menus ?? [];
     const normalize = (value: string) => value.toLowerCase().replace(/\bmanagement\b/g, '').replace(/[^a-z0-9]/g, '').replace(/s$/, '');
-    return [...menus].sort((a, b) => a.seq_no - b.seq_no).flatMap((menu) => {
+    const assignedItems = [...menus].sort((a, b) => a.seq_no - b.seq_no).flatMap((menu) => {
       const route = this.allNavItems.find((item) => normalize(item.label) === normalize(menu.menu_name));
-      return route ? [{ ...route, label: menu.menu_name }] : [];
+      return route && this.auth.hasAnyPermission(route.permission) ? [{ ...route, label: menu.menu_name }] : [];
     });
+    // Super Admin receives the leave admin permission; keep its manager menu
+    // available even if a legacy RoleMenu assignment was lost before migration.
+    const hasLeaveManagement = assignedItems.some((item) => item.path === '/leave');
+    if (!hasLeaveManagement && this.auth.hasPermission('leave.admin.view')) {
+      const leaveRoute = this.allNavItems.find((item) => item.path === '/leave');
+      if (leaveRoute) assignedItems.push(leaveRoute);
+    }
+    return assignedItems;
   });
 
   readonly currentUrl = signal(this.router.url);

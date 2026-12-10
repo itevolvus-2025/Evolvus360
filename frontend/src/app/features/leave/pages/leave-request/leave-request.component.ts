@@ -7,7 +7,6 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router } from '@angular/router';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
 import { ButtonComponent } from '../../../../shared/ui/button/button.component';
 import { DataTableComponent } from '../../../../shared/ui/data-table';
@@ -57,89 +56,37 @@ export interface LeavePolicyRuleItem {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LeaveRequestComponent {
-  private readonly router = inject(Router);
-  private readonly leaveService = inject(LeaveService);
+  readonly leaveService = inject(LeaveService);
   private readonly notification = inject(NotificationService);
   readonly auth = inject(AuthService);
+  constructor() { this.leaveService.loadMine(); }
 
-  // Dummy 8 KPI & Leave Balance Cards
-  readonly summaryCards: LeaveSummaryCard[] = [
-    {
-      key: 'casual',
-      count: '05',
-      meta: '/ 07 Days Available',
-      label: 'Casual Leaves',
-      icon: 'umbrella',
-      iconColor: '#3B82F6',
-      iconBg: '#EFF6FF',
-    },
-    {
-      key: 'sick',
-      count: '03',
-      meta: '/ 10 Days Available',
-      label: 'Sick Leaves',
-      icon: 'calendar-medical',
-      iconColor: '#D97706',
-      iconBg: '#FEF9C3',
-    },
-    {
-      key: 'privilege',
-      count: '06',
-      meta: '/ 18 Days Available',
-      label: 'Privilege Leaves',
-      icon: 'calendar-check',
-      iconColor: '#7C3AED',
-      iconBg: '#F3E8FF',
-    },
-    {
-      key: 'requested',
-      count: '02',
-      meta: 'Requests Submitted',
-      label: 'Requested Leaves',
-      icon: 'clipboard-check',
-      iconColor: '#059669',
-      iconBg: '#ECFDF5',
-    },
-    {
-      key: 'pending',
-      count: '12',
-      meta: 'Awaiting Approval',
-      label: 'Pending Leaves',
-      icon: 'hourglass',
-      iconColor: '#D97706',
-      iconBg: '#FFF7ED',
-    },
-    {
-      key: 'approved',
-      count: '12',
-      meta: 'Requests Approved',
-      label: 'Approved Leaves',
-      icon: 'check-circle',
-      iconColor: '#16A34A',
-      iconBg: '#ECFDF5',
-    },
-    {
-      key: 'rejected',
-      count: '12',
-      meta: 'Requests Rejected',
-      label: 'Rejected Leaves',
-      icon: 'ban',
-      iconColor: '#EF4444',
-      iconBg: '#FEF2F2',
-    },
-    {
-      key: 'available',
-      count: '12',
-      meta: 'Total Days Remaining',
-      label: 'Available Leaves',
-      icon: 'calendar-clock',
-      iconColor: '#0D9488',
-      iconBg: '#ECFEFF',
-    },
+  readonly summaryCardConfig = [
+    {key:'casual', icon:'umbrella', iconColor:'#3B82F6', iconBg:'#EFF6FF'},
+    {key:'privilege', icon:'calendar-check', iconColor:'#7C3AED', iconBg:'#F3E8FF'},
+    {key:'approved', icon:'check-circle', iconColor:'#16A34A', iconBg:'#ECFDF5'},
+    {key:'available', icon:'calendar-clock', iconColor:'#0D9488', iconBg:'#ECFEFF'},
   ];
+  readonly summaryCards = computed(() => {
+    const balances = this.leaveService.balances();
+    const requests = this.leaveApplications();
+    const cl = balances.find(x => x.leave_type === 'CL');
+    const pl = balances.find(x => x.leave_type === 'PL');
+    const approved = requests.filter(x => x.status === 'Approved').length;
+    // The employee summary exposes CL and PL individually. Do not include
+    // other configured/legacy balance rows that have no card in this view.
+    const available = (cl?.available ?? 0) + (pl?.available ?? 0);
+    return [
+      {...this.summaryCardConfig[0], count: String(cl?.available ?? 0), meta: `${cl?.consumed ?? 0} consumed`, label: 'Casual Leave (CL)'},
+      {...this.summaryCardConfig[1], count: String(pl?.available ?? 0), meta: `${pl?.consumed ?? 0} consumed`, label: 'Privilege Leave (PL)'},
+      {...this.summaryCardConfig[2], count: String(approved), meta: 'Approved requests', label: 'Approved Leaves'},
+      {...this.summaryCardConfig[3], count: String(available), meta: 'Available balance', label: 'Available Leaves'},
+    ];
+  });
 
   // Dummy Upcoming Holidays
-  readonly upcomingHolidays: UpcomingHolidayItem[] = [
+  readonly upcomingHolidays: UpcomingHolidayItem[] = [];
+  /* readonly upcomingHolidays: UpcomingHolidayItem[] = [
     {
       id: 'hol-1',
       month: 'NOV',
@@ -167,10 +114,11 @@ export class LeaveRequestComponent {
       badge: 'Holiday',
       theme: 'blue',
     },
-  ];
+  ]; */
 
   // Dummy Leave Policy Rules
-  readonly leavePolicyRules: LeavePolicyRuleItem[] = [
+  readonly leavePolicyRules: LeavePolicyRuleItem[] = [];
+  /* readonly leavePolicyRules: LeavePolicyRuleItem[] = [
     {
       id: 'rule-1',
       title: 'Notice Period:',
@@ -195,7 +143,7 @@ export class LeaveRequestComponent {
       icon: 'refresh-cw',
       iconColor: '#059669',
     },
-  ];
+  ]; */
 
   // Shared Leave Applications & History
   readonly leaveApplications = this.leaveService.leaveApplications;
@@ -205,13 +153,19 @@ export class LeaveRequestComponent {
   readonly selectedStatusFilter = signal<string>('All');
   readonly showFilterMenu = signal(false);
   readonly currentPage = signal(1);
-  readonly pageSize = 10;
+  readonly pageSize = 5;
 
   readonly filteredRequests = computed(() => {
     const filter = this.selectedStatusFilter();
     const list = this.leaveApplications();
     if (filter === 'All') return list;
-    return list.filter((item) => item.status === filter);
+    const statusByFilter: Record<string, LeaveApplicationRecord['status']> = {
+      'Pending Approval': 'Pending Approval',
+      Approved: 'Approved',
+      Rejected: 'Rejected',
+    };
+    const expectedStatus = statusByFilter[filter];
+    return list.filter((item) => item.status === expectedStatus);
   });
 
   readonly paginatedRequests = computed(() => {
@@ -240,15 +194,10 @@ export class LeaveRequestComponent {
     this.showFilterMenu.set(false);
   }
 
-  reapplyLeave(item: LeaveApplicationRecord): void {
-    void this.router.navigate(['/leave/request/apply'], {
-      queryParams: { type: item.leaveType },
-    });
-  }
-
   cancelRequest(item: LeaveApplicationRecord): void {
-    this.leaveService.cancelLeaveApplication(item.id);
-    this.notification.show('Pending leave application cancelled.', 'info');
+    if (item.status !== 'Pending Approval') return;
+    if (!window.confirm('Cancel this pending leave request?')) return;
+    this.leaveService.cancel(item.id, ok => this.notification.show(ok ? 'Leave cancellation recorded.' : 'Unable to cancel leave request.', ok ? 'success' : 'error'));
   }
 
   viewRequest(item: LeaveApplicationRecord): void {

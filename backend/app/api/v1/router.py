@@ -17,6 +17,7 @@ from app.api.v1.endpoints.roles import router as roles_router
 from app.api.v1.endpoints.timesheets import router as timesheets_router
 from app.api.v1.endpoints.users import router as users_router
 from app.api.v1.endpoints.work_sessions import router as work_sessions_router
+from app.api.v1.endpoints.leave import router as leave_router
 from app.core.routing import ResponseContractRoute
 
 api_router = APIRouter(route_class=ResponseContractRoute)
@@ -35,3 +36,4 @@ api_router.include_router(permissions_router)
 api_router.include_router(projects_router)
 api_router.include_router(timesheets_router)
 api_router.include_router(work_sessions_router)
+api_router.include_router(leave_router)

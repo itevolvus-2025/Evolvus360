@@ -15,8 +15,11 @@ from app.core.dependencies import get_current_user, require_permission_codes
 from app.database.session import get_db
 from app.models.attendance import AttendancePunch, DailyAttendance, WorkSession
 from app.models.hrms import EmployeeEmploymentDetails, User
+from app.models.leave import LeavePolicy
 from app.schemas.auth import ApiResponse
 from app.services.attendance_import_service import (
+    correct_finalized_attendance as save_attendance_correction,
+    finalize_attendance as finalize_attendance_service,
     import_parsed_attendance,
     parse_attendance_workbook,
     read_xlsx_upload,
@@ -347,6 +350,23 @@ def _build_monthly_attendance_payload(
             [employee.first_name, employee.middle_name, employee.last_name],
         )
     )
+    today = date.today()
+    active_leave_policy = db.scalar(
+        select(LeavePolicy)
+        .where(
+            LeavePolicy.active.is_(True),
+            LeavePolicy.effective_date <= today,
+            LeavePolicy.financial_year_start <= today,
+            LeavePolicy.financial_year_end >= today,
+        )
+        .order_by(LeavePolicy.effective_date.desc(), LeavePolicy.version.desc())
+    )
+    from app.services.leave_service import WEEKDAY_NAMES, weekly_off_weekdays
+
+    weekly_off_days = [
+        WEEKDAY_NAMES[index]
+        for index in sorted(weekly_off_weekdays(active_leave_policy))
+    ]
     return {
         "month": target_month,
         "has_employee_profile": True,
@@ -360,6 +380,7 @@ def _build_monthly_attendance_payload(
         "available_months": _available_months_for_employee(
             db, employee.id, target_month
         ),
+        "weekly_off_days": weekly_off_days,
         "days": days_payload,
     }
 
@@ -581,6 +602,34 @@ def import_attendance_excel(
             **summary,
         },
     )
+
+
+@router.post("/finalize", response_model=ApiResponse[dict])
+def finalize_attendance(
+    db: Db,
+    user: Manager,
+    from_date: date = Query(),
+    to_date: date = Query(),
+    employee_id: UUID | None = None,
+):
+    """Approve and finalize calculated attendance for a date range."""
+    require_hr_or_admin(user)
+    if to_date < from_date:
+        raise HTTPException(422, "End date must be on or after start date")
+    return success_response("Attendance finalized", {"finalized_count": finalize_attendance_service(db, user, from_date, to_date, employee_id)})
+
+
+@router.post("/{attendance_id}/correction", response_model=ApiResponse[dict])
+def correct_finalized_attendance(
+    attendance_id: int,
+    payload: dict,
+    db: Db,
+    user: Manager,
+):
+    """Apply an audited HR correction and reset approval for re-finalization."""
+    require_hr_or_admin(user)
+    result = save_attendance_correction(db, attendance_id, user, payload)
+    return success_response("Attendance correction saved; record requires re-finalization", result)
 
 
 @router.post("/public-import", response_model=ApiResponse[dict])
