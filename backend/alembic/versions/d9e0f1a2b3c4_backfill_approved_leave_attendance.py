@@ -28,7 +28,7 @@ def upgrade() -> None:
             ) AS day_value
             WHERE lr.status = 'APPROVED'
               AND NOT (
-                  COALESCE(lp.settings->'weekly_off_days', '["SUNDAY"]'::jsonb)
+                  COALESCE((lp.settings->'weekly_off_days')::jsonb, '["SUNDAY"]'::jsonb)
                   ? (ARRAY[
                       'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY',
                       'FRIDAY', 'SATURDAY', 'SUNDAY'

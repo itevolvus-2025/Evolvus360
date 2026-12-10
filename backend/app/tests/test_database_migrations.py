@@ -146,6 +146,15 @@ def test_leave_migration_follows_attendance_log_and_has_reversible_changes() -> 
     assert "p.permission_code IN ('leave.admin.view','leave.policy.manage')" in source
 
 
+def test_approved_leave_backfill_casts_policy_json_and_uses_weekly_off_setting() -> None:
+    scripts = ScriptDirectory.from_config(alembic_config())
+    revision = scripts.get_revision("d9e0f1a2b3c4")
+    assert revision is not None
+    source = Path(revision.module.__file__).read_text(encoding="utf-8")
+    assert "COALESCE((lp.settings->'weekly_off_days')::jsonb" in source
+    assert "'[\"SUNDAY\"]'::jsonb" in source
+
+
 def test_session_permission_migration_supports_offline_mode() -> None:
     scripts = ScriptDirectory.from_config(alembic_config())
     migration = Path(scripts.get_revision("a1b2c3d4e5f6").module.__file__).read_text(encoding="utf-8")
