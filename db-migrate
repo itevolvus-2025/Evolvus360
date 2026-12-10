@@ -11,8 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SERVICES = (
-    ("HRMS", ROOT / "backend", "alembic_version"),
-    ("Email Service", ROOT / "email-service", "email_service_alembic_version"),
+    ("HRMS", ROOT / "backend", "alembic_version", "d9e0f1a2b3c4"),
+    ("Email Service", ROOT / "email-service", "email_service_alembic_version", None),
 )
 
 WORKER = r'''
@@ -57,9 +57,35 @@ finally:
 ALEMBIC_WORKER = r'''
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from pathlib import Path
 
 config = Config(str(Path.cwd() / "alembic.ini"))
+required_revision = __REQUIRED_REVISION__
+if required_revision:
+    script = ScriptDirectory.from_config(config)
+    if script.get_revision(required_revision) is None:
+        raise RuntimeError(
+            f"Required leave/attendance migration {required_revision} is missing from this deployment"
+        )
+    # Ensure the required revision is on the unique upgrade path to head.
+    current = script.get_revision("head")
+    found = False
+    while current is not None:
+        if current.revision == required_revision:
+            found = True
+            break
+        down_revision = current.down_revision
+        if isinstance(down_revision, tuple):
+            if len(down_revision) != 1:
+                raise RuntimeError("HRMS migrations have multiple heads; merge them before deployment")
+            down_revision = down_revision[0]
+        current = script.get_revision(down_revision) if down_revision else None
+    if not found:
+        raise RuntimeError(
+            f"Required leave/attendance migration {required_revision} is not included in Alembic head"
+        )
+    print(f"Required leave/attendance migration verified: {required_revision}")
 command.current(config, verbose=True)
 command.upgrade(config, "head")
 print("Migration command completed; final revision:")
@@ -79,12 +105,18 @@ def python_for(directory: Path) -> Path:
     return directory / ".venv" / "Scripts" / "python.exe"
 
 
-def run(directory: Path, code: str, *, capture: bool = False) -> subprocess.CompletedProcess[str]:
+def run(
+    directory: Path,
+    code: str,
+    *,
+    capture: bool = False,
+    required_revision: str | None = None,
+) -> subprocess.CompletedProcess[str]:
     executable = python_for(directory)
     if not executable.is_file():
         raise RuntimeError(f"Missing service virtual environment: {executable}")
     return subprocess.run(
-        [str(executable), "-c", code],
+        [str(executable), "-c", code.replace("__REQUIRED_REVISION__", repr(required_revision))],
         cwd=directory,
         text=True,
         check=True,
@@ -108,10 +140,11 @@ def main() -> int:
             )
         print(f"Shared database connection verified ({identities[0][0]}).", flush=True)
 
-        for index, (name, directory, version_table) in enumerate(SERVICES, start=1):
+        for index, (name, directory, version_table, required_revision) in enumerate(SERVICES, start=1):
             active_service = name
-            print(f"[{index}/2] Running {name} migrations ({version_table})...", flush=True)
-            run(directory, ALEMBIC_WORKER)
+            target_note = f", requiring {required_revision}" if required_revision else ""
+            print(f"[{index}/{len(SERVICES)}] Running {name} migrations ({version_table}{target_note})...", flush=True)
+            run(directory, ALEMBIC_WORKER, required_revision=required_revision)
             if name == "HRMS":
                 print("Seeding missing HRMS master data...", flush=True)
                 run(directory, SEED_WORKER)

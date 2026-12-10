@@ -20,13 +20,20 @@ def upgrade() -> None:
                 lr.leave_type,
                 lr.half_day
             FROM leave_requests AS lr
+            JOIN leave_policies AS lp ON lp.id = lr.policy_id
             CROSS JOIN LATERAL generate_series(
                 lr.from_date,
                 lr.to_date,
                 interval '1 day'
             ) AS day_value
             WHERE lr.status = 'APPROVED'
-              AND EXTRACT(ISODOW FROM day_value) BETWEEN 1 AND 5
+              AND NOT (
+                  COALESCE(lp.settings->'weekly_off_days', '["SUNDAY"]'::jsonb)
+                  ? (ARRAY[
+                      'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY',
+                      'FRIDAY', 'SATURDAY', 'SUNDAY'
+                  ])[EXTRACT(ISODOW FROM day_value)::integer]
+              )
             ORDER BY lr.employee_id, day_value::date, lr.id
         )
         INSERT INTO daily_attendance (
