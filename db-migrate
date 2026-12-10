@@ -68,20 +68,27 @@ if required_revision:
         raise RuntimeError(
             f"Required leave/attendance migration {required_revision} is missing from this deployment"
         )
-    # Ensure the required revision is on the unique upgrade path to head.
-    current = script.get_revision("head")
-    found = False
-    while current is not None:
-        if current.revision == required_revision:
-            found = True
-            break
-        down_revision = current.down_revision
-        if isinstance(down_revision, tuple):
-            if len(down_revision) != 1:
-                raise RuntimeError("HRMS migrations have multiple heads; merge them before deployment")
-            down_revision = down_revision[0]
-        current = script.get_revision(down_revision) if down_revision else None
-    if not found:
+    heads = script.get_heads()
+    if len(heads) != 1:
+        raise RuntimeError(
+            f"HRMS migrations have {len(heads)} heads; merge them before deployment"
+        )
+    # Walk both sides of merge revisions to confirm the required revision is
+    # reachable from the single deployment head.
+    pending = [heads[0]]
+    visited = set()
+    while pending:
+        revision_id = pending.pop()
+        if revision_id in visited:
+            continue
+        visited.add(revision_id)
+        revision = script.get_revision(revision_id)
+        if revision is None:
+            continue
+        parents = revision.down_revision
+        if parents:
+            pending.extend(parents if isinstance(parents, tuple) else (parents,))
+    if required_revision not in visited:
         raise RuntimeError(
             f"Required leave/attendance migration {required_revision} is not included in Alembic head"
         )
@@ -130,7 +137,7 @@ def main() -> int:
     active_service = "database connection verification"
     try:
         identities: list[tuple[str, str]] = []
-        for name, directory, _version_table in SERVICES:
+        for name, directory, _version_table, _required_revision in SERVICES:
             result = run(directory, WORKER, capture=True)
             info = json.loads(result.stdout.strip().splitlines()[-1])
             identities.append((info["database"], info["url"]))
