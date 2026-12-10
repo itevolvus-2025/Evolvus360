@@ -38,6 +38,7 @@ def test_all_hrms_models_are_registered_with_uuid_primary_keys() -> None:
         "work_sessions",
         "work_session_otps",
         "attendance_upload_logs",
+        "attendance_correction_requests",
         "menus",
         "role_menus",
         "projects",

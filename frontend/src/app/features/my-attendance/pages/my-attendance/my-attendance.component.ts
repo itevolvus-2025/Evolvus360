@@ -38,6 +38,7 @@ export class MyAttendanceComponent implements OnInit {
   readonly hasEmployeeProfile = signal(true);
   readonly employeeProfile = signal<MyAttendanceEmployeeInfo | null>(null);
   readonly monthDaysMap = signal<Record<string, MyAttendanceDayApi>>({});
+  readonly weeklyOffDays = signal<Array<'MONDAY'|'TUESDAY'|'WEDNESDAY'|'THURSDAY'|'FRIDAY'|'SATURDAY'|'SUNDAY'>>(['SUNDAY']);
 
   // Request Correction Modal state
   readonly showCorrectionModal = signal(false);
@@ -63,6 +64,7 @@ export class MyAttendanceComponent implements OnInit {
         this.employeeProfile.set(data.employee);
         this.availableMonths.set(data.available_months ?? []);
         this.monthDaysMap.set(data.days ?? {});
+        this.weeklyOffDays.set(data.weekly_off_days ?? ['SUNDAY']);
         this.isLoading.set(false);
       },
       error: (err) => {

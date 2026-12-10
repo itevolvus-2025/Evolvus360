@@ -75,6 +75,7 @@ export interface MyAttendanceResponse {
   has_employee_profile: boolean;
   employee: MyAttendanceEmployeeInfo | null;
   available_months?: MonthlyOptionApi[];
+  weekly_off_days?: Array<'MONDAY'|'TUESDAY'|'WEDNESDAY'|'THURSDAY'|'FRIDAY'|'SATURDAY'|'SUNDAY'>;
   days: Record<string, MyAttendanceDayApi>;
 }
 

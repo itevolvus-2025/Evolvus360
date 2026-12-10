@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models.attendance import AttendancePunch, AttendanceUploadLog, DailyAttendance
 from app.models.hrms import EmployeeEmploymentDetails as Employee, User
+from app.models.leave import LeaveRequestRecord
 from app.services.attendance_reminder_service import get_reminder_timezone
 
 MAX_XLSX_BYTES = 10_000_000
@@ -1076,6 +1077,16 @@ def import_parsed_attendance(
         worked_mins = max(0, item.worked_minutes or 0)
         key = (emp.id, item.work_date)
         existing_daily = existing_daily_map.get(key)
+        approved_leave = db.scalar(
+            select(LeaveRequestRecord.id)
+            .where(
+                LeaveRequestRecord.employee_id == emp.id,
+                LeaveRequestRecord.status == "APPROVED",
+                LeaveRequestRecord.from_date <= item.work_date,
+                LeaveRequestRecord.to_date >= item.work_date,
+            )
+            .limit(1)
+        )
         bio_snapshot = {
             "kind": "biometric_base",
             "first_in": first_in_dt.isoformat() if first_in_dt else None,
@@ -1089,6 +1100,17 @@ def import_parsed_attendance(
                 # must record an explicit correction before new source data lands.
                 continue
             if not existing_daily.manual_override:
+                if approved_leave is not None:
+                    other_history = [
+                        h for h in (existing_daily.adjustment_history or [])
+                        if not (isinstance(h, dict) and h.get("kind") == "biometric_base")
+                    ]
+                    existing_daily.adjustment_history = [*other_history, bio_snapshot]
+                    existing_daily.source = "combined"
+                    existing_daily.remarks = "Approved leave; biometric import retained"
+                    imported_count += 1
+                    touched_dates.add(item.work_date)
+                    continue
                 other_history = [
                     h
                     for h in (existing_daily.adjustment_history or [])
@@ -1122,10 +1144,15 @@ def import_parsed_attendance(
                 first_in=first_in_dt,
                 last_out=last_out_dt,
                 worked_minutes=worked_mins,
-                status=item.status,
+                status="on_leave" if approved_leave is not None else item.status,
                 source="biometric",
                 adjustment_history=[bio_snapshot],
-                remarks="Imported from Excel",
+                remarks=(
+                    "Approved leave; imported from Excel"
+                    if approved_leave is not None
+                    else "Imported from Excel"
+                ),
+                manual_override=approved_leave is not None,
             )
             db.add(record)
             db.flush()

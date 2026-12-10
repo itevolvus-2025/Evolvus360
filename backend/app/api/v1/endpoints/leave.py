@@ -39,7 +39,7 @@ class LeaveSubmission(BaseModel):
     days: Decimal = Field(gt=0, max_digits=7, decimal_places=2)
     half_day: bool = False
     half_day_shift: Literal["MORNING", "EVENING"] | None = None
-    reason: str = Field(min_length=1, max_length=4000)
+    reason: str = Field(min_length=1, max_length=300)
     post_facto: bool = False
     written_approval_reference: str | None = Field(default=None, max_length=500)
     resumption_date: date | None = None
@@ -47,7 +47,7 @@ class LeaveSubmission(BaseModel):
 
 
 class CancellationRequest(BaseModel):
-    reason: str = Field(min_length=1, max_length=1000)
+    reason: str = Field(min_length=1, max_length=300)
 
 
 class BalanceAdjustmentInput(BaseModel):
@@ -55,7 +55,7 @@ class BalanceAdjustmentInput(BaseModel):
     leave_type: str = Field(min_length=1, max_length=30)
     amount: Decimal = Field(max_digits=7, decimal_places=2)
     adjustment_type: str = Field(pattern="^(CREDIT|DEBIT|CORRECTION)$")
-    reason: str = Field(min_length=1, max_length=2000)
+    reason: str = Field(min_length=1, max_length=300)
     idempotency_key: str = Field(min_length=8, max_length=120)
 
 
@@ -80,7 +80,7 @@ class PolicyInput(BaseModel):
         default_factory=lambda: ["PERMANENT", "TEMPORARY"], min_length=1
     )
     settings: dict = Field(default_factory=dict)
-    change_reason: str | None = None
+    change_reason: str | None = Field(default=None, max_length=300)
 
 
 @router.get("/me/balances", response_model=ApiResponse[list[dict]])
@@ -89,6 +89,18 @@ def my_balances(db: Db, user: SelfReader):
     result = leave_service.balance_payload(db, employee.id)
     leave_service.commit_read_initialization(db)
     return success_response("Leave balances fetched", result)
+
+
+@router.get("/me/policy", response_model=ApiResponse[dict])
+def my_policy(db: Db, _user: SelfReader):
+    policy = leave_service.active_policy(db)
+    return success_response(
+        "Active leave calendar settings fetched",
+        {"weekly_off_days": [
+            leave_service.WEEKDAY_NAMES[index]
+            for index in sorted(leave_service.weekly_off_weekdays(policy))
+        ]},
+    )
 
 
 @router.get("/me/requests", response_model=ApiResponse[dict])
@@ -289,6 +301,10 @@ def policies(db: Db, _user: PolicyAdmin):
                 "employee_categories": r.employee_categories,
                 "change_reason": r.change_reason,
                 "settings": r.settings,
+                "weekly_off_days": [
+                    leave_service.WEEKDAY_NAMES[index]
+                    for index in sorted(leave_service.weekly_off_weekdays(r))
+                ],
             }
             for r in rows
         ],
@@ -364,7 +380,11 @@ def pending_approvals(db: Db, user: Approver):
 
 @router.post("/approvals/{request_id}/decision", response_model=ApiResponse[dict])
 def decide(
-    request_id: UUID, decision: str, db: Db, user: Approver, comments: str | None = None
+    request_id: UUID,
+    decision: str,
+    db: Db,
+    user: Approver,
+    comments: Annotated[str | None, Query(max_length=300)] = None,
 ):
     from fastapi import HTTPException
 

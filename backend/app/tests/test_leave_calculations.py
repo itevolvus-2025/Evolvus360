@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -11,6 +11,7 @@ from app.services.leave_service import (
     decide,
     request_cancellation,
     entitlement,
+    leave_days_for_range,
     required_advance_notice_days,
     working_days_between,
 )
@@ -101,7 +102,18 @@ def test_long_leave_uses_management_approval_after_manager_chain() -> None:
 
 
 def test_post_facto_deadline_counts_workdays() -> None:
-    assert working_days_between(date(2026, 12, 4), date(2026, 12, 8)) == 3
+    assert working_days_between(date(2026, 12, 4), date(2026, 12, 8)) == 4
+
+
+def test_leave_duration_uses_configured_weekly_off_days() -> None:
+    # Sunday is the default weekly off. Saturday remains a working day.
+    friday = date(2026, 12, 11)
+    monday = date(2026, 12, 14)
+    assert leave_days_for_range(friday, monday) == Decimal("3")
+    assert leave_days_for_range(friday, monday, weekly_off_days={5, 6}) == Decimal("2")
+    assert leave_days_for_range(date(2026, 12, 13), date(2026, 12, 16)) == Decimal("3")
+    assert leave_days_for_range(date(2026, 12, 13), date(2026, 12, 13)) == Decimal("0")
+    assert leave_days_for_range(date(2026, 12, 13), date(2026, 12, 13), half_day=True) == Decimal("0")
 
 
 def test_fixed_advance_notice_rules_by_leave_duration() -> None:
@@ -119,12 +131,13 @@ from sqlalchemy.orm import Session
 
 from app.models.leave import LeaveRequestRecord
 from app.services import leave_service
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.database.base import Base
 from app.models.hrms import EmployeeEmploymentDetails, User
+from app.models.attendance import DailyAttendance
 from app.models.leave import (
     EmployeeLeaveBalance,
     LeaveApprovalHistory,
@@ -149,6 +162,7 @@ def _leave_db():
         "leave_approval_history",
         "leave_transactions",
         "leave_balance_adjustments",
+        "daily_attendance",
         "projects",
         "project_members",
         "project_managers",
@@ -211,11 +225,182 @@ def test_leave_approval_consumes_balance_once_and_replay_is_rejected():
             result = decide(db, manager_user, request.id, "APPROVE", None)
             assert result["status"] == "APPROVED"
             assert db.get(EmployeeLeaveBalance, balance.id).consumed == Decimal("1.50")
+            attendance = db.scalar(
+                select(DailyAttendance).where(
+                    DailyAttendance.employee_id == request.employee_id,
+                    DailyAttendance.work_date == request.from_date,
+                )
+            )
+            assert attendance is not None
+            assert attendance.status == "on_leave"
+            assert attendance.remarks == "Approved CL leave"
             assert db.scalar(select(LeaveTransaction).where(LeaveTransaction.request_id == request.id)).transaction_type == "DEBIT"
             with pytest.raises(HTTPException) as replay:
                 decide(db, manager_user, request.id, "APPROVE", None)
             assert replay.value.status_code == 409
             assert len(db.scalars(select(LeaveTransaction).where(LeaveTransaction.request_id == request.id)).all()) == 1
+    finally:
+        engine.dispose()
+
+
+def test_half_day_approval_marks_attendance_and_weekend_days_are_skipped():
+    engine = _leave_db()
+    try:
+        with Session(engine) as db:
+            _, manager_user, applicant, _, _, _, request = _fixture(db)
+            # A half-day application is for one scheduled working date only.
+            friday = date.today() + timedelta(days=20)
+            while friday.weekday() != 4:
+                friday += timedelta(days=1)
+            monday = friday
+            request.from_date = friday
+            request.to_date = monday
+            request.days = Decimal("1")
+            request.half_day = True
+            db.commit()
+
+            result = decide(db, manager_user, request.id, "APPROVE", None)
+            assert result["status"] == "APPROVED"
+            rows = db.scalars(
+                select(DailyAttendance)
+                .where(
+                    DailyAttendance.employee_id == applicant.id,
+                    DailyAttendance.work_date.between(friday, monday),
+                )
+                .order_by(DailyAttendance.work_date)
+            ).all()
+            assert [(row.work_date, row.status, row.worked_minutes) for row in rows] == [
+                (friday, "on_leave", 240),
+            ]
+    finally:
+        engine.dispose()
+
+
+def test_sunday_inside_leave_range_counts_three_days_and_is_not_marked_as_leave():
+    engine = _leave_db()
+    try:
+        with Session(engine) as db:
+            applicant_user, manager_user, applicant, _, _, balance, _ = _fixture(db)
+            # Friday through Monday is four calendar dates; Sunday is the
+            # configured weekly off, leaving Friday, Saturday and Monday.
+            friday = date.today() + timedelta(days=20)
+            while friday.weekday() != 4:
+                friday += timedelta(days=1)
+            tuesday = friday + timedelta(days=4)
+            monday = friday + timedelta(days=3)
+            request_data = {
+                "leave_type": "CL",
+                "from_date": friday,
+                "to_date": monday,
+                "days": Decimal("3"),
+                "half_day": False,
+                "reason": "Test workday based leave duration",
+            }
+            submitted = leave_service.submit(db, applicant_user, **request_data)
+            assert submitted["days"] == 3
+            assert db.scalar(
+                select(func.coalesce(func.sum(LeaveRequestRecord.days), 0)).where(
+                    LeaveRequestRecord.employee_id == applicant.id,
+                    LeaveRequestRecord.id == UUID(submitted["id"]),
+                    LeaveRequestRecord.status == "PENDING",
+                )
+            ) == Decimal("3")
+
+            result = decide(db, manager_user, UUID(submitted["id"]), "APPROVE", None)
+            assert result["status"] == "APPROVED"
+            assert db.get(EmployeeLeaveBalance, balance.id).consumed == Decimal("3")
+            assert db.scalar(
+                select(LeaveTransaction).where(
+                    LeaveTransaction.request_id == UUID(submitted["id"])
+                )
+            ).days == Decimal("3")
+            rows = db.scalars(
+                select(DailyAttendance)
+                .where(
+                    DailyAttendance.employee_id == applicant.id,
+                    DailyAttendance.work_date.between(friday, monday),
+                )
+                .order_by(DailyAttendance.work_date)
+            ).all()
+            assert [(row.work_date.weekday(), row.status) for row in rows] == [
+                (4, "on_leave"),
+                (5, "on_leave"),
+                (0, "on_leave"),
+            ]
+    finally:
+        engine.dispose()
+
+
+def test_submission_rejects_duration_that_counts_weekend_days():
+    engine = _leave_db()
+    try:
+        with Session(engine) as db:
+            applicant_user, _, _, _, _, _, _ = _fixture(db)
+            friday = date.today() + timedelta(days=20)
+            while friday.weekday() != 4:
+                friday += timedelta(days=1)
+            monday = friday + timedelta(days=3)
+            with pytest.raises(HTTPException) as invalid_duration:
+                leave_service.submit(
+                    db,
+                    applicant_user,
+                    leave_type="CL",
+                    from_date=friday,
+                    to_date=monday,
+                    days=Decimal("4"),
+                    half_day=False,
+                    reason="Incorrect calendar day duration",
+                )
+            assert invalid_duration.value.status_code == 422
+            assert "3 day(s)" in invalid_duration.value.detail
+    finally:
+        engine.dispose()
+
+
+def test_approval_does_not_overwrite_finalized_or_manual_attendance():
+    engine = _leave_db()
+    try:
+        with Session(engine) as db:
+            _, manager_user, applicant, _, _, _, request = _fixture(db)
+            finalized_date = date.today() + timedelta(days=20)
+            while finalized_date.weekday() != 4:
+                finalized_date += timedelta(days=1)
+            manual_date = finalized_date + timedelta(days=3)
+            db.add_all([
+                DailyAttendance(
+                    employee_id=applicant.id,
+                    work_date=finalized_date,
+                    worked_minutes=480,
+                    status="present",
+                    source="manual",
+                    finalized_at=datetime.now(),
+                ),
+                DailyAttendance(
+                    employee_id=applicant.id,
+                    work_date=manual_date,
+                    worked_minutes=300,
+                    status="half_day",
+                    source="manual",
+                    manual_override=True,
+                    remarks="HR correction",
+                ),
+            ])
+            request.from_date = finalized_date
+            request.to_date = manual_date
+            db.commit()
+
+            decide(db, manager_user, request.id, "APPROVE", None)
+            rows = db.scalars(
+                select(DailyAttendance)
+                .where(DailyAttendance.employee_id == applicant.id)
+                .order_by(DailyAttendance.work_date)
+            ).all()
+            finalized = next(row for row in rows if row.work_date == finalized_date)
+            manual = next(row for row in rows if row.work_date == manual_date)
+            assert (finalized.status, finalized.worked_minutes) == ("present", 480)
+            assert (manual.status, manual.worked_minutes, manual.remarks) == (
+                "half_day", 300, "HR correction"
+            )
     finally:
         engine.dispose()
 
@@ -232,6 +417,11 @@ def test_wrong_approver_cannot_decide_leave():
             assert denied.value.status_code == 403
             assert db.get(LeaveRequestRecord, request.id).status == "PENDING"
             assert db.get(EmployeeLeaveBalance, balance.id).consumed == 0
+            assert db.scalar(
+                select(DailyAttendance.id).where(
+                    DailyAttendance.employee_id == request.employee_id
+                )
+            ) is None
     finally:
         engine.dispose()
 
@@ -243,6 +433,11 @@ def test_rejected_leave_does_not_consume_balance_and_cannot_be_redecided():
             decide(db, manager_user, request.id, "REJECT", "Insufficient notice")
             assert db.get(LeaveRequestRecord, request.id).status == "REJECTED"
             assert db.get(EmployeeLeaveBalance, balance.id).consumed == 0
+            assert db.scalar(
+                select(DailyAttendance.id).where(
+                    DailyAttendance.employee_id == request.employee_id
+                )
+            ) is None
             assert db.scalar(select(LeaveTransaction).where(LeaveTransaction.request_id == request.id)) is None
             with pytest.raises(HTTPException) as replay:
                 decide(db, manager_user, request.id, "APPROVE", None)
@@ -258,6 +453,12 @@ def test_canceling_pending_request_releases_reservation_and_approved_cannot_canc
             assert balance_payload(db, applicant.id, policy)[0]["available"] == 6.5
             request_cancellation(db, applicant_user, request.id, "Plans changed")
             assert db.get(LeaveRequestRecord, request.id).status == "CANCELLED"
+            assert db.scalar(
+                select(DailyAttendance.id).where(
+                    DailyAttendance.employee_id == applicant.id,
+                    DailyAttendance.work_date == request.from_date,
+                )
+            ) is None
             assert balance_payload(db, applicant.id, policy)[0]["available"] == 8.0
             second = LeaveRequestRecord(
                 employee_id=applicant.id, policy_id=policy.id, leave_type="CL",
@@ -306,9 +507,11 @@ def test_submit_creates_pending_request_and_reserves_balance(monkeypatch):
             db.commit()
             # Use a deterministic future date and avoid dependence on project assignment.
             monkeypatch.setattr(leave_service, "project_manager_for_employee", lambda *_: None)
+            start = date.today() + timedelta(days=30)
+            while start.weekday() >= 5:
+                start += timedelta(days=1)
             result = leave_service.submit(
-                db, applicant_user, "CL", date.today() + timedelta(days=30),
-                date.today() + timedelta(days=30), Decimal("1"), False,
+                db, applicant_user, "CL", start, start, Decimal("1"), False,
                 "Family event",
             )
             assert result["status"] == "PENDING"
@@ -330,6 +533,8 @@ def test_submit_rejects_bad_duration_disabled_type_and_insufficient_balance(monk
             applicant_user, _, applicant, _, policy, balance, _ = _fixture(db)
             monkeypatch.setattr(leave_service, "project_manager_for_employee", lambda *_: None)
             start = date.today() + timedelta(days=25)
+            while start.weekday() >= 5:
+                start += timedelta(days=1)
             with pytest.raises(HTTPException) as bad_duration:
                 leave_service.submit(db, applicant_user, "CL", start, start, Decimal("0.25"), False, "Bad unit")
             assert bad_duration.value.status_code == 422
@@ -338,8 +543,11 @@ def test_submit_rejects_bad_duration_disabled_type_and_insufficient_balance(monk
             assert disabled_type.value.status_code == 422
             db.get(EmployeeLeaveBalance, balance.id).consumed = Decimal("7")
             db.commit()
+            second_workday = start + timedelta(days=1)
+            while second_workday.weekday() >= 5:
+                second_workday += timedelta(days=1)
             with pytest.raises(HTTPException) as overdrawn:
-                leave_service.submit(db, applicant_user, "CL", start, start, Decimal("2"), False, "Too much")
+                leave_service.submit(db, applicant_user, "CL", start, second_workday, Decimal("2"), False, "Too much")
             assert overdrawn.value.status_code == 409
             assert db.scalar(select(LeaveRequestRecord).where(LeaveRequestRecord.employee_id == applicant.id, LeaveRequestRecord.from_date == start)) is None
     finally:
@@ -378,6 +586,15 @@ def test_sick_leave_is_unpaid_approved_without_balance_or_debit(monkeypatch):
             assert db.scalar(select(LeaveTransaction.id).where(
                 LeaveTransaction.request_id == request_id,
             )) is None
+            sick_attendance = db.scalar(
+                select(DailyAttendance).where(
+                    DailyAttendance.employee_id == applicant.id,
+                    DailyAttendance.work_date == sick_date,
+                )
+            )
+            assert sick_attendance is not None
+            assert sick_attendance.status == "on_leave"
+            assert sick_attendance.remarks == "Approved SL leave"
     finally:
         engine.dispose()
 
@@ -448,15 +665,33 @@ def test_submit_enforces_future_dates_and_fixed_notice_boundaries(monkeypatch):
             today = date.today()
             with pytest.raises(HTTPException, match="after today"):
                 leave_service.submit(db, applicant_user, "CL", today, today, Decimal("1"), False, "test")
-            with pytest.raises(HTTPException, match="3 days in advance"):
-                leave_service.submit(db, applicant_user, "CL", today + timedelta(days=2), today + timedelta(days=2), Decimal("1"), False, "test")
             one_day = today + timedelta(days=3)
+            while one_day.weekday() >= 5:
+                one_day += timedelta(days=1)
+            one_day -= timedelta(days=1)
+            while one_day.weekday() >= 5:
+                one_day -= timedelta(days=1)
+            with pytest.raises(HTTPException, match="3 days in advance"):
+                leave_service.submit(db, applicant_user, "CL", one_day, one_day, Decimal("1"), False, "test")
+            one_day = today + timedelta(days=3)
+            while one_day.weekday() >= 5:
+                one_day += timedelta(days=1)
             assert leave_service.submit(db, applicant_user, "CL", one_day, one_day, Decimal("1"), False, "test")['status'] == "PENDING"
             two_day_start = today + timedelta(days=6)
+            while two_day_start.weekday() >= 5:
+                two_day_start += timedelta(days=1)
             two_day_end = two_day_start + timedelta(days=1)
+            while two_day_end.weekday() >= 5:
+                two_day_end += timedelta(days=1)
             assert leave_service.submit(db, applicant_user, "CL", two_day_start, two_day_end, Decimal("2"), False, "test")['status'] == "PENDING"
+            short_notice_start = today + timedelta(days=5)
+            while short_notice_start.weekday() >= 5:
+                short_notice_start += timedelta(days=1)
+            short_notice_end = short_notice_start + timedelta(days=1)
+            while short_notice_end.weekday() >= 5:
+                short_notice_end += timedelta(days=1)
             with pytest.raises(HTTPException, match="6 days in advance"):
-                leave_service.submit(db, applicant_user, "CL", today + timedelta(days=5), today + timedelta(days=6), Decimal("2"), False, "test")
+                leave_service.submit(db, applicant_user, "CL", short_notice_start, short_notice_end, Decimal("2"), False, "test")
             assert db.query(LeaveRequestRecord).filter_by(employee_id=applicant.id, status="PENDING").count() == 2
     finally:
         engine.dispose()

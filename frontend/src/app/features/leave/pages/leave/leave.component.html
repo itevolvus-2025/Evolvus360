@@ -19,7 +19,7 @@
   <section class="leave-activity-section" aria-label="Employee leave balance overview">
     <app-data-table title="Employee Leave Overview" subtitle="Current financial year balances" [searchable]="false" [showToolbar]="false" [showPagination]="false">
       <div table-actions class="filter-dropdown-wrapper">
-        <input aria-label="Search by name or employee ID" placeholder="Search by name or employee ID" [value]="employeeSearch()" (input)="employeeSearch.set($any($event.target).value); filterEmployees()" />
+        <input aria-label="Search by name or employee ID" placeholder="Search by name or employee ID" maxlength="300" [value]="employeeSearch()" (input)="employeeSearch.set($any($event.target).value); filterEmployees()" />
 
       </div>
       <div class="balance-table-scroll"><table class="balance-table"><thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>PL ENTITLEMENT</th><th>PL USED</th><th>PL AVAILABLE</th><th>CL ENTITLEMENT</th><th>CL USED</th><th>CL AVAILABLE</th><th>ACTIONS</th></tr></thead>
@@ -38,7 +38,7 @@
             <label>Leave type<select [ngModel]="adjustmentType()" (ngModelChange)="adjustmentType.set($event)"><option value="CL">Casual leave (CL)</option><option value="PL">Privilege leave (PL)</option></select></label>
             <label>Action<select [ngModel]="adjustmentAction()" (ngModelChange)="adjustmentAction.set($event)"><option value="CREDIT">Credit</option><option value="DEBIT">Debit</option><option value="CORRECTION">Set correction amount</option></select></label>
             <label>Days<input type="number" min="0.5" step="0.5" [ngModel]="adjustmentAmount()" (ngModelChange)="adjustmentAmount.set($event === null ? null : +$event)" placeholder="e.g. 1"></label>
-            <label class="adjustment-reason">Reason<textarea rows="3" maxlength="500" [ngModel]="adjustmentReason()" (ngModelChange)="adjustmentReason.set($event)" placeholder="Explain why this balance is changing"></textarea></label>
+            <label class="adjustment-reason">Reason<textarea rows="3" maxlength="300" [ngModel]="adjustmentReason()" (ngModelChange)="adjustmentReason.set($event)" placeholder="Explain why this balance is changing"></textarea><small class="leave-character-count">{{adjustmentReason().length}} / 300</small></label>
           </div>
           <section class="adjustment-history"><h3>Recent adjustments</h3>@for (item of leaveService.selectedEmployeeAdjustments(); track item.id) {<article><div><strong>{{item.leave_type || adjustmentType()}} · {{item.adjustment_type}}</strong><small>{{item.reason}}</small></div><span>{{item.adjustment_amount > 0 ? '+' : ''}}{{item.adjustment_amount}} days</span></article>} @empty {<p>No previous adjustments.</p>}</section>
         </div>
@@ -62,10 +62,11 @@
           <label>PL eligibility months<input type="number" min="0" [value]="policyForm().pl_eligibility_months" (input)="updatePolicyField('pl_eligibility_months', +$any($event.target).value)"></label>
           <label>PL workdays per credit<input type="number" min="1" [value]="policyForm().pl_working_days_per_credit" (input)="updatePolicyField('pl_working_days_per_credit', +$any($event.target).value)"></label>
           <h3 class="policy-form-section-title">Request rules</h3>
+          <fieldset class="policy-leave-types"><legend>Weekly off days</legend><p>Selected days are excluded from leave balance deductions and leave attendance marks.</p>@for (day of weekdays; track day) {<label><input type="checkbox" [checked]="weeklyOffDays().includes(day)" (change)="toggleWeeklyOffDay(day, $any($event.target).checked)">{{day}}</label>}</fieldset>
           <label>Max continuous leave days<input type="number" min="0" step="0.5" [value]="policyForm().max_continuous_days" (input)="updatePolicyField('max_continuous_days', +$any($event.target).value)"></label>
           <label>Post-facto deadline (working days)<input type="number" min="0" [value]="policyForm().post_facto_deadline_days" (input)="updatePolicyField('post_facto_deadline_days', +$any($event.target).value)"></label>
           <label>Advance notice (days; blank = policy controlled)<input type="number" min="0" [value]="policyForm().advance_notice_days" (input)="updatePolicyField('advance_notice_days', $any($event.target).value ? +$any($event.target).value : null)"></label>
-          <h3 class="policy-form-section-title">Change tracking</h3><label>Reason for change<input type="text" [value]="policyForm().change_reason" (input)="updatePolicyField('change_reason', $any($event.target).value)"></label>
+          <h3 class="policy-form-section-title">Change tracking</h3><label>Reason for change<input type="text" maxlength="300" [value]="policyForm().change_reason" (input)="updatePolicyField('change_reason', $any($event.target).value)"><small class="leave-character-count">{{policyForm().change_reason.length}} / 300</small></label>
           <label>LOP allowance days (blank = not specified)<input type="number" min="0" step="0.5" [value]="policyForm().lop_allowance_days" (input)="updatePolicyField('lop_allowance_days', $any($event.target).value ? +$any($event.target).value : null)"></label>
           <label>PL carry-forward days (blank = not specified)<input type="number" min="0" step="0.5" [value]="policyForm().pl_carry_forward_days" (input)="updatePolicyField('pl_carry_forward_days', $any($event.target).value ? +$any($event.target).value : null)"></label>
           <h3 class="policy-form-section-title">Policy status</h3>

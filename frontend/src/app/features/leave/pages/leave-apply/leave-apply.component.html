@@ -364,7 +364,7 @@
               <label class="field-heading" for="wfhReasonInput">
                 Reason <span class="required">*</span>
               </label>
-              <span class="char-counter">Character limit: {{ wfhReason().length }} / 250</span>
+              <span class="char-counter">{{ wfhReason().length }} / 300</span>
             </div>
 
             <textarea
@@ -372,7 +372,7 @@
               class="field-textarea"
               [class.invalid]="!!validationError()"
               rows="3"
-              maxlength="250"
+              maxlength="300"
               placeholder="Please provide a reason..."
               [value]="wfhReason()"
               (input)="wfhReason.set($any($event.target).value); validationError.set('')"

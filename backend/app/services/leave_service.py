@@ -55,11 +55,43 @@ def _months_later(value: date, months: int) -> date:
     return date(year, month, min(value.day, monthrange(year, month)[1]))
 
 
-def working_days_between(start: date, end: date) -> int:
-    """Count Monday-Friday days; policy holiday calendars are applied separately."""
+WEEKDAY_NAMES = ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")
+
+
+def weekly_off_weekdays(policy: LeavePolicy | None) -> set[int]:
+    """Resolve configured weekly off days; legacy policies default to Sunday."""
+    configured = (policy.settings or {}).get("weekly_off_days") if policy else None
+    if not isinstance(configured, list):
+        configured = ["SUNDAY"]
+    names = {str(day).strip().upper() for day in configured}
+    return {index for index, name in enumerate(WEEKDAY_NAMES) if name in names}
+
+
+def working_days_between(
+    start: date, end: date, weekly_off_days: set[int] | None = None
+) -> int:
+    """Count dates that are not configured weekly offs (defaults to Sunday)."""
     if end < start:
         return 0
-    return sum(1 for offset in range((end - start).days + 1) if (start + timedelta(days=offset)).weekday() < 5)
+    off_days = {6} if weekly_off_days is None else weekly_off_days
+    return sum(1 for offset in range((end - start).days + 1) if (start + timedelta(days=offset)).weekday() not in off_days)
+
+
+def leave_days_for_range(
+    start: date,
+    end: date,
+    half_day: bool = False,
+    weekly_off_days: set[int] | None = None,
+) -> Decimal:
+    """Return the debitable leave duration for an inclusive date range."""
+    if end < start:
+        return Decimal("0")
+    if half_day:
+        off_days = {6} if weekly_off_days is None else weekly_off_days
+        if start != end or start.weekday() in off_days:
+            return Decimal("0")
+        return Decimal("0.5")
+    return Decimal(working_days_between(start, end, weekly_off_days))
 
 
 def required_advance_notice_days(leave_type: str, days: Decimal) -> int:
@@ -350,6 +382,51 @@ def approval_transition(
     return current_level, "CANCELLED" if is_cancellation else "APPROVED"
 
 
+def _sync_approved_leave_to_attendance(
+    db: Session, request: LeaveRequestRecord, policy: LeavePolicy | None = None
+) -> None:
+    """Persist approved leave for scheduled weekdays; weekly offs stay untouched."""
+    current = request.from_date
+    while current <= request.to_date:
+        if current.weekday() not in weekly_off_weekdays(policy):
+            row = db.scalar(
+                select(DailyAttendance)
+                .where(
+                    DailyAttendance.employee_id == request.employee_id,
+                    DailyAttendance.work_date == current,
+                )
+                .with_for_update()
+            )
+            if row is None:
+                db.add(
+                    DailyAttendance(
+                        employee_id=request.employee_id,
+                        work_date=current,
+                        worked_minutes=240 if request.half_day else 0,
+                        status="on_leave",
+                        source="manual",
+                        manual_override=True,
+                        adjustment_history=[
+                            {"kind": "approved_leave", "request_id": str(request.id)}
+                        ],
+                        remarks=f"Approved {request.leave_type} leave",
+                    )
+                )
+            elif row.finalized_at is None and not row.manual_override:
+                row.status = "on_leave"
+                row.worked_minutes = (
+                    min(row.worked_minutes, 240) if request.half_day else 0
+                )
+                row.source = "manual"
+                row.manual_override = True
+                row.remarks = f"Approved {request.leave_type} leave"
+                row.adjustment_history = [
+                    *(row.adjustment_history or []),
+                    {"kind": "approved_leave", "request_id": str(request.id)},
+                ]
+        current += timedelta(days=1)
+
+
 def accrue_privilege_leave(db: Session, *, as_of: date | None = None) -> dict:
     """Idempotently credit PL from approved, finalized daily attendance records."""
     as_of = as_of or date.today()
@@ -564,16 +641,25 @@ def submit(
     additional_absence_occurrence: bool = False,
 ) -> dict:
     employee = _employee_for_user(db, user.id)
-    is_half_day = days == Decimal("0.5")
-    is_full_day_multiple = days > 0 and days == days.to_integral_value()
+    policy = active_policy(db)
+    off_days = weekly_off_weekdays(policy)
+    calculated_days = leave_days_for_range(from_date, to_date, half_day, off_days)
     if (
         to_date < from_date
-        or not (is_half_day or is_full_day_multiple)
-        or half_day != is_half_day
-        or (half_day and from_date != to_date)
+        or calculated_days <= 0
+        or days != calculated_days
     ):
+        if to_date >= from_date and calculated_days <= 0:
+            raise HTTPException(422, "The selected dates contain no scheduled working days")
+        if to_date >= from_date and days != calculated_days:
+            raise HTTPException(
+                422,
+                f"Leave duration must match scheduled working days: {calculated_days} day(s) for the selected dates.",
+            )
         raise HTTPException(422, "Invalid leave dates or duration")
-    policy = active_policy(db)
+    # The date range is authoritative. Keep all policy, balance and debit
+    # calculations tied to the server-derived number of scheduled workdays.
+    days = calculated_days
     today = date.today()
     if from_date <= today:
         raise HTTPException(422, "Leave dates must be after today. Select a future date.")
@@ -590,7 +676,7 @@ def submit(
             raise HTTPException(422, "Post-facto leave requires an illness or unforeseen absence reason")
         if resumption_date is None or resumption_date < to_date:
             raise HTTPException(422, "Post-facto requests require the date duties resumed")
-        if working_days_between(resumption_date, today) > policy.post_facto_deadline_days:
+        if working_days_between(resumption_date, today, off_days) > policy.post_facto_deadline_days:
             raise HTTPException(422, "Post-facto leave submission deadline has passed")
     notice_days = required_advance_notice_days(leave_type, days)
     if notice_days and from_date < today + timedelta(days=notice_days):
@@ -916,6 +1002,8 @@ def decide(
                         remarks="Final leave approval",
                     )
                 )
+        if not is_cancellation and row.status == "APPROVED":
+            _sync_approved_leave_to_attendance(db, row, db.get(LeavePolicy, row.policy_id))
         db.commit()
         return _serialize_request(db, row)
     except BaseException:

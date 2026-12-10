@@ -30,6 +30,7 @@ import { EmployeeAttendanceService } from '../../data-access/employee-attendance
         emptyProfileMessage="Employee record could not be found."
         [employeeProfile]="employeeProfile()"
         [monthDaysMap]="monthDaysMap()"
+        [weeklyOffDays]="weeklyOffDays()"
         [showCorrectionActions]="false"
         (monthChange)="setMonth($event)"
         (retry)="loadMonth()"
@@ -61,6 +62,7 @@ export class EmployeeMonthlyAttendanceComponent implements OnInit {
   readonly hasEmployeeProfile = signal(true);
   readonly employeeProfile = signal<MyAttendanceEmployeeInfo | null>(null);
   readonly monthDaysMap = signal<Record<string, MyAttendanceDayApi>>({});
+  readonly weeklyOffDays = signal<Array<'MONDAY'|'TUESDAY'|'WEDNESDAY'|'THURSDAY'|'FRIDAY'|'SATURDAY'|'SUNDAY'>>(['SUNDAY']);
 
   ngOnInit(): void {
     this.route.paramMap.subscribe((params) => {
@@ -83,6 +85,7 @@ export class EmployeeMonthlyAttendanceComponent implements OnInit {
         this.employeeProfile.set(data.employee);
         this.availableMonths.set(data.available_months ?? []);
         this.monthDaysMap.set(data.days ?? {});
+        this.weeklyOffDays.set(data.weekly_off_days ?? ['SUNDAY']);
         this.isLoading.set(false);
       },
       error: (err) => {

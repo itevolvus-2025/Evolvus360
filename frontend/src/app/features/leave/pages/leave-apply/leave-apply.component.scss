@@ -258,8 +258,11 @@
 }
 
 .field-textarea {
-  resize: vertical;
-  min-height: 92px;
+  height: 120px;
+  min-height: 120px;
+  max-height: 120px;
+  overflow-y: auto;
+  resize: none;
   line-height: 1.5;
 }
 

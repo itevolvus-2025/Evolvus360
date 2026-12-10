@@ -60,6 +60,8 @@ interface LeavePolicyForm {
   employee_categories: string[]; settings: Record<string, unknown>; change_reason: string;
 }
 
+const WEEKDAYS = ['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'] as const;
+
 @Component({
   selector: 'app-leave',
   standalone: true,
@@ -284,7 +286,22 @@ export class LeaveComponent {
   // Details Modal state
   readonly selectedApplication = signal<LeaveActivityRecord | null>(null);
   readonly showPolicyForm = signal(false);
-  readonly policyForm = signal<LeavePolicyForm>({financial_year_start:'', financial_year_end:'', effective_date:'', active:true, leave_types:['CL','PL'], cl_annual_entitlement:8, pl_eligibility_months:11, pl_working_days_per_credit:20, max_continuous_days:3, advance_notice_days:null, post_facto_deadline_days:3, cl_carry_forward:false, pl_carry_forward_days:null, encashment_allowed:false, encashment_approval_required:true, lop_allowance_days:null, employee_categories:['PERMANENT','TEMPORARY'], settings:{}, change_reason:''});
+  readonly policyForm = signal<LeavePolicyForm>({financial_year_start:'', financial_year_end:'', effective_date:'', active:true, leave_types:['CL','PL'], cl_annual_entitlement:8, pl_eligibility_months:11, pl_working_days_per_credit:20, max_continuous_days:3, advance_notice_days:null, post_facto_deadline_days:3, cl_carry_forward:false, pl_carry_forward_days:null, encashment_allowed:false, encashment_approval_required:true, lop_allowance_days:null, employee_categories:['PERMANENT','TEMPORARY'], settings:{weekly_off_days:['SUNDAY']}, change_reason:''});
+
+  readonly weekdays = WEEKDAYS;
+
+  weeklyOffDays(): string[] {
+    const settings = this.policyForm().settings;
+    const value = settings['weekly_off_days'];
+    return Array.isArray(value) ? value as string[] : ['SUNDAY'];
+  }
+
+  toggleWeeklyOffDay(day: string, enabled: boolean): void {
+    const settings = this.policyForm().settings;
+    const current = this.weeklyOffDays();
+    const weekly_off_days = enabled ? [...new Set([...current, day])] : current.filter(item => item !== day);
+    this.updatePolicyField('settings', {...settings, weekly_off_days});
+  }
 
   togglePolicyLeaveType(type: string, enabled: boolean): void {
     const current = this.policyForm().leave_types;
@@ -313,6 +330,10 @@ export class LeaveComponent {
     }
     if (policy.financial_year_end <= policy.financial_year_start || policy.effective_date < policy.financial_year_start || policy.effective_date > policy.financial_year_end) {
       this.notification.show('Check the financial year and effective date.', 'error');
+      return;
+    }
+    if (this.weeklyOffDays().length === WEEKDAYS.length) {
+      this.notification.show('At least one working day must remain in the week.', 'error');
       return;
     }
     this.leaveService.savePolicy(this.policyForm(), ok => {

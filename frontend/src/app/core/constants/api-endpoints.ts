@@ -47,6 +47,7 @@ export const API_ENDPOINTS = {
 
   leave: {
     myBalances: `${BASE_URL}/leave/me/balances`,
+    myPolicy: `${BASE_URL}/leave/me/policy`,
     myRequests: `${BASE_URL}/leave/me/requests`,
     requests: `${BASE_URL}/leave/requests`,
     cancel: (id: string) => `${BASE_URL}/leave/requests/${id}/cancel`,
