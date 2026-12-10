@@ -1162,6 +1162,45 @@ def import_parsed_attendance(
 
     if imported_count > 0 or punches_created > 0:
         db.commit()
+        if inspect(db.connection()).has_table("email_dispatch_outbox"):
+            try:
+                from app.core.config import get_settings
+                from app.services.timesheet_service import (
+                    _format_time_12h,
+                    _resolve_employee_email,
+                    send_shortfall_notifications_for_rows,
+                )
+
+                required_mins = get_settings().timesheet_required_minutes
+                today_local = datetime.now(app_tz).date()
+                shortfall_candidates: list[dict] = []
+                for emp, item in resolved_rows:
+                    assert item.work_date is not None
+                    daily = existing_daily_map.get((emp.id, item.work_date))
+                    if daily is None:
+                        continue
+                    is_completed = daily.work_date < today_local or daily.last_out is not None
+                    if (
+                        is_completed
+                        and daily.status in {"present", "half_day", "late", "incomplete"}
+                        and (daily.worked_minutes or 0) < required_mins
+                    ):
+                        shortfall_candidates.append(
+                            {
+                                "employee_id": emp.id,
+                                "employee_name": employee_full_name(emp),
+                                "email": _resolve_employee_email(db, emp),
+                                "project_name": "Assigned Project",
+                                "work_date": daily.work_date,
+                                "in_time": _format_time_12h(daily.first_in),
+                                "out_time": _format_time_12h(daily.last_out),
+                                "worked_minutes": daily.worked_minutes or 0,
+                            }
+                        )
+                if shortfall_candidates:
+                    send_shortfall_notifications_for_rows(db, shortfall_candidates)
+            except Exception:
+                pass
 
     return {
         "upload_log_id": upload_log_id,

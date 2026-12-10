@@ -8,7 +8,7 @@
     [employeeProfile]="employeeProfile()"
     [monthDaysMap]="monthDaysMap()"
     [showCorrectionActions]="true"
-    [correctionRequestsCount]="attendanceService.correctionRequests().length"
+    [correctionRequestsCount]="attendanceService.correctionsSummary().total"
     (monthChange)="setMonth($event)"
     (retry)="loadMonth()"
     (requestCorrectionForDay)="openCorrectionModal($event.isoDate, $event.inTime24, $event.outTime24)"

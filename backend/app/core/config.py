@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     attendance_pending_reminder_enabled: bool = True
     attendance_pending_reminder_interval_days: int = Field(default=2, ge=1, le=14)
     attendance_pending_reminder_lookback_days: int = Field(default=7, ge=1, le=30)
+    timesheet_required_minutes: int = Field(default=540, ge=60, le=1440)
+    work_session_auto_close_enabled: bool = True
+    work_session_auto_close_minutes: int = Field(default=540, ge=1, le=1440)
     onboarding_invitation_expire_hours: int = Field(default=48, gt=0)
     temporary_password_expire_hours: int = Field(default=24, gt=0)
     frontend_login_url: str = "http://localhost:4200/auth/login"

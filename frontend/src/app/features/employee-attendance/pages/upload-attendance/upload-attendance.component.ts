@@ -53,6 +53,10 @@ export class UploadAttendanceComponent implements OnInit {
 
   readonly uploadHistory = signal<AttendanceUploadLogItem[]>([]);
   readonly historyLoading = signal(false);
+  readonly historySearch = signal('');
+  readonly historyPage = signal(1);
+  readonly historyPageSize = 10;
+  readonly historyTotal = signal(0);
 
   ngOnInit(): void {
     this.loadReminderConfig();
@@ -88,15 +92,33 @@ export class UploadAttendanceComponent implements OnInit {
 
   loadUploadHistory(): void {
     this.historyLoading.set(true);
-    this.attendanceService.getUploadHistory(50).subscribe({
-      next: (res) => {
-        this.uploadHistory.set(res.data ?? []);
-        this.historyLoading.set(false);
-      },
-      error: () => {
-        this.historyLoading.set(false);
-      },
-    });
+    this.attendanceService
+      .getUploadHistory({
+        search: this.historySearch(),
+        page: this.historyPage(),
+        pageSize: this.historyPageSize,
+      })
+      .subscribe({
+        next: (res) => {
+          this.uploadHistory.set(res.data?.items ?? []);
+          this.historyTotal.set(res.data?.total ?? 0);
+          this.historyLoading.set(false);
+        },
+        error: () => {
+          this.historyLoading.set(false);
+        },
+      });
+  }
+
+  onHistorySearchChange(val: string): void {
+    this.historySearch.set(val);
+    this.historyPage.set(1);
+    this.loadUploadHistory();
+  }
+
+  onHistoryPageChange(page: number): void {
+    this.historyPage.set(page);
+    this.loadUploadHistory();
   }
 
   triggerFileBrowse(): void {

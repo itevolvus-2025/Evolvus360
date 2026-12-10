@@ -25,7 +25,16 @@ export interface WorkSessionStateResponse {
   is_running: boolean;
   active_session: WorkSessionHistoryItem | null;
   elapsed_seconds: number;
+  auto_close_seconds?: number;
   history: WorkSessionHistoryItem[];
+}
+
+export interface PaginatedWorkSessionsResponse {
+  items: WorkSessionHistoryItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
 }
 
 export interface SendOtpResponse {
@@ -49,10 +58,12 @@ export class SessionManagementService implements OnDestroy {
   readonly activeLocation = signal<WorkLocationOption>('Office');
   readonly startedAtMs = signal<number | null>(null);
   readonly elapsedSeconds = signal(0);
+  readonly autoCloseSeconds = signal(9 * 3600);
   readonly isLoading = signal(false);
   readonly loadError = signal('');
 
   private ticker: ReturnType<typeof setInterval> | null = null;
+  private autoCloseRefreshTriggered = false;
 
   readonly timerDisplay = computed(() => {
     const total = this.elapsedSeconds();
@@ -63,6 +74,7 @@ export class SessionManagementService implements OnDestroy {
   });
 
   readonly sessionHistory = signal<WorkSessionHistoryItem[]>([]);
+  readonly historyTotal = signal(0);
 
   ngOnDestroy(): void {
     this.stopTicker();
@@ -83,9 +95,18 @@ export class SessionManagementService implements OnDestroy {
     });
   }
 
-  loadHistory(): void {
-    this.api.get<WorkSessionHistoryItem[]>(`${this.rootUrl}/history`).subscribe({
-      next: (res) => this.sessionHistory.set(res.data ?? []),
+  loadHistory(params?: { search?: string; page?: number; pageSize?: number }): void {
+    const query: Record<string, string | number> = {
+      page: params?.page ?? 1,
+      page_size: params?.pageSize ?? 10,
+    };
+    if (params?.search?.trim()) query['search'] = params.search.trim();
+    this.api.get<PaginatedWorkSessionsResponse>(`${this.rootUrl}/history`, query).subscribe({
+      next: (res) => {
+        const items = res.data?.items ?? [];
+        this.sessionHistory.set(items);
+        this.historyTotal.set(res.data?.total ?? items.length);
+      },
       error: (err) => this.loadError.set(err.message || 'Could not load session history.'),
     });
   }
@@ -125,6 +146,9 @@ export class SessionManagementService implements OnDestroy {
 
   private applyState(data: WorkSessionStateResponse): void {
     this.sessionHistory.set(data.history ?? []);
+    if (data.auto_close_seconds && data.auto_close_seconds > 0) {
+      this.autoCloseSeconds.set(data.auto_close_seconds);
+    }
     if (data.is_running && data.active_session) {
       this.activeLocation.set(data.active_session.location);
       const startMs =
@@ -132,10 +156,12 @@ export class SessionManagementService implements OnDestroy {
         Date.now() - Math.max(0, data.elapsed_seconds) * 1000;
       this.startedAtMs.set(startMs);
       this.elapsedSeconds.set(Math.max(0, data.elapsed_seconds));
+      this.autoCloseRefreshTriggered = false;
       this.isRunning.set(true);
       this.startTicker();
     } else {
       this.stopTicker();
+      this.autoCloseRefreshTriggered = false;
       this.isRunning.set(false);
       this.startedAtMs.set(null);
       this.elapsedSeconds.set(0);
@@ -160,6 +186,16 @@ export class SessionManagementService implements OnDestroy {
   private syncElapsed(): void {
     const startMs = this.startedAtMs();
     if (!startMs) return;
-    this.elapsedSeconds.set(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
+    const elapsed = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+    this.elapsedSeconds.set(elapsed);
+    if (
+      this.isRunning() &&
+      !this.autoCloseRefreshTriggered &&
+      elapsed >= this.autoCloseSeconds()
+    ) {
+      this.autoCloseRefreshTriggered = true;
+      this.loadState();
+      this.loadHistory();
+    }
   }
 }

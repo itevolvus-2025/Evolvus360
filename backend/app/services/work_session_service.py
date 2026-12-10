@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, date, datetime, time, timedelta
 import hashlib
 import hmac
@@ -16,6 +17,7 @@ from sqlalchemy import inspect, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.database.session import SessionLocal
 from app.models.attendance import (
     AttendancePunch,
     DailyAttendance,
@@ -32,6 +34,7 @@ VALID_WORK_LOCATIONS = ("Office", "Work from Home", "Client Site")
 WORK_SESSION_OTP_DISPLAY_SECONDS = 45
 WORK_SESSION_OTP_BACKEND_TTL_SECONDS = 65
 WORK_SESSION_OTP_MAX_ATTEMPTS = 5
+WORK_SESSION_AUTO_CLOSE_MINUTES = 540
 FULL_DAY_MINUTES = 420
 HALF_DAY_MINUTES = 180
 
@@ -95,8 +98,7 @@ def to_app_tz(dt: datetime, app_tz: ZoneInfo | None = None) -> datetime:
 
 def ensure_work_session_otp_template(db: Session) -> None:
     """Create or update the WORK_SESSION_OTP email template when email_templates exists."""
-    bind = db.get_bind()
-    if bind is None or not inspect(bind).has_table("email_templates"):
+    if not inspect(db.connection()).has_table("email_templates"):
         return
     required_vars = json.dumps(
         ["employee_name", "otp_code", "action_label", "work_location", "expiry_seconds"]
@@ -402,42 +404,113 @@ def merge_daily_attendance(
     return record
 
 
-def auto_close_stale_running_sessions(db: Session, user_id: UUID) -> bool:
-    """Auto-close any running session from an earlier calendar date at 23:59:59 of its work_date."""
-    app_tz = get_reminder_timezone()
-    today_local = datetime.now(app_tz).date()
-    running = db.scalars(
-        select(WorkSession).where(
-            WorkSession.user_id == user_id,
-            WorkSession.status == "Running",
-            WorkSession.work_date < today_local,
-        )
-    ).all()
-    if not running:
-        return False
+def _auto_close_minutes() -> int:
+    raw = getattr(
+        get_settings(),
+        "work_session_auto_close_minutes",
+        WORK_SESSION_AUTO_CLOSE_MINUTES,
+    )
+    return max(1, int(raw or WORK_SESSION_AUTO_CLOSE_MINUTES))
 
+
+def _close_expired_sessions(
+    db: Session,
+    *,
+    user_id: UUID | None = None,
+    commit: bool = True,
+) -> int:
+    """Close running sessions past the 9-hour limit (or previous-day midnight rollover)."""
+    app_tz = get_reminder_timezone()
+    now_local = datetime.now(app_tz)
+    today_local = now_local.date()
+    max_duration = timedelta(minutes=_auto_close_minutes())
+
+    stmt = select(WorkSession).where(WorkSession.status == "Running")
+    if user_id is not None:
+        stmt = stmt.where(WorkSession.user_id == user_id)
+
+    running = db.scalars(stmt).all()
+    if not running:
+        return 0
+
+    closed_count = 0
     touched_employees: set[tuple[UUID, date]] = set()
     for sess in running:
         started_local = to_app_tz(sess.started_at, app_tz)
-        auto_end = datetime.combine(sess.work_date, time(23, 59, 59), tzinfo=app_tz)
-        if auto_end < started_local:
-            auto_end = started_local
+        max_end = started_local + max_duration
+        if now_local >= max_end:
+            auto_end = max_end
+        elif sess.work_date < today_local:
+            day_end = datetime.combine(sess.work_date, time(23, 59, 59), tzinfo=app_tz)
+            auto_end = max(started_local, day_end)
+        else:
+            continue
+
         sess.ended_at = auto_end
         sess.duration_minutes = max(0, int((auto_end - started_local).total_seconds() // 60))
         sess.status = "Auto-Closed"
+        closed_count += 1
         if sess.employee_id is not None:
             touched_employees.add((sess.employee_id, sess.work_date))
+
+    if closed_count == 0:
+        return 0
 
     db.flush()
     for emp_id, wdate in touched_employees:
         merge_daily_attendance(db, emp_id, wdate)
-    db.commit()
-    return True
+    if commit:
+        db.commit()
+    return closed_count
 
 
-def get_session_state(db: Session, user: User) -> dict:
+def auto_close_stale_running_sessions(
+    db: Session,
+    user_id: UUID | None = None,
+    *,
+    commit: bool = True,
+) -> bool:
+    """Auto-close running sessions once 9 hours have elapsed (or at 23:59:59 on calendar rollover)."""
+    return _close_expired_sessions(db, user_id=user_id, commit=commit) > 0
+
+
+def auto_close_all_expired_sessions(db: Session | None = None) -> int:
+    """Background sweep helper that closes all running sessions past the 9-hour limit."""
+    owns_session = db is None
+    session = db or SessionLocal()
+    try:
+        if not inspect(session.connection()).has_table("work_sessions"):
+            return 0
+        return _close_expired_sessions(session, user_id=None, commit=True)
+    finally:
+        if owns_session:
+            session.close()
+
+
+async def work_session_auto_close_loop(interval_seconds: float = 60.0) -> None:
+    """Periodic background loop that auto-closes sessions exceeding 9 hours."""
+    while True:
+        try:
+            if getattr(get_settings(), "work_session_auto_close_enabled", True):
+                closed = await asyncio.to_thread(auto_close_all_expired_sessions, None)
+                if closed:
+                    logger.info("Auto-closed %s expired work session(s)", closed)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Work session auto-close loop encountered an error")
+        await asyncio.sleep(interval_seconds)
+
+
+def get_session_state(
+    db: Session,
+    user: User,
+    *,
+    run_auto_close: bool = True,
+) -> dict:
     app_tz = get_reminder_timezone()
-    auto_close_stale_running_sessions(db, user.id)
+    if run_auto_close:
+        auto_close_stale_running_sessions(db, user.id, commit=True)
 
     running = db.scalar(
         select(WorkSession).where(
@@ -467,11 +540,19 @@ def get_session_state(db: Session, user: User) -> dict:
         "is_running": running is not None,
         "active_session": active_payload,
         "elapsed_seconds": elapsed_seconds,
+        "auto_close_seconds": _auto_close_minutes() * 60,
         "history": [_serialize_session(row, app_tz) for row in history_rows],
     }
 
 
-def get_session_history(db: Session, user: User) -> list[dict]:
+def get_session_history(
+    db: Session,
+    user: User,
+    *,
+    search: str | None = None,
+    page: int | None = None,
+    page_size: int = 10,
+) -> list[dict] | dict:
     app_tz = get_reminder_timezone()
     auto_close_stale_running_sessions(db, user.id)
     rows = db.scalars(
@@ -481,9 +562,33 @@ def get_session_history(db: Session, user: User) -> list[dict]:
             WorkSession.status.in_(["Completed", "Auto-Closed"]),
         )
         .order_by(WorkSession.started_at.desc())
-        .limit(100)
+        .limit(500)
     ).all()
-    return [_serialize_session(row, app_tz) for row in rows]
+    serialized = [_serialize_session(row, app_tz) for row in rows]
+    term = (search or "").strip().casefold()
+    if term:
+        serialized = [
+            item
+            for item in serialized
+            if term
+            in (
+                f"{item.get('date', '')} {item.get('startTime', '')} "
+                f"{item.get('endTime', '')} {item.get('duration', '')} "
+                f"{item.get('location', '')} {item.get('status', '')}"
+            ).casefold()
+        ]
+    if page is None:
+        return serialized
+    total = len(serialized)
+    start = max(0, (page - 1) * page_size)
+    total_pages = max(1, (total + page_size - 1) // page_size) if total else 1
+    return {
+        "items": serialized[start : start + page_size],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+    }
 
 
 def send_work_session_otp(
@@ -493,7 +598,7 @@ def send_work_session_otp(
     mode: str,
     location: str | None = None,
 ) -> dict:
-    auto_close_stale_running_sessions(db, user.id)
+    auto_close_stale_running_sessions(db, user.id, commit=False)
     running = db.scalar(
         select(WorkSession).where(
             WorkSession.user_id == user.id,
@@ -579,8 +684,18 @@ def send_work_session_otp(
         delivered = False
 
     if not delivered:
-        otp_row.consumed_at = datetime.now(UTC)
-        db.commit()
+        if getattr(db, "_commit_performed", False):
+            cleanup_db = SessionLocal()
+            try:
+                persisted_otp = cleanup_db.get(WorkSessionOtp, otp_row.id)
+                if persisted_otp is not None:
+                    persisted_otp.consumed_at = datetime.now(UTC)
+                    cleanup_db.commit()
+            finally:
+                cleanup_db.close()
+        else:
+            otp_row.consumed_at = datetime.now(UTC)
+            db.commit()
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "Unable to deliver verification OTP email right now. Please check the email service.",
@@ -656,6 +771,7 @@ def verify_work_session_otp(
         )
 
     otp_row.consumed_at = now_utc
+    auto_close_stale_running_sessions(db, user.id, commit=False)
 
     app_tz = get_reminder_timezone()
     now_local = datetime.now(app_tz)
@@ -696,7 +812,7 @@ def verify_work_session_otp(
             merge_daily_attendance(db, employee.id, session_obj.work_date)
         db.commit()
         db.refresh(session_obj)
-        state = get_session_state(db, user)
+        state = get_session_state(db, user, run_auto_close=False)
         return {
             "mode": "start",
             "session": _serialize_session(session_obj, app_tz),
@@ -731,7 +847,7 @@ def verify_work_session_otp(
             merge_daily_attendance(db, target_emp_id, running.work_date)
         db.commit()
         db.refresh(running)
-        state = get_session_state(db, user)
+        state = get_session_state(db, user, run_auto_close=False)
         return {
             "mode": "stop",
             "session": _serialize_session(running, app_tz),

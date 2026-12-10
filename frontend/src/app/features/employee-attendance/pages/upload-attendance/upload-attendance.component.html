@@ -301,10 +301,17 @@
     </div>
 
     <app-data-table
-      [searchable]="false"
-      [showToolbar]="false"
-      [showPagination]="false"
-      [totalItems]="uploadHistory().length"
+      [searchable]="true"
+      searchPlaceholder="Search by file name, date, or uploader..."
+      [searchQuery]="historySearch()"
+      (searchQueryChange)="onHistorySearchChange($event)"
+      [showToolbar]="true"
+      [showPagination]="true"
+      [pageSize]="historyPageSize"
+      [currentPage]="historyPage()"
+      [totalItems]="historyTotal()"
+      itemLabel="uploads"
+      (pageChange)="onHistoryPageChange($event)"
     >
       <thead>
         <tr>

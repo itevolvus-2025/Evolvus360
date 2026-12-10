@@ -234,6 +234,22 @@
   ],
   "permissions": [
     {
+      "permission_code": "attendance.self.view",
+      "permission_name": "View own attendance",
+      "module_name": "my-attendance",
+      "description": "View personal monthly attendance and submit correction requests",
+      "is_active": true,
+      "is_deleted": false
+    },
+    {
+      "permission_code": "attendance.team.view",
+      "permission_name": "View team attendance",
+      "module_name": "employee-attendance",
+      "description": "View team weekly/monthly attendance and upload history",
+      "is_active": true,
+      "is_deleted": false
+    },
+    {
       "permission_code": "departments.manage",
       "permission_name": "Manage departments",
       "module_name": "departments",
@@ -487,6 +503,22 @@
       "is_deleted": false
     },
     {
+      "permission_code": "sessions.self.view",
+      "permission_name": "Manage work sessions",
+      "module_name": "session-management",
+      "description": "Start/stop own work sessions and view session history",
+      "is_active": true,
+      "is_deleted": false
+    },
+    {
+      "permission_code": "timesheets.view",
+      "permission_name": "View employee timesheets",
+      "module_name": "timesheets",
+      "description": "View team timesheets and review attendance correction requests",
+      "is_active": true,
+      "is_deleted": false
+    },
+    {
       "permission_code": "user_types.manage",
       "permission_name": "Manage user types",
       "module_name": "user-types",
@@ -511,6 +543,18 @@
     {"role_code":"EMPLOYEE","permission_code":"leave.self.view"},
     {"role_code":"EMPLOYEE","permission_code":"leave.request"},
     {"role_code":"EMPLOYEE","permission_code":"leave.approvals.decide"},
+    {
+      "role_code": "EMPLOYEE",
+      "permission_code": "attendance.self.view"
+    },
+    {
+      "role_code": "EMPLOYEE",
+      "permission_code": "sessions.self.view"
+    },
+    {
+      "role_code": "EMPLOYEE",
+      "permission_code": "employees.view"
+    },
     {
       "role_code": "EMPLOYEE",
       "permission_code": "projects.view"
@@ -568,6 +612,58 @@
     {
       "role_code": "HR",
       "permission_code": "roles.manage"
+    },
+    {
+      "role_code": "HR",
+      "permission_code": "attendance.self.view"
+    },
+    {
+      "role_code": "HR",
+      "permission_code": "attendance.team.view"
+    },
+    {
+      "role_code": "HR",
+      "permission_code": "sessions.self.view"
+    },
+    {
+      "role_code": "HR",
+      "permission_code": "timesheets.view"
+    },
+    {
+      "role_code": "MANAGER",
+      "permission_code": "employees.self.view"
+    },
+    {
+      "role_code": "MANAGER",
+      "permission_code": "employees.view"
+    },
+    {
+      "role_code": "MANAGER",
+      "permission_code": "projects.view"
+    },
+    {
+      "role_code": "MANAGER",
+      "permission_code": "reports.view"
+    },
+    {
+      "role_code": "MANAGER",
+      "permission_code": "employees.approvals.view"
+    },
+    {
+      "role_code": "MANAGER",
+      "permission_code": "attendance.self.view"
+    },
+    {
+      "role_code": "MANAGER",
+      "permission_code": "attendance.team.view"
+    },
+    {
+      "role_code": "MANAGER",
+      "permission_code": "sessions.self.view"
+    },
+    {
+      "role_code": "MANAGER",
+      "permission_code": "timesheets.view"
     },
     {
       "role_code": "IT",
@@ -710,6 +806,22 @@
       "permission_code": "user_types.view"
     },
     {
+      "role_code": "SUPER_ADMIN",
+      "permission_code": "attendance.self.view"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "permission_code": "attendance.team.view"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "permission_code": "sessions.self.view"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "permission_code": "timesheets.view"
+    },
+    {
       "role_code": "TESTING",
       "permission_code": "employees.self.view"
     },
@@ -778,9 +890,14 @@
       "seq_no": 10
     },
     {
-      "menu_name": "Reports",
+      "menu_name": "Employee Timesheet",
       "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
       "seq_no": 11
+    },
+    {
+      "menu_name": "Reports",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 12
     }
   ],
   "role_menus": [
@@ -924,6 +1041,46 @@
     {
       "role_code": "VENDOR",
       "menu_name": "Employee Attendance"
+    },
+    {
+      "role_code": "SUPER_ADMIN",
+      "menu_name": "Employee Timesheet"
+    },
+    {
+      "role_code": "HR",
+      "menu_name": "Employee Timesheet"
+    },
+    {
+      "role_code": "MANAGER",
+      "menu_name": "Dashboard"
+    },
+    {
+      "role_code": "MANAGER",
+      "menu_name": "Project Management"
+    },
+    {
+      "role_code": "MANAGER",
+      "menu_name": "Leave Request"
+    },
+    {
+      "role_code": "MANAGER",
+      "menu_name": "Leave Management"
+    },
+    {
+      "role_code": "MANAGER",
+      "menu_name": "My Attendance"
+    },
+    {
+      "role_code": "MANAGER",
+      "menu_name": "Employee Attendance"
+    },
+    {
+      "role_code": "MANAGER",
+      "menu_name": "Employee Timesheet"
+    },
+    {
+      "role_code": "MANAGER",
+      "menu_name": "Session Management"
     },
     {
       "role_code": "VENDOR",

@@ -62,6 +62,10 @@ export class SessionManagementComponent implements OnInit, OnDestroy {
   readonly otpError = signal<string>('');
   readonly otpBusy = signal<boolean>(false);
 
+  readonly historySearch = signal('');
+  readonly historyPage = signal(1);
+  readonly historyPageSize = 10;
+
   private otpTimer: ReturnType<typeof setInterval> | null = null;
 
   readonly isOtpComplete = computed(() =>
@@ -77,6 +81,26 @@ export class SessionManagementComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.sessionService.loadState();
+    this.loadSessionHistory();
+  }
+
+  loadSessionHistory(): void {
+    this.sessionService.loadHistory({
+      search: this.historySearch(),
+      page: this.historyPage(),
+      pageSize: this.historyPageSize,
+    });
+  }
+
+  onHistorySearchChange(val: string): void {
+    this.historySearch.set(val);
+    this.historyPage.set(1);
+    this.loadSessionHistory();
+  }
+
+  onHistoryPageChange(page: number): void {
+    this.historyPage.set(page);
+    this.loadSessionHistory();
   }
 
   ngOnDestroy(): void {
@@ -196,6 +220,8 @@ export class SessionManagementComponent implements OnInit, OnDestroy {
         this.clearOtpTimer();
         const completed = res.data.session;
         if (mode === 'stop') {
+          this.historyPage.set(1);
+          this.loadSessionHistory();
           this.notification.show(
             `Work session stopped (${completed.duration}) and added to history.`,
             'info'

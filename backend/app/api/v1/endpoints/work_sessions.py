@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -38,12 +38,20 @@ def current_work_session(db: Db, user: CurrentUser):
     )
 
 
-@router.get("/history", response_model=ApiResponse[list[dict]])
-def work_session_history(db: Db, user: CurrentUser):
+@router.get("/history", response_model=ApiResponse[list[dict] | dict])
+def work_session_history(
+    db: Db,
+    user: CurrentUser,
+    search: str | None = None,
+    page: Annotated[int | None, Query(ge=1)] = None,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 10,
+):
     """Return persisted work session history strictly for the authenticated user."""
     return success_response(
         "Work session history",
-        work_session_service.get_session_history(db, user),
+        work_session_service.get_session_history(
+            db, user, search=search, page=page, page_size=page_size
+        ),
     )
 
 

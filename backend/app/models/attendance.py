@@ -1,9 +1,26 @@
 """Raw punch evidence and one calculated attendance row per employee/day."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Identity, Index, Integer, JSON, String, Text, UniqueConstraint, func, text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    JSON,
+    String,
+    Text,
+    Time,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
@@ -159,3 +176,60 @@ class AttendanceUploadLog(Base):
     total_rows_scanned: Mapped[int] = mapped_column(Integer, server_default="0")
     total_records_imported: Mapped[int] = mapped_column(Integer, server_default="0")
     unmatched_count: Mapped[int] = mapped_column(Integer, server_default="0")
+
+
+class AttendanceCorrectionRequest(TimestampMixin, Base):
+    """Employee attendance correction request routed to the respective Project Manager."""
+
+    __tablename__ = "attendance_correction_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('PENDING','APPROVED','REJECTED','WITHDRAWN')",
+            name="attendance_correction_status_valid",
+        ),
+        CheckConstraint(
+            "requested_out_time > requested_in_time",
+            name="attendance_correction_times_valid",
+        ),
+        Index(
+            "ix_attendance_correction_employee_date",
+            "employee_id",
+            "request_date",
+        ),
+        Index(
+            "ix_attendance_correction_approver_status",
+            "approver_employee_id",
+            "status",
+        ),
+        Index("ix_attendance_correction_status", "status"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    employee_id: Mapped[UUID] = mapped_column(
+        ForeignKey("employee_employment_details.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    requested_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    project_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    approver_employee_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("employee_employment_details.id", ondelete="SET NULL")
+    )
+    approver_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    request_date: Mapped[date] = mapped_column(Date, nullable=False)
+    requested_in_time: Mapped[time] = mapped_column(Time, nullable=False)
+    requested_out_time: Mapped[time] = mapped_column(Time, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="PENDING"
+    )
+    review_remarks: Mapped[str | None] = mapped_column(Text)
+    reviewed_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

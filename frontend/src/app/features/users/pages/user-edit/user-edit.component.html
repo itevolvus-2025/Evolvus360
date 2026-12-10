@@ -114,16 +114,26 @@
               required />
           </div>
 
-          <!-- Row 3: Entity & User/Employee Code -->
+          <!-- Row 3: User Type & Entity -->
+          <div class="form-group">
+            <label class="form-label" for="editUserType">User Type <span class="required">*</span></label>
+            <app-dropdown [options]="userTypeOptions()" [value]="userType()" (valueChange)="userType.set($event)"
+              [disabled]="isReadOnly()" placeholder="Select user type" width="100%" />
+          </div>
+
           <div class="form-group">
             <label class="form-label" for="editEntity">Entity <span class="required">*</span></label>
             <app-dropdown [options]="entityOptions()" [value]="entity()" (valueChange)="entity.set($event)"
               [disabled]="isReadOnly()" placeholder="Select entity" width="100%" />
           </div>
 
+          <!-- Row 4: User/Employee Code & Biometric Code -->
           <div class="form-group">
             <label class="form-label" for="editCode">User/Employee code <span class="required">*</span></label>
             <input id="editCode" type="text" class="form-input" placeholder="e.g. EV-8492" [value]="code()" readonly />
+          </div>
+
+          <div class="form-group">
             <label class="form-label" for="editBiometricCode">Biometric employee code (optional)</label>
             <input id="editBiometricCode" type="text" class="form-input" maxlength="100" [value]="biometricEmployeeCode()" [readonly]="!!biometricEmployeeCode()" [disabled]="isReadOnly()" (input)="biometricEmployeeCode.set($any($event.target).value)" />
           </div>

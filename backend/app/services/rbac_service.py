@@ -211,6 +211,7 @@ def assign_role_permissions(
     try:
         db.flush()
         result = get_role_permissions(db, role.id)
+        role.permissions = [p["permission_code"] for p in result["permissions"]]
         db.commit()
         return result
     except IntegrityError:
@@ -290,6 +291,7 @@ def replace_role_permissions(
         )
         db.flush()
         result = get_role_permissions(db, role_id)
+        role.permissions = [p["permission_code"] for p in result["permissions"]]
         db.commit()
         return result
     except IntegrityError:

@@ -214,10 +214,12 @@ def test_employee_update_accepts_profile_fields_but_rejects_generated_code() -> 
         {
             "account_status": "INACTIVE",
             "reason_for_change": "Role change",
+            "user_type_id": "11111111-1111-1111-1111-111111111111",
         }
     )
     assert update.account_status == "INACTIVE"
     assert update.reason_for_change == "Role change"
+    assert str(update.user_type_id) == "11111111-1111-1111-1111-111111111111"
     profile_update = EmployeeUpdate.model_validate(
         {
             "mobile_number": "9876543210",

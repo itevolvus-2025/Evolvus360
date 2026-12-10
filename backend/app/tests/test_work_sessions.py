@@ -395,3 +395,141 @@ def test_employee_monthly_attendance_endpoint_month_filter_and_scope():
             employee_monthly_attendance(uuid4(), db, hr_user, month="2026-12")
         assert missing_exc.value.status_code == 404
     engine.dispose()
+
+
+def test_work_session_auto_closes_after_nine_hours_same_day_and_request_session_safe(
+    monkeypatch,
+):
+    from app.database.session import RequestSession
+
+    engine = _setup_db()
+    with Session(engine, expire_on_commit=False) as seed_db:
+        emp_user = User(
+            email="rahul.dev@evolvus.test",
+            first_name="Rahul",
+            last_name="Dev",
+            account_status="ACTIVE",
+            is_active=True,
+        )
+        seed_db.add(emp_user)
+        seed_db.flush()
+
+        emp = EmployeeEmploymentDetails(
+            user_id=emp_user.id,
+            employee_code="EI-020",
+            first_name="Rahul",
+            last_name="Dev",
+            department_name="Engineering",
+            designation="Engineer",
+            personal_email="rahul.dev@evolvus.test",
+            joining_date=date(2024, 1, 1),
+            employment_start_date=date(2024, 1, 1),
+            created_by_user_id=emp_user.id,
+            employment_status="ACTIVE",
+            profile_status="APPROVED",
+            onboarding_status="APPROVED",
+        )
+        seed_db.add(emp)
+        seed_db.flush()
+
+        tz = work_session_service.get_reminder_timezone()
+        started_at = datetime(2026, 12, 9, 9, 0, tzinfo=tz)
+        seed_db.add(
+            WorkSession(
+                user_id=emp_user.id,
+                employee_id=emp.id,
+                work_date=date(2026, 12, 9),
+                location="Office",
+                started_at=started_at,
+                ended_at=None,
+                duration_minutes=0,
+                status="Running",
+            )
+        )
+        seed_db.commit()
+        emp_user_id = emp_user.id
+        emp_id = emp.id
+
+    fake_settings = SimpleNamespace(
+        jwt_secret_key=SecretStr("unit-test-secret-key-for-otp-hashing-123456"),
+        secret_key=SecretStr("unit-test-secret-key"),
+        pii_encryption_key=SecretStr(Fernet.generate_key().decode()),
+        attendance_reminder_timezone="Asia/Kolkata",
+        work_session_auto_close_enabled=True,
+        work_session_auto_close_minutes=540,
+    )
+    monkeypatch.setattr(work_session_service, "get_settings", lambda: fake_settings)
+    monkeypatch.setattr(email_dispatch, "get_settings", lambda: fake_settings)
+
+    class FixedNineHourPlusDateTime(datetime):
+        @classmethod
+        def now(cls, tzinfo=None):
+            base = datetime(2026, 12, 9, 18, 25, tzinfo=tz)
+            if tzinfo is None:
+                return base.replace(tzinfo=None)
+            return base.astimezone(tzinfo)
+
+    monkeypatch.setattr(work_session_service, "datetime", FixedNineHourPlusDateTime)
+
+    # 1. Background sweep closes the 09:00 AM session at exact 06:00 PM (9h = 540m) on the same day
+    with Session(engine, expire_on_commit=False) as sweep_db:
+        closed_count = work_session_service.auto_close_all_expired_sessions(sweep_db)
+        assert closed_count == 1
+        sess_row = sweep_db.scalar(
+            select(WorkSession).where(WorkSession.user_id == emp_user_id)
+        )
+        assert sess_row.status == "Auto-Closed"
+        assert sess_row.duration_minutes == 540
+        assert work_session_service.to_app_tz(sess_row.ended_at, tz).hour == 18
+        assert work_session_service.to_app_tz(sess_row.ended_at, tz).minute == 0
+
+        daily = sweep_db.scalar(
+            select(DailyAttendance).where(
+                DailyAttendance.employee_id == emp_id,
+                DailyAttendance.work_date == date(2026, 12, 9),
+            )
+        )
+        assert daily is not None
+        assert daily.status == "present"
+        assert daily.worked_minutes == 540
+
+        # Seed a second expired Running session to verify RequestSession single-commit safety in send_session_otp
+        sweep_db.add(
+            WorkSession(
+                user_id=emp_user_id,
+                employee_id=emp_id,
+                work_date=date(2026, 12, 9),
+                location="Work from Home",
+                started_at=datetime(2026, 12, 9, 8, 30, tzinfo=tz),
+                ended_at=None,
+                duration_minutes=0,
+                status="Running",
+            )
+        )
+        sweep_db.commit()
+
+    # 2. RequestSession must commit only once even when send_session_otp auto-closes an expired session
+    with RequestSession(engine, expire_on_commit=False) as req_db:
+        monkeypatch.setattr(
+            email_dispatch,
+            "SessionLocal",
+            lambda: Session(engine, expire_on_commit=False),
+        )
+        monkeypatch.setattr(email_dispatch, "send_email", lambda **kwargs: True)
+        req_user = req_db.scalar(select(User).where(User.id == emp_user_id))
+        otp_res = send_session_otp(
+            SendOtpRequest(mode="start", location="Office"),
+            req_db,
+            req_user,
+        )
+        assert otp_res["data"]["mode"] == "start"
+        assert req_db._commit_performed is True
+        closed_sessions = req_db.scalars(
+            select(WorkSession).where(
+                WorkSession.user_id == emp_user_id,
+                WorkSession.status == "Auto-Closed",
+            )
+        ).all()
+        assert len(closed_sessions) == 2
+
+    engine.dispose()

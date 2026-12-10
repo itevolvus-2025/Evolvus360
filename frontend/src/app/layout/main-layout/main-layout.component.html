@@ -254,6 +254,18 @@
           </div>
         }
 
+        <!-- Main Page: Employee Timesheet Approve / Reject Correction Requests -->
+        @if (actionType() === 'timesheet-approval') {
+          <div class="topbar-subpage-actions">
+            <button type="button" class="btn-topbar-reject" (click)="triggerTimesheetReject()">
+              Reject Request
+            </button>
+            <button type="button" class="btn-topbar-approve" (click)="triggerTimesheetApprove()">
+              Approve Request
+            </button>
+          </div>
+        }
+
         <!-- Main Page: Project Management Add New Project -->
         @if (actionType() === 'project-create' && auth.hasPermission('projects.manage')) {
           <app-button variant="primary" (click)="navigateTo('/projects/new')">

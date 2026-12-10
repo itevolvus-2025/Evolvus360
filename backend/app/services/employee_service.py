@@ -1543,6 +1543,11 @@ def _employee_list_item(employee: EmployeeEmploymentDetails) -> dict:
             else None
         ),
         "role": {"id": role_id, "name": role_name} if role_id else None,
+        "user_type": (
+            {"id": str(user.user_type.id), "name": user.user_type.type_name}
+            if user and user.user_type
+            else None
+        ),
         "designation": employee.designation,
         "entity": (
             {
@@ -1736,6 +1741,11 @@ def employee_details(db: Session, actor: User, user_id: UUID) -> dict:
             if assignment
             else None
         ),
+        "user_type": (
+            {"id": str(user.user_type.id), "name": user.user_type.type_name}
+            if user and user.user_type
+            else None
+        ),
         "designation": employee.designation,
         "entity": (
             {"id": str(employee.entity.id), "name": employee.entity.name}
@@ -1882,6 +1892,7 @@ def update_employee(db: Session, actor: User, user_id: UUID, payload: object) ->
             "first_name",
             "last_name",
             "department_id",
+            "user_type_id",
             "role_id",
             "designation",
             "entity_id",
@@ -1944,6 +1955,30 @@ def update_employee(db: Session, actor: User, user_id: UUID, payload: object) ->
             rbac_service.replace_user_roles_in_transaction(
                 db, actor, user_id, [values["role_id"]]
             )
+        if "user_type_id" in values:
+            user_type_id = values["user_type_id"]
+            if user_type_id is None:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    "Selected user type is invalid or inactive",
+                )
+            employee_type = db.scalar(
+                select(UserType).where(
+                    UserType.id == user_type_id,
+                    UserType.is_active.is_(True),
+                )
+            )
+            if employee_type is None:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    "Selected user type is invalid or inactive",
+                )
+            if user is None:
+                raise HTTPException(
+                    status.HTTP_404_NOT_FOUND, "Linked user account not found"
+                )
+            user.user_type_id = employee_type.id
+            user.user_type = employee_type
         if "designation" in values or "designation_id" in values:
             designation = organization_service.resolve_designation(
                 db,

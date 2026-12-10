@@ -14,6 +14,7 @@ from app.api.v1.endpoints.organizations import router as organizations_router
 from app.api.v1.endpoints.permissions import router as permissions_router
 from app.api.v1.endpoints.projects import router as projects_router
 from app.api.v1.endpoints.roles import router as roles_router
+from app.api.v1.endpoints.timesheets import router as timesheets_router
 from app.api.v1.endpoints.users import router as users_router
 from app.api.v1.endpoints.work_sessions import router as work_sessions_router
 from app.api.v1.endpoints.leave import router as leave_router
@@ -33,5 +34,6 @@ api_router.include_router(organizations_router)
 api_router.include_router(roles_router)
 api_router.include_router(permissions_router)
 api_router.include_router(projects_router)
+api_router.include_router(timesheets_router)
 api_router.include_router(work_sessions_router)
 api_router.include_router(leave_router)

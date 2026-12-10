@@ -109,6 +109,7 @@ class EmployeeUpdate(BaseModel):
     middle_name: str | None = Field(default=None, max_length=100)
     last_name: str | None = Field(default=None, min_length=1, max_length=100)
     department_id: UUID | None = None
+    user_type_id: UUID | None = None
     role_id: UUID | None = None
     designation: str | None = Field(default=None, min_length=1, max_length=150)
     designation_id: UUID | None = None
