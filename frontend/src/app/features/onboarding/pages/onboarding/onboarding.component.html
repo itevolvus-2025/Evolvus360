@@ -109,7 +109,7 @@
           <div class="field-item">
             <label class="field-label">Company email</label>
             <div class="readonly-input-wrap">
-              <input type="text" class="field-input-readonly" [value]="candidate().company_email" readonly />
+              <input type="text" class="field-input-readonly" [value]="candidate().company_email || ''" placeholder="Not assigned" readonly />
               <app-icon name="lock" [size]="14" color="#94A3B8" class="lock-adornment" />
             </div>
           </div>

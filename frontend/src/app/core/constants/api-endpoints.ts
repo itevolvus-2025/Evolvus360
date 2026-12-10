@@ -49,6 +49,7 @@ export const API_ENDPOINTS = {
   approvals: {
     employees: `${BASE_URL}/approvals/employees`,
     employee: (id: string | number) => `${BASE_URL}/approvals/employees/${id}`,
+    companyEmail: (id: string | number) => `${BASE_URL}/approvals/employees/${id}/company-email`,
     document: (employeeId: string | number, documentId: string | number) =>
       `${BASE_URL}/approvals/employees/${employeeId}/documents/${documentId}`,
     approveEmployee: (id: string | number) => `${BASE_URL}/approvals/employees/${id}/approve`,

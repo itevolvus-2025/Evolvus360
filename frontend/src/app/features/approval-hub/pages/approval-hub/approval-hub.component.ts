@@ -4,12 +4,14 @@ import {
   OnDestroy,
   OnInit,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { NotificationService } from '../../../../core/services/notification.service';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
 import { DropdownComponent } from '../../../../shared/ui/dropdown';
 import {
@@ -38,7 +40,16 @@ export type FilterOption =
 export class ApprovalHubComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly notification = inject(NotificationService);
   readonly approvalService = inject(ApprovalHubService);
+
+  constructor() {
+    effect(() => {
+      const details = this.approvalService.reviewDetails();
+      this.companyEmailInput.set(details?.employment?.company_email || '');
+      this.companyEmailError.set('');
+    });
+  }
 
   formatPersonName(value: string | undefined): string {
     return (value || '').trim().toLocaleLowerCase()
@@ -71,6 +82,66 @@ export class ApprovalHubComponent implements OnInit, OnDestroy {
   readonly isRejectModalOpen = signal(false);
   readonly rejectTargetId = signal<string | number | null>(null);
   readonly rejectReason = signal('Please review and correct the submitted onboarding details.');
+
+  // Editable Company Email on Review Page
+  readonly companyEmailInput = signal('');
+  readonly companyEmailError = signal('');
+  readonly savedCompanyEmail = computed(() =>
+    (this.approvalService.reviewDetails()?.employment?.company_email || '').trim().toLowerCase(),
+  );
+  readonly canEditCompanyEmail = computed(() => {
+    const details = this.approvalService.reviewDetails();
+    return (
+      !!details &&
+      details.onboarding_status !== 'APPROVED' &&
+      details.profile_status !== 'APPROVED'
+    );
+  });
+  readonly hasUnsavedCompanyEmail = computed(
+    () => this.companyEmailInput().trim().toLowerCase() !== this.savedCompanyEmail(),
+  );
+  readonly canSaveCompanyEmail = computed(() => {
+    const email = this.companyEmailInput().trim();
+    return (
+      this.canEditCompanyEmail() &&
+      this.isValidEmail(email) &&
+      this.hasUnsavedCompanyEmail()
+    );
+  });
+
+  private isValidEmail(value: string): boolean {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  }
+
+  onCompanyEmailChange(value: string): void {
+    this.companyEmailInput.set(value);
+    this.companyEmailError.set('');
+  }
+
+  saveCompanyEmail(): void {
+    const details = this.approvalService.reviewDetails();
+    if (!details || !this.canEditCompanyEmail()) return;
+    const trimmed = this.companyEmailInput().trim().toLowerCase();
+    if (!trimmed) {
+      this.companyEmailError.set('Company email is required.');
+      return;
+    }
+    if (!this.isValidEmail(trimmed)) {
+      this.companyEmailError.set('Enter a valid company email address.');
+      return;
+    }
+    this.approvalService.updateCompanyEmail(
+      details.employee_id || details.id,
+      trimmed,
+      (saved) => {
+        this.companyEmailInput.set(saved);
+        this.companyEmailError.set('');
+      },
+      (message) => {
+        this.companyEmailError.set(message);
+      },
+    );
+  }
 
   ngOnInit(): void {
     this.approvalService.loadApprovals(this.selectedFilter(), this.searchQuery());
@@ -189,10 +260,42 @@ export class ApprovalHubComponent implements OnInit, OnDestroy {
 
   approveReviewed(): void {
     const details = this.approvalService.reviewDetails();
-    if (details) {
-      this.approvalService.authorize(details.employee_id || details.id);
-      void this.router.navigate(['/approval-hub']);
+    if (!details || this.approvalService.approving()) return;
+    if (this.canEditCompanyEmail()) {
+      const trimmed = this.companyEmailInput().trim().toLowerCase();
+      if (!trimmed) {
+        const message = 'Company email is required before approval.';
+        this.companyEmailError.set(message);
+        this.notification.show(
+          'Company email is required before approving and sending credentials.',
+          'error',
+        );
+        return;
+      }
+      if (!this.isValidEmail(trimmed)) {
+        const message = 'Enter a valid company email address.';
+        this.companyEmailError.set(message);
+        this.notification.show(
+          'Enter a valid company email address before approving.',
+          'error',
+        );
+        return;
+      }
+      this.approvalService.authorize(
+        details.employee_id || details.id,
+        trimmed,
+        () => {
+          void this.router.navigate(['/approval-hub']);
+        },
+        (message) => {
+          this.companyEmailError.set(message);
+        },
+      );
+      return;
     }
+    this.approvalService.authorize(details.employee_id || details.id, undefined, () => {
+      void this.router.navigate(['/approval-hub']);
+    });
   }
 
   rejectReviewed(): void {

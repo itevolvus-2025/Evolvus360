@@ -8,11 +8,11 @@ from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.config import get_settings
-from app.core.security import hash_password
-from app.core.config import get_settings
+from app.core.security import hash_password, normalize_email
 from app.models.hrms import (
     EmailDispatchOutbox,
     EmployeeApprovalDecision,
@@ -28,18 +28,18 @@ from app.services.authorization_service import (
 )
 
 
-def _optional_uan(encrypted_value: str | None) -> str | None:
-    if not encrypted_value:
+def _decrypt_or_plain(stored_value: str | None) -> str | None:
+    if not stored_value:
         return None
     key = get_settings().pii_encryption_key
     if key is None:
-        return None
+        return stored_value
     try:
         return Fernet(key.get_secret_value().encode("ascii")).decrypt(
-            encrypted_value.encode()
+            stored_value.encode()
         ).decode()
-    except (InvalidToken, ValueError, UnicodeEncodeError):
-        return None
+    except (InvalidToken, ValueError, UnicodeEncodeError, UnicodeDecodeError):
+        return stored_value
 
 
 def _temp_password() -> str:
@@ -224,10 +224,14 @@ def details(db: Session, actor: User, employee_id: UUID) -> dict:
         else {
             "birth_date": personal.birth_date,
             "gender": personal.gender,
+            "aadhaar_number": _decrypt_or_plain(personal.aadhaar_number_encrypted)
+            or personal.aadhaar_number_last_four,
             "aadhaar_last_four": personal.aadhaar_number_last_four,
+            "pan_number": _decrypt_or_plain(personal.pan_number_encrypted),
             "pan_present": bool(personal.pan_number_encrypted),
+            "passport_number": _decrypt_or_plain(personal.passport_number_encrypted),
             "passport_present": bool(personal.passport_number_encrypted),
-            "uan_number": _optional_uan(personal.uan_number_encrypted),
+            "uan_number": _decrypt_or_plain(personal.uan_number_encrypted),
             "blood_group": personal.blood_group,
             "marital_status": personal.marital_status,
         },
@@ -295,33 +299,120 @@ def details(db: Session, actor: User, employee_id: UUID) -> dict:
     }
 
 
-def approve(db: Session, actor: User, employee_id: UUID) -> dict:
-    try:
-        assert_employee_or_user_scope(db, actor.id, employee_id)
-        employee = db.scalar(
-            select(EmployeeEmploymentDetails)
-            .options(
-                joinedload(EmployeeEmploymentDetails.user),
-                joinedload(EmployeeEmploymentDetails.personal_details),
-                joinedload(EmployeeEmploymentDetails.contact_details),
-                joinedload(EmployeeEmploymentDetails.bank_details),
-                selectinload(EmployeeEmploymentDetails.documents),
-            )
-            .where(
-                or_(
-                    EmployeeEmploymentDetails.id == employee_id,
-                    EmployeeEmploymentDetails.user_id == employee_id,
-                ),
-                EmployeeEmploymentDetails.deleted_at.is_(None),
-            )
-            .with_for_update(of=EmployeeEmploymentDetails)
+def _assign_company_email(
+    db: Session, employee: EmployeeEmploymentDetails, raw_email: str
+) -> str:
+    """Validate uniqueness and persist company email for both employee and user."""
+    cleaned = raw_email.strip()
+    if not cleaned:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Company email is required",
         )
-        if employee is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Employee not found")
+    email = normalize_email(cleaned)
+    duplicate_user = db.scalar(
+        select(User.id).where(
+            func.lower(User.email) == email,
+            User.id != employee.user_id,
+            User.deleted_at.is_(None),
+        )
+    )
+    duplicate_employee = db.scalar(
+        select(EmployeeEmploymentDetails.id).where(
+            func.lower(EmployeeEmploymentDetails.company_email) == email,
+            EmployeeEmploymentDetails.id != employee.id,
+            EmployeeEmploymentDetails.deleted_at.is_(None),
+        )
+    )
+    if duplicate_user is not None or duplicate_employee is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Company email already exists"
+        )
+    employee.company_email = email
+    if employee.user is not None:
+        employee.user.email = email
+    return email
+
+
+def _load_employee_for_update(
+    db: Session,
+    actor: User,
+    employee_id: UUID,
+    *options,
+) -> EmployeeEmploymentDetails:
+    assert_employee_or_user_scope(db, actor.id, employee_id)
+    employee = db.scalar(
+        select(EmployeeEmploymentDetails)
+        .options(*options)
+        .where(
+            or_(
+                EmployeeEmploymentDetails.id == employee_id,
+                EmployeeEmploymentDetails.user_id == employee_id,
+            ),
+            EmployeeEmploymentDetails.deleted_at.is_(None),
+        )
+        .with_for_update(of=EmployeeEmploymentDetails)
+    )
+    if employee is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Employee not found")
+    return employee
+
+
+def update_company_email(
+    db: Session, actor: User, employee_id: UUID, company_email: str
+) -> dict:
+    """Update only an unapproved employee's company email from Approval Hub."""
+    try:
+        employee = _load_employee_for_update(
+            db, actor, employee_id, joinedload(EmployeeEmploymentDetails.user)
+        )
+        if employee.onboarding_status == "APPROVED":
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Company email cannot be modified after approval",
+            )
+        email = _assign_company_email(db, employee, company_email)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Company email already exists"
+        ) from None
+    except BaseException:
+        db.rollback()
+        raise
+    return {
+        "employee_id": str(employee.id),
+        "company_email": email,
+    }
+
+
+def approve(
+    db: Session,
+    actor: User,
+    employee_id: UUID,
+    company_email: str | None = None,
+) -> dict:
+    try:
+        employee = _load_employee_for_update(
+            db,
+            actor,
+            employee_id,
+            joinedload(EmployeeEmploymentDetails.user),
+            joinedload(EmployeeEmploymentDetails.personal_details),
+            joinedload(EmployeeEmploymentDetails.contact_details),
+            joinedload(EmployeeEmploymentDetails.bank_details),
+            selectinload(EmployeeEmploymentDetails.documents),
+        )
         if employee.onboarding_status != "PENDING_APPROVAL":
             raise HTTPException(
                 status.HTTP_409_CONFLICT, "Employee is not pending approval"
             )
+        if company_email is not None:
+            if company_email.strip():
+                _assign_company_email(db, employee, company_email)
+            else:
+                employee.company_email = None
         if not employee.company_email:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
@@ -350,6 +441,11 @@ def approve(db: Session, actor: User, employee_id: UUID) -> dict:
             )
         )
         db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Company email already exists"
+        ) from None
     except BaseException:
         db.rollback()
         raise
@@ -426,6 +522,11 @@ def reject(db: Session, actor: User, employee_id: UUID, reason: str) -> dict:
             for recipient in recipients
         ]
         db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Company email already exists"
+        ) from None
     except BaseException:
         db.rollback()
         raise
@@ -509,6 +610,11 @@ def regenerate_credentials(db: Session, actor: User, employee_id: UUID) -> dict:
         password = _temp_password()
         row = _queue_approval_email(db, employee, password)
         db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Company email already exists"
+        ) from None
     except BaseException:
         db.rollback()
         raise

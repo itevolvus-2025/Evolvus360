@@ -650,7 +650,7 @@ def validate_invitation(db: Session, raw_token: str) -> dict:
         "employee_code": employee.employee_code,
         "company_name": employee.entity_name or "Evolvus360",
         "entity": employee.entity_name or "ETPL",
-        "company_email": employee.company_email or f"{employee.first_name.lower()}@evolvus.com",
+        "company_email": employee.company_email,
         "department": employee.department_name or "Chemistry",
         "pf_applicable": "YES" if employee.pf_applicable else "NO",
         "role": employee.designation or "Employee",
@@ -703,7 +703,7 @@ def get_onboarding_invitation(db: Session, raw_token: str) -> dict:
         "employee_code": employee.employee_code,
         "company_name": employee.entity_name or "Evolvus360",
         "entity": employee.entity_name or "ETPL",
-        "company_email": employee.company_email or f"{employee.first_name.lower()}@evolvus.com",
+        "company_email": employee.company_email,
         "department": employee.department_name or "Chemistry",
         "pf_applicable": "YES" if employee.pf_applicable else "NO",
         "role": employee.designation or "Employee",
@@ -799,7 +799,10 @@ def save_onboarding_draft(
                 normalized = str(value).strip()
             if name in {"gender", "pan_number", "ifsc_code", "uan_number"}:
                 normalized = normalized.upper()
-            draft[name] = encryptor.encrypt(normalized.encode()).decode()
+            if name in {"aadhaar_number", "pan_number"}:
+                draft[name] = normalized
+            else:
+                draft[name] = encryptor.encrypt(normalized.encode()).decode()
 
         for document_type, (filename, content_type, contents) in files.items():
             if not contents:
@@ -1029,7 +1032,13 @@ def get_employee_onboarding_form(db: Session, user: User) -> dict:
         else {
             "birth_date": personal.birth_date,
             "gender": personal.gender,
+            "aadhaar_number": _decrypt(_encryptor(), personal.aadhaar_number_encrypted)
+            if get_settings().pii_encryption_key
+            else personal.aadhaar_number_encrypted,
             "aadhaar_last_four": personal.aadhaar_number_last_four,
+            "pan_number": _decrypt(_encryptor(), personal.pan_number_encrypted)
+            if get_settings().pii_encryption_key
+            else personal.pan_number_encrypted,
         },
         "contact_details": None
         if contact is None
@@ -1176,9 +1185,9 @@ def submit_employee_onboarding(
         )
         p.birth_date = fields["date_of_birth"]
         p.gender = gender
-        p.aadhaar_number_encrypted = encryptor.encrypt(aadhaar.encode()).decode()
+        p.aadhaar_number_encrypted = aadhaar
         p.aadhaar_number_last_four = aadhaar[-4:]
-        p.pan_number_encrypted = encryptor.encrypt(pan.encode()).decode()
+        p.pan_number_encrypted = pan
         passport = (fields.get("passport_number") or "").strip()
         p.passport_number_encrypted = (
             encryptor.encrypt(passport.encode()).decode() if passport else None
@@ -1427,9 +1436,9 @@ def submit_onboarding(
         personal = employee.personal_details or EmployeePersonalDetails(employee_id=employee.id)
         personal.birth_date = fields["date_of_birth"]
         personal.gender = gender
-        personal.aadhaar_number_encrypted = encryptor.encrypt(aadhaar.encode()).decode()
+        personal.aadhaar_number_encrypted = aadhaar
         personal.aadhaar_number_last_four = aadhaar[-4:]
-        personal.pan_number_encrypted = encryptor.encrypt(pan.encode()).decode()
+        personal.pan_number_encrypted = pan
         personal.passport_number_encrypted = (
             encryptor.encrypt(passport_number.encode()).decode() if passport_number else None
         )
@@ -2123,14 +2132,14 @@ def update_employee(db: Session, actor: User, user_id: UUID, payload: object) ->
                         aadhaar = validate_aadhaar(values["aadhaar_number"])
                     except ValueError as error:
                         raise _field_validation_error("aadhaar_number", str(error)) from None
-                    personal.aadhaar_number_encrypted = encryptor.encrypt(aadhaar.encode()).decode()
+                    personal.aadhaar_number_encrypted = aadhaar
                     personal.aadhaar_number_last_four = aadhaar[-4:]
                 if (values.get("pan_number") or "").strip():
                     try:
                         pan = validate_pan(values["pan_number"])
                     except ValueError as error:
                         raise _field_validation_error("pan_number", str(error)) from None
-                    personal.pan_number_encrypted = encryptor.encrypt(pan.encode()).decode()
+                    personal.pan_number_encrypted = pan
                 if "passport_number" in values:
                     passport = (values["passport_number"] or "").strip().upper()
                     personal.passport_number_encrypted = (

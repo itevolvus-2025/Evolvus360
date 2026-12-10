@@ -90,6 +90,8 @@ export class ApprovalHubService {
   readonly isLoading = signal(false);
   readonly reviewDetails = signal<ApprovalDetails | null>(null);
   readonly reviewLoading = signal(false);
+  readonly savingCompanyEmail = signal(false);
+  readonly approving = signal(false);
   readonly retryingEmailIds = signal<Set<string>>(new Set());
 
   readonly totalPending = computed(() => this.items().filter((item) => item.status === 'Pending').length);
@@ -232,7 +234,7 @@ export class ApprovalHubService {
         profile: {
           date_of_birth: personal?.birth_date || '',
           gender: personal?.gender || '',
-          aadhaar_number: personal?.aadhaar_last_four ? `•••• •••• ${personal.aadhaar_last_four}` : '',
+          aadhaar_number: personal?.aadhaar_number || (personal?.aadhaar_last_four ? `•••• •••• ${personal.aadhaar_last_four}` : ''),
           pan_number: personal?.pan_number || '',
           passport_number: personal?.passport_number || '',
           uan_number: personal?.uan_number || '',
@@ -271,6 +273,7 @@ export class ApprovalHubService {
       name: fullName,
       profile_status: data.profile_status || 'PENDING',
       account_status: data.account_status,
+      onboarding_status: data.onboarding_status || data.profile_status,
       can_view_employee_details: true,
       employment: {
         company_email: hr.company_email || '',
@@ -358,15 +361,84 @@ export class ApprovalHubService {
     });
   }
 
-  authorize(id: string | number): void {
-    this.apiService.post(API_ENDPOINTS.approvals.approveEmployee(id), {}).subscribe({
-      next: () => {
-        this.notification.show('Employee profile approved & system credentials activated.', 'success');
-        this.closeReview();
-        this.loadApprovals();
-      },
-      error: (err) => this.notification.show(err.message || 'Approval failed.', 'error'),
-    });
+  updateCompanyEmail(
+    id: string | number,
+    companyEmail: string,
+    onSuccess?: (savedEmail: string) => void,
+    onError?: (message: string) => void,
+  ): void {
+    this.savingCompanyEmail.set(true);
+    this.apiService
+      .patch<{ employee_id: string; company_email: string }>(
+        API_ENDPOINTS.approvals.companyEmail(id),
+        { company_email: companyEmail },
+      )
+      .subscribe({
+        next: (res) => {
+          const savedEmail = res.data?.company_email || companyEmail;
+          this.reviewDetails.update((current) =>
+            current
+              ? {
+                  ...current,
+                  employment: {
+                    ...current.employment,
+                    company_email: savedEmail,
+                  },
+                }
+              : null,
+          );
+          this.savingCompanyEmail.set(false);
+          this.notification.show('Company email saved.', 'success');
+          onSuccess?.(savedEmail);
+        },
+        error: (err) => {
+          const message = err.message || 'Failed to update company email.';
+          this.savingCompanyEmail.set(false);
+          this.notification.show(message, 'error');
+          onError?.(message);
+        },
+      });
+  }
+
+  authorize(
+    id: string | number,
+    companyEmail?: string,
+    onSuccess?: () => void,
+    onError?: (message: string) => void,
+  ): void {
+    if (this.approving()) return;
+    this.approving.set(true);
+    const body = companyEmail !== undefined ? { company_email: companyEmail } : {};
+    this.apiService
+      .post<{ employee_id: string; onboarding_status: string; email_dispatch_status?: string }>(
+        API_ENDPOINTS.approvals.approveEmployee(id),
+        body,
+      )
+      .subscribe({
+        next: (res) => {
+          this.approving.set(false);
+          if (res.data?.email_dispatch_status === 'FAILED') {
+            this.notification.show(
+              'Employee approved, but credential email delivery failed. You can retry email delivery.',
+              'info',
+            );
+          } else {
+            this.notification.show(
+              'Employee profile approved & system credentials activated.',
+              'success',
+            );
+          }
+          this.closeReview();
+          this.loadApprovals();
+          onSuccess?.();
+        },
+        error: (err) => {
+          const message = err.message || 'Approval failed.';
+          this.approving.set(false);
+          this.notification.show(message, 'error');
+          onError?.(message);
+        },
+      });
   }
 
   reject(id: string | number, reason: string): void {

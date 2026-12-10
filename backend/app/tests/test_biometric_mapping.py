@@ -337,10 +337,10 @@ def test_excel_upload_maps_active_first_last_names_and_persists_attendance():
         assert my_data["employee"]["name"] == "Anita Rao"
         assert "2026-11-26" in my_data["days"]
         day26 = my_data["days"]["2026-11-26"]
-        assert day26["in_time"] == "09:00 AM"
-        assert day26["out_time"] == "06:00 PM"
-        assert day26["worked_time"] == "08h 00m"
-        assert day26["idle_time"] == "01h 00m"
+        assert day26["in_time"] == "09:00:00 AM"
+        assert day26["out_time"] == "06:00:00 PM"
+        assert day26["worked_time"] == "08h 00m 00s"
+        assert day26["idle_time"] == "01h 00m 00s"
         assert day26["status"] == "present"
 
         # Test Actual In Time / Actual Out Time / Idle Time + camelCase/float times
@@ -357,32 +357,39 @@ def test_excel_upload_maps_active_first_last_names_and_persists_attendance():
 
         my_res2 = my_attendance(db, anita_user, month="2026-11")
         day27 = my_res2["data"]["days"]["2026-11-27"]
-        assert day27["in_time"] == "09:30 AM"
-        assert day27["out_time"] == "06:30 PM"
-        assert day27["idle_time"] == "00h 45m"
-        assert day27["worked_time"] == "08h 15m"
+        assert day27["in_time"] == "09:30:00 AM"
+        assert day27["out_time"] == "06:30:00 PM"
+        assert day27["idle_time"] == "00h 45m 00s"
+        assert day27["worked_time"] == "08h 15m 00s"
         day28 = my_res2["data"]["days"]["2026-11-28"]
-        assert day28["in_time"] == "09:00 AM"
-        assert day28["out_time"] == "06:00 PM"
-        assert day28["idle_time"] == "00h 30m"
-        assert day28["worked_time"] == "08h 30m"
+        assert day28["in_time"] == "09:00:00 AM"
+        assert day28["out_time"] == "06:00:00 PM"
+        assert day28["idle_time"] == "00h 30m 00s"
+        assert day28["worked_time"] == "08h 30m 00s"
 
-        # Test SmartOffice dotted/camelCase headers (E. Code, A. InTime, A. OutTime, Work Dur.)
+        # Test SmartOffice dotted/camelCase headers (E. Code, A. InTime, A. OutTime, Work Dur.) + exact seconds
         wb5 = Workbook()
         ws5 = wb5.active
         ws5.append(["E. Code", "Employee Name", "Date", "A. InTime", "A. OutTime", "Work Dur.", "Status"])
         ws5.append(["BIO-101", "Anita Rao", "2026-11-29", "09:45", "18:45", "08:15", "Present"])
+        ws5.append(["BIO-101", "Anita Rao", "2026-11-30", "09:15:32 AM", "06:20:47 PM", "09:05:15", "Present"])
         buf5 = BytesIO()
         wb5.save(buf5)
         buf5.seek(0)
         imp5 = import_attendance_excel(UploadFile(file=buf5, filename="essl.xlsx"), db, actor)
-        assert imp5["data"]["imported_count"] == 1
+        assert imp5["data"]["imported_count"] == 2
         my_res3 = my_attendance(db, anita_user, month="2026-11")
         day29 = my_res3["data"]["days"]["2026-11-29"]
-        assert day29["in_time"] == "09:45 AM"
-        assert day29["out_time"] == "06:45 PM"
-        assert day29["worked_time"] == "08h 15m"
-        assert day29["idle_time"] == "00h 45m"
+        assert day29["in_time"] == "09:45:00 AM"
+        assert day29["out_time"] == "06:45:00 PM"
+        assert day29["worked_time"] == "08h 15m 00s"
+        assert day29["idle_time"] == "00h 45m 00s"
+        day30_sec = my_res3["data"]["days"]["2026-11-30"]
+        assert day30_sec["in_time"] == "09:15:32 AM"
+        assert day30_sec["out_time"] == "06:20:47 PM"
+        assert day30_sec["worked_seconds"] == 32715
+        assert day30_sec["worked_time"] == "09h 05m 15s"
+        assert day30_sec["idle_time"] == "00h 00m 00s"
 
         # Public static upload endpoint works without an authenticated user
         wb6 = Workbook()
@@ -397,7 +404,7 @@ def test_excel_upload_maps_active_first_last_names_and_persists_attendance():
         )
         assert pub_res["data"]["imported_count"] == 1
         assert pub_res["data"]["matched_names"] == ["Anita Rao"]
-        assert my_attendance(db, anita_user, month="2026-11")["data"]["days"]["2026-11-30"]["in_time"] == "09:05 AM"
+        assert my_attendance(db, anita_user, month="2026-11")["data"]["days"]["2026-11-30"]["in_time"] == "09:05:00 AM"
 
         # User without employee profile gets empty payload
         no_emp_user = User(

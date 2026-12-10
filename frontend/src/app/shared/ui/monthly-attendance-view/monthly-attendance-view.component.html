@@ -166,7 +166,7 @@
                 <span class="day-timing-mini">
                   In: {{ cell.inTime || '—' }} &bull; Out: {{ cell.outTime || '—' }}
                 </span>
-                <span class="day-idle-mini">Idle: {{ cell.idleTime || '00h 00m' }}</span>
+                <span class="day-idle-mini">Idle: {{ cell.idleTime || '00h 00m 00s' }}</span>
               }
             </div>
           } @else {
@@ -242,7 +242,7 @@
               <span class="timing-label">Idle Time</span>
               <span class="timing-dot dot-idle"></span>
             </div>
-            <span class="timing-value is-idle">{{ detail.idleTime || '00h 00m' }}</span>
+            <span class="timing-value is-idle">{{ detail.idleTime || '00h 00m 00s' }}</span>
             <span class="timing-sub">Total inactive / break time</span>
           </div>
         </div>
@@ -256,12 +256,12 @@
           <div class="summary-divider"></div>
           <div class="shift-summary-item">
             <span class="summary-caption">Effective Worked</span>
-            <span class="summary-val is-primary">{{ detail.workedTime || '00h 00m' }}</span>
+            <span class="summary-val is-primary">{{ detail.workedTime || '00h 00m 00s' }}</span>
           </div>
           <div class="summary-divider"></div>
           <div class="shift-summary-item">
             <span class="summary-caption">Idle Duration</span>
-            <span class="summary-val">{{ detail.idleTime || '00h 00m' }}</span>
+            <span class="summary-val">{{ detail.idleTime || '00h 00m 00s' }}</span>
           </div>
         </div>
 

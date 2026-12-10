@@ -244,8 +244,8 @@ export class MonthlyAttendanceViewComponent {
           isCurrentMonth: true,
           inTime: record.in_time || '—',
           outTime: record.out_time || '—',
-          idleTime: record.idle_time || '00h 00m',
-          workedTime: record.worked_time || '00h 00m',
+          idleTime: record.idle_time || '00h 00m 00s',
+          workedTime: record.worked_time || '00h 00m 00s',
           sourceNote: record.source_note || 'Daily Attendance Record',
         });
       } else if (cellDate.getDay() === 0) {
@@ -258,8 +258,8 @@ export class MonthlyAttendanceViewComponent {
           isCurrentMonth: true,
           inTime: '—',
           outTime: '—',
-          idleTime: '00h 00m',
-          workedTime: '00h 00m',
+          idleTime: '00h 00m 00s',
+          workedTime: '00h 00m 00s',
           sourceNote: 'Scheduled Weekend Off',
         });
       } else {
@@ -272,8 +272,8 @@ export class MonthlyAttendanceViewComponent {
           isCurrentMonth: true,
           inTime: '—',
           outTime: '—',
-          idleTime: '00h 00m',
-          workedTime: '00h 00m',
+          idleTime: '00h 00m 00s',
+          workedTime: '00h 00m 00s',
           sourceNote: 'No attendance record found for this date',
         });
       }
@@ -323,11 +323,11 @@ export class MonthlyAttendanceViewComponent {
 
   private toTime24(time12?: string | null): string | undefined {
     if (!time12 || time12 === '—') return undefined;
-    const match = /^\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s*$/i.exec(time12);
+    const match = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)\s*$/i.exec(time12);
     if (!match) return undefined;
     let hour = Number(match[1]);
     const minute = match[2];
-    const period = match[3].toUpperCase();
+    const period = match[4].toUpperCase();
     if (period === 'PM' && hour < 12) hour += 12;
     if (period === 'AM' && hour === 12) hour = 0;
     return `${String(hour).padStart(2, '0')}:${minute}`;

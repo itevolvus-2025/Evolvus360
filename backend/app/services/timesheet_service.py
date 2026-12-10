@@ -93,17 +93,23 @@ SHORTFALL_TEMPLATE_TEXT = (
 )
 
 
+def _format_hms(total_seconds: int) -> str:
+    safe_secs = max(0, int(total_seconds))
+    hours = safe_secs // 3600
+    rem = safe_secs % 3600
+    return f"{hours:02d}h {rem // 60:02d}m {rem % 60:02d}s"
+
+
 def _format_hm(minutes: int) -> str:
-    safe_mins = max(0, int(minutes))
-    return f"{safe_mins // 60:02d}h {safe_mins % 60:02d}m"
+    return _format_hms(max(0, int(minutes)) * 60)
 
 
 def _format_time_12h(dt: datetime | time | None) -> str | None:
     if dt is None:
         return None
     if isinstance(dt, datetime):
-        return to_app_tz(dt).strftime("%I:%M %p")
-    return dt.strftime("%I:%M %p")
+        return to_app_tz(dt).strftime("%I:%M:%S %p")
+    return dt.strftime("%I:%M:%S %p")
 
 
 def _employee_name(emp: EmployeeEmploymentDetails | None) -> str:
@@ -526,24 +532,29 @@ def get_manager_weekly_timesheet(
         proj = project_by_emp.get(emp.id)
         emp_name = _employee_name(emp)
 
-        worked_mins = max(0, row.worked_minutes or 0)
-        if worked_mins == 0 and row.first_in is not None and row.last_out is not None and row.status in {"present", "half_day", "late"}:
-            worked_mins = max(
+        stored_secs = getattr(row, "worked_seconds", 0) or 0
+        worked_secs = stored_secs if stored_secs > 0 else max(0, (row.worked_minutes or 0) * 60)
+        if worked_secs == 0 and row.first_in is not None and row.last_out is not None and row.status in {"present", "half_day", "late"}:
+            worked_secs = max(
                 0,
-                int((to_app_tz(row.last_out, app_tz) - to_app_tz(row.first_in, app_tz)).total_seconds() // 60),
+                int((to_app_tz(row.last_out, app_tz) - to_app_tz(row.first_in, app_tz)).total_seconds()),
             )
+        worked_mins = worked_secs // 60
 
         if row.first_in is not None and row.last_out is not None and to_app_tz(row.last_out, app_tz) >= to_app_tz(row.first_in, app_tz):
-            span_mins = max(
+            span_secs = max(
                 0,
-                int((to_app_tz(row.last_out, app_tz) - to_app_tz(row.first_in, app_tz)).total_seconds() // 60),
+                int((to_app_tz(row.last_out, app_tz) - to_app_tz(row.first_in, app_tz)).total_seconds()),
             )
-            idle_mins = max(0, span_mins - worked_mins)
+            idle_secs = max(0, span_secs - worked_secs)
         else:
-            idle_mins = 0
+            idle_secs = 0
+        idle_mins = idle_secs // 60
 
-        hours_completed = worked_mins >= required_minutes
-        shortfall_mins = max(0, required_minutes - worked_mins)
+        required_secs = required_minutes * 60
+        hours_completed = worked_secs >= required_secs
+        shortfall_secs = max(0, required_secs - worked_secs)
+        shortfall_mins = shortfall_secs // 60
 
         if row.status == "on_leave":
             timesheet_status = "On Leave"
@@ -577,11 +588,14 @@ def get_manager_weekly_timesheet(
                 "in_time": _format_time_12h(row.first_in) or "—",
                 "out_time": _format_time_12h(row.last_out) or "—",
                 "worked_minutes": worked_mins,
-                "worked_time": _format_hm(worked_mins),
+                "worked_seconds": worked_secs,
+                "worked_time": _format_hms(worked_secs),
                 "idle_minutes": idle_mins,
-                "idle_time": _format_hm(idle_mins),
+                "idle_seconds": idle_secs,
+                "idle_time": _format_hms(idle_secs),
                 "shortfall_minutes": shortfall_mins,
-                "shortfall_time": _format_hm(shortfall_mins),
+                "shortfall_seconds": shortfall_secs,
+                "shortfall_time": _format_hms(shortfall_secs),
                 "attendance_status": row.status,
                 "timesheet_status": timesheet_status,
                 "hours_completed": hours_completed,
@@ -701,12 +715,12 @@ def _resolve_correction_approver(
 
 def _parse_hhmm(val: str) -> time:
     text_val = (val or "").strip()
-    for fmt in ("%H:%M", "%H:%M:%S", "%I:%M %p"):
+    for fmt in ("%H:%M:%S", "%H:%M", "%I:%M:%S %p", "%I:%M %p"):
         try:
-            return datetime.strptime(text_val, fmt).time().replace(second=0, microsecond=0)
+            return datetime.strptime(text_val, fmt).time().replace(microsecond=0)
         except ValueError:
             continue
-    raise HTTPException(422, f"Invalid time format '{val}'; expected HH:MM")
+    raise HTTPException(422, f"Invalid time format '{val}'; expected HH:MM or HH:MM:SS")
 
 
 def _serialize_correction_request(
@@ -726,7 +740,7 @@ def _serialize_correction_request(
     }
     in_dt = datetime.combine(req.request_date, req.requested_in_time, tzinfo=app_tz)
     out_dt = datetime.combine(req.request_date, req.requested_out_time, tzinfo=app_tz)
-    requested_mins = max(0, int((out_dt - in_dt).total_seconds() // 60))
+    requested_secs = max(0, int((out_dt - in_dt).total_seconds()))
 
     emp_name = _employee_name(emp) or "Employee"
     approver_name = _employee_name(approver_emp) or "Project Manager"
@@ -743,11 +757,11 @@ def _serialize_correction_request(
         "projectName": project.project_name if project else "Direct Team",
         "correctDate": req.request_date.isoformat(),
         "displayDate": req.request_date.strftime("%d %b %Y"),
-        "startTime24": req.requested_in_time.strftime("%H:%M"),
-        "endTime24": req.requested_out_time.strftime("%H:%M"),
+        "startTime24": req.requested_in_time.strftime("%H:%M:%S"),
+        "endTime24": req.requested_out_time.strftime("%H:%M:%S"),
         "startTime": _format_time_12h(req.requested_in_time),
         "endTime": _format_time_12h(req.requested_out_time),
-        "requestedWorkedTime": _format_hm(requested_mins),
+        "requestedWorkedTime": _format_hms(requested_secs),
         "reason": req.reason,
         "approver": approver_name,
         "submittedOn": created_local.strftime("%d %b %Y, %I:%M %p") if created_local else "Today",
@@ -759,7 +773,11 @@ def _serialize_correction_request(
         else None,
         "currentInTime": _format_time_12h(daily.first_in) if daily and daily.first_in else "—",
         "currentOutTime": _format_time_12h(daily.last_out) if daily and daily.last_out else "—",
-        "currentWorkedTime": _format_hm(daily.worked_minutes) if daily else "00h 00m",
+        "currentWorkedTime": _format_hms(
+            (getattr(daily, "worked_seconds", 0) or 0) or (daily.worked_minutes * 60)
+        )
+        if daily
+        else "00h 00m 00s",
         "currentStatus": daily.status if daily else "unrecorded",
     }
 
@@ -1115,7 +1133,8 @@ def review_correction_request(
     if decision == "APPROVED":
         first_in_dt = datetime.combine(req.request_date, req.requested_in_time, tzinfo=app_tz)
         last_out_dt = datetime.combine(req.request_date, req.requested_out_time, tzinfo=app_tz)
-        worked_minutes = max(0, int((last_out_dt - first_in_dt).total_seconds() // 60))
+        worked_seconds = max(0, int((last_out_dt - first_in_dt).total_seconds()))
+        worked_minutes = worked_seconds // 60
 
         if worked_minutes >= 360:
             new_status = "present"
@@ -1133,9 +1152,10 @@ def review_correction_request(
         audit_entry = {
             "kind": "correction_approved",
             "correction_request_id": str(req.id),
-            "requested_in_time": req.requested_in_time.strftime("%H:%M"),
-            "requested_out_time": req.requested_out_time.strftime("%H:%M"),
+            "requested_in_time": req.requested_in_time.strftime("%H:%M:%S"),
+            "requested_out_time": req.requested_out_time.strftime("%H:%M:%S"),
             "worked_minutes": worked_minutes,
+            "worked_seconds": worked_seconds,
             "new_status": new_status,
             "approved_by_user_id": str(actor_user.id),
             "approved_at": now_utc.isoformat(),
@@ -1147,6 +1167,7 @@ def review_correction_request(
             daily.first_in = first_in_dt
             daily.last_out = last_out_dt
             daily.worked_minutes = worked_minutes
+            daily.worked_seconds = worked_seconds
             daily.status = new_status
             daily.source = "manual"
             daily.manual_override = True
@@ -1161,6 +1182,7 @@ def review_correction_request(
                 first_in=first_in_dt,
                 last_out=last_out_dt,
                 worked_minutes=worked_minutes,
+                worked_seconds=worked_seconds,
                 status=new_status,
                 source="manual",
                 manual_override=True,

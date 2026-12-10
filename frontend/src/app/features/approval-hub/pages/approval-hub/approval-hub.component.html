@@ -35,11 +35,17 @@
     
     </section>
 
-    <!-- 01 SET BY HR (READ ONLY) -->
+    <!-- 01 SET BY HR -->
     <section class="review-card">
       <div class="review-card-header">
         <span class="step-badge">01</span>
-        <h3 class="card-section-title">SET BY HR (READ ONLY)</h3>
+        <h3 class="card-section-title">
+          @if (canEditCompanyEmail()) {
+            SET BY HR (COMPANY EMAIL EDITABLE)
+          } @else {
+            SET BY HR (READ ONLY)
+          }
+        </h3>
       </div>
 
       <div class="review-card-body">
@@ -71,12 +77,47 @@
           </div>
 
           <div class="field-item">
-            <label class="field-label">Company email</label>
+            <label class="field-label">
+              Company email
+              @if (canEditCompanyEmail()) {
+              <span class="required">*</span>
+              }
+            </label>
+            @if (canEditCompanyEmail()) {
+            <div class="company-email-edit-row">
+              <input
+                type="email"
+                class="field-input-editable"
+                [class.input-error]="companyEmailError()"
+                [ngModel]="companyEmailInput()"
+                (ngModelChange)="onCompanyEmailChange($event)"
+                placeholder="name@company.com"
+                [disabled]="approvalService.savingCompanyEmail() || approvalService.approving()"
+                aria-label="Company email"
+              />
+              <button
+                type="button"
+                class="btn-save-company-email"
+                (click)="saveCompanyEmail()"
+                [disabled]="approvalService.savingCompanyEmail() || approvalService.approving() || !canSaveCompanyEmail()"
+                title="Save company email to database">
+                {{ approvalService.savingCompanyEmail() ? 'Saving...' : 'Save' }}
+              </button>
+            </div>
+            @if (companyEmailError()) {
+            <span class="field-error-text">{{ companyEmailError() }}</span>
+            } @else if (!companyEmailInput().trim()) {
+            <span class="field-hint-text">Required before approval &amp; sending login credentials.</span>
+            } @else if (hasUnsavedCompanyEmail()) {
+            <span class="field-hint-text">Click Save or Approve Request to save in DB.</span>
+            }
+            } @else {
             <div class="input-with-adornment">
               <input type="text" class="field-input-readonly"
                 [value]="review.employment.company_email || ''" readonly />
               <app-icon name="lock" [size]="14" color="#94A3B8" class="adornment-icon" />
             </div>
+            }
           </div>
         </div>
       </div>

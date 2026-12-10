@@ -182,28 +182,48 @@ def _format_display_date(d: date) -> str:
 def _format_display_time(dt: datetime | None, app_tz: ZoneInfo | None = None) -> str:
     if dt is None:
         return "—"
-    return to_app_tz(dt, app_tz).strftime("%I:%M %p")
+    return to_app_tz(dt, app_tz).strftime("%I:%M:%S %p")
+
+
+def _format_duration_seconds(seconds: int) -> str:
+    secs = max(0, int(seconds))
+    hours = secs // 3600
+    rem = secs % 3600
+    return f"{hours:02d}h {rem // 60:02d}m {rem % 60:02d}s"
 
 
 def _format_duration(minutes: int) -> str:
-    mins = max(0, int(minutes))
-    return f"{mins // 60:02d}h {mins % 60:02d}m"
+    return _format_duration_seconds(max(0, int(minutes)) * 60)
+
+
+def _session_duration_seconds(session_obj: WorkSession, app_tz: ZoneInfo) -> int:
+    stored_secs = getattr(session_obj, "duration_seconds", 0) or 0
+    if stored_secs > 0:
+        return max(0, int(stored_secs))
+    if session_obj.ended_at is not None:
+        started_local = to_app_tz(session_obj.started_at, app_tz)
+        ended_local = to_app_tz(session_obj.ended_at, app_tz)
+        if ended_local >= started_local:
+            return max(0, int((ended_local - started_local).total_seconds()))
+    return max(0, int(session_obj.duration_minutes or 0) * 60)
 
 
 def _serialize_session(session_obj: WorkSession, app_tz: ZoneInfo | None = None) -> dict:
     tz = app_tz or get_reminder_timezone()
     started_local = to_app_tz(session_obj.started_at, tz)
     ended_local = to_app_tz(session_obj.ended_at, tz) if session_obj.ended_at else None
+    dur_secs = _session_duration_seconds(session_obj, tz)
     return {
         "id": str(session_obj.id),
         "date": _format_display_date(session_obj.work_date),
         "workDate": session_obj.work_date.isoformat(),
-        "startTime": started_local.strftime("%I:%M %p"),
-        "endTime": ended_local.strftime("%I:%M %p") if ended_local else "—",
+        "startTime": started_local.strftime("%I:%M:%S %p"),
+        "endTime": ended_local.strftime("%I:%M:%S %p") if ended_local else "—",
         "startedAtMs": int(started_local.timestamp() * 1000),
         "endedAtMs": int(ended_local.timestamp() * 1000) if ended_local else None,
-        "durationMinutes": session_obj.duration_minutes,
-        "duration": _format_duration(session_obj.duration_minutes),
+        "durationMinutes": dur_secs // 60,
+        "durationSeconds": dur_secs,
+        "duration": _format_duration_seconds(dur_secs),
         "location": session_obj.location,
         "status": session_obj.status,
     }
@@ -262,8 +282,8 @@ def merge_daily_attendance(
 
     bio_in: datetime | None = None
     bio_out: datetime | None = None
-    bio_mins = 0
-    bio_idle_mins = 0
+    bio_secs = 0
+    bio_idle_secs = 0
     bio_status: str | None = None
 
     if bio_base is not None:
@@ -271,11 +291,14 @@ def merge_daily_attendance(
             bio_in = to_app_tz(datetime.fromisoformat(bio_base["first_in"]), app_tz)
         if bio_base.get("last_out"):
             bio_out = to_app_tz(datetime.fromisoformat(bio_base["last_out"]), app_tz)
-        bio_mins = max(0, int(bio_base.get("worked_minutes") or 0))
+        if bio_base.get("worked_seconds") is not None:
+            bio_secs = max(0, int(bio_base.get("worked_seconds") or 0))
+        else:
+            bio_secs = max(0, int(bio_base.get("worked_minutes") or 0) * 60)
         bio_status = bio_base.get("status")
         if bio_in and bio_out and bio_out >= bio_in:
-            bio_span = int((bio_out - bio_in).total_seconds() // 60)
-            bio_idle_mins = max(0, bio_span - bio_mins)
+            bio_span_secs = int((bio_out - bio_in).total_seconds())
+            bio_idle_secs = max(0, bio_span_secs - bio_secs)
     elif punches:
         in_p = next((p.punched_at for p in punches if p.punch_type == "IN"), punches[0].punched_at)
         out_p = next((p.punched_at for p in reversed(punches) if p.punch_type == "OUT"), None)
@@ -284,15 +307,19 @@ def merge_daily_attendance(
         bio_in = to_app_tz(in_p, app_tz)
         bio_out = to_app_tz(out_p, app_tz) if out_p else None
         if bio_in and bio_out and bio_out >= bio_in:
-            bio_mins = int((bio_out - bio_in).total_seconds() // 60)
+            bio_secs = int((bio_out - bio_in).total_seconds())
     elif existing_daily is not None and existing_daily.source == "biometric":
         bio_in = to_app_tz(existing_daily.first_in, app_tz) if existing_daily.first_in else None
         bio_out = to_app_tz(existing_daily.last_out, app_tz) if existing_daily.last_out else None
-        bio_mins = max(0, existing_daily.worked_minutes)
+        stored_daily_secs = getattr(existing_daily, "worked_seconds", 0) or 0
+        bio_secs = max(
+            0,
+            stored_daily_secs if stored_daily_secs > 0 else (existing_daily.worked_minutes * 60),
+        )
         bio_status = existing_daily.status
         if bio_in and bio_out and bio_out >= bio_in:
-            bio_span = int((bio_out - bio_in).total_seconds() // 60)
-            bio_idle_mins = max(0, bio_span - bio_mins)
+            bio_span_secs = int((bio_out - bio_in).total_seconds())
+            bio_idle_secs = max(0, bio_span_secs - bio_secs)
 
     has_sessions_table = inspect(db.connection()).has_table("work_sessions")
     sessions = (
@@ -324,7 +351,7 @@ def merge_daily_attendance(
             all_outs.append(bio_out)
             intervals.append((bio_in, bio_out))
 
-    closed_session_mins = 0
+    closed_session_secs = 0
     for sess in sessions:
         s_start = to_app_tz(sess.started_at, app_tz)
         all_ins.append(s_start)
@@ -333,7 +360,7 @@ def merge_daily_attendance(
             if s_end >= s_start:
                 all_outs.append(s_end)
                 intervals.append((s_start, s_end))
-                closed_session_mins += max(0, sess.duration_minutes)
+                closed_session_secs += _session_duration_seconds(sess, app_tz)
 
     first_in = min(all_ins) if all_ins else None
     last_out = max(all_outs) if all_outs else None
@@ -341,18 +368,20 @@ def merge_daily_attendance(
         last_out = first_in
 
     merged_intervals = _merge_intervals(intervals)
-    interval_minutes = sum(
-        int((e - s).total_seconds() // 60) for s, e in merged_intervals
+    interval_seconds = sum(
+        int((e - s).total_seconds()) for s, e in merged_intervals
     )
 
-    if bio_in is None and bio_out is None and bio_mins > 0:
-        # Biometric was status-only (e.g., Half Day without timestamps); add session work minutes
-        total_worked = bio_mins + closed_session_mins
+    if bio_in is None and bio_out is None and bio_secs > 0:
+        # Biometric was status-only (e.g., Half Day without timestamps); add session work seconds
+        total_worked_secs = bio_secs + closed_session_secs
     else:
-        total_worked = max(0, interval_minutes - bio_idle_mins)
+        total_worked_secs = max(0, interval_seconds - bio_idle_secs)
 
-    if total_worked == 0 and bio_in is None and bio_out is None and not has_sessions:
-        total_worked = bio_mins
+    if total_worked_secs == 0 and bio_in is None and bio_out is None and not has_sessions:
+        total_worked_secs = bio_secs
+
+    total_worked = total_worked_secs // 60
 
     # Determine status cleanly
     if not has_sessions and bio_status in {"absent", "on_leave", "holiday", "week_off"}:
@@ -363,7 +392,7 @@ def merge_daily_attendance(
         final_status = "half_day"
     elif not has_sessions and bio_status in {"present", "half_day", "late", "absent", "on_leave", "holiday", "week_off", "incomplete"}:
         final_status = bio_status
-    elif bio_status in {"on_leave", "holiday", "week_off"} and closed_session_mins == 0:
+    elif bio_status in {"on_leave", "holiday", "week_off"} and closed_session_secs == 0:
         final_status = bio_status
     else:
         final_status = "incomplete"
@@ -382,6 +411,7 @@ def merge_daily_attendance(
         existing_daily.first_in = first_in
         existing_daily.last_out = last_out
         existing_daily.worked_minutes = max(0, total_worked)
+        existing_daily.worked_seconds = max(0, total_worked_secs)
         existing_daily.status = final_status
         existing_daily.source = final_source
         existing_daily.remarks = final_remarks
@@ -393,6 +423,7 @@ def merge_daily_attendance(
         first_in=first_in,
         last_out=last_out,
         worked_minutes=max(0, total_worked),
+        worked_seconds=max(0, total_worked_secs),
         status=final_status,
         source=final_source,
         remarks=final_remarks,
@@ -444,8 +475,10 @@ def _close_expired_sessions(
         else:
             continue
 
+        elapsed_secs = max(0, int((auto_end - started_local).total_seconds()))
         sess.ended_at = auto_end
-        sess.duration_minutes = max(0, int((auto_end - started_local).total_seconds() // 60))
+        sess.duration_seconds = elapsed_secs
+        sess.duration_minutes = elapsed_secs // 60
         sess.status = "Auto-Closed"
         closed_count += 1
         if sess.employee_id is not None:
@@ -769,87 +802,122 @@ def verify_work_session_otp(
         )
 
     otp_row.consumed_at = now_utc
-    auto_close_stale_running_sessions(db, user.id, commit=False)
 
+    if mode == "start":
+        return _start_running_session(
+            db,
+            user,
+            location=location or otp_row.location,
+            commit_on_conflict=True,
+        )
+
+    if mode == "stop":
+        return _stop_running_session(db, user, commit_on_conflict=True)
+
+    raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid OTP mode.")
+
+
+def _start_running_session(
+    db: Session,
+    user: User,
+    *,
+    location: str | None = None,
+    commit_on_conflict: bool = False,
+) -> dict:
+    auto_close_stale_running_sessions(db, user.id, commit=False)
     app_tz = get_reminder_timezone()
     now_local = datetime.now(app_tz)
     employee = resolve_user_employee(db, user)
 
-    if mode == "start":
-        existing_running = db.scalar(
-            select(WorkSession).where(
-                WorkSession.user_id == user.id,
-                WorkSession.status == "Running",
-            )
+    existing_running = db.scalar(
+        select(WorkSession).where(
+            WorkSession.user_id == user.id,
+            WorkSession.status == "Running",
         )
-        if existing_running is not None:
+    )
+    if existing_running is not None:
+        if commit_on_conflict:
             db.commit()
-            raise HTTPException(
-                status.HTTP_409_CONFLICT,
-                "A work session is already running.",
-            )
-        chosen_location = location or otp_row.location or "Office"
-        if chosen_location not in VALID_WORK_LOCATIONS:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                "Invalid work location.",
-            )
-        session_obj = WorkSession(
-            user_id=user.id,
-            employee_id=employee.id if employee is not None else None,
-            work_date=now_local.date(),
-            location=chosen_location,
-            started_at=now_local,
-            ended_at=None,
-            duration_minutes=0,
-            status="Running",
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "A work session is already running. Stop it before starting a new one.",
         )
-        db.add(session_obj)
-        db.flush()
-        if employee is not None:
-            merge_daily_attendance(db, employee.id, session_obj.work_date)
-        db.commit()
-        db.refresh(session_obj)
-        state = get_session_state(db, user, run_auto_close=False)
-        return {
-            "mode": "start",
-            "session": _serialize_session(session_obj, app_tz),
-            **state,
-        }
 
-    if mode == "stop":
-        running = db.scalar(
-            select(WorkSession).where(
-                WorkSession.user_id == user.id,
-                WorkSession.status == "Running",
-            )
+    chosen_location = location or "Office"
+    if chosen_location not in VALID_WORK_LOCATIONS:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Invalid work location.",
         )
-        if running is None:
+
+    session_obj = WorkSession(
+        user_id=user.id,
+        employee_id=employee.id if employee is not None else None,
+        work_date=now_local.date(),
+        location=chosen_location,
+        started_at=now_local,
+        ended_at=None,
+        duration_minutes=0,
+        duration_seconds=0,
+        status="Running",
+    )
+    db.add(session_obj)
+    db.flush()
+    if employee is not None:
+        merge_daily_attendance(db, employee.id, session_obj.work_date)
+    db.commit()
+    db.refresh(session_obj)
+    state = get_session_state(db, user, run_auto_close=False)
+    return {
+        "mode": "start",
+        "session": _serialize_session(session_obj, app_tz),
+        **state,
+    }
+
+
+def _stop_running_session(
+    db: Session,
+    user: User,
+    *,
+    commit_on_conflict: bool = False,
+) -> dict:
+    auto_close_stale_running_sessions(db, user.id, commit=False)
+    app_tz = get_reminder_timezone()
+    now_local = datetime.now(app_tz)
+    employee = resolve_user_employee(db, user)
+
+    running = db.scalar(
+        select(WorkSession).where(
+            WorkSession.user_id == user.id,
+            WorkSession.status == "Running",
+        )
+    )
+    if running is None:
+        if commit_on_conflict:
             db.commit()
-            raise HTTPException(
-                status.HTTP_409_CONFLICT,
-                "No running work session found to stop.",
-            )
-        started_local = to_app_tz(running.started_at, app_tz)
-        ended_local = now_local if now_local >= started_local else started_local
-        running.ended_at = ended_local
-        running.duration_minutes = max(
-            0, int((ended_local - started_local).total_seconds() // 60)
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "No running work session found to stop.",
         )
-        running.status = "Completed"
-        if running.employee_id is None and employee is not None:
-            running.employee_id = employee.id
-        db.flush()
-        target_emp_id = running.employee_id or (employee.id if employee is not None else None)
-        if target_emp_id is not None:
-            merge_daily_attendance(db, target_emp_id, running.work_date)
-        db.commit()
-        db.refresh(running)
-        state = get_session_state(db, user, run_auto_close=False)
-        return {
-            "mode": "stop",
-            "session": _serialize_session(running, app_tz),
-            **state,
-        }
 
-    raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid OTP mode.")
+    started_local = to_app_tz(running.started_at, app_tz)
+    ended_local = now_local if now_local >= started_local else started_local
+    elapsed_secs = max(0, int((ended_local - started_local).total_seconds()))
+    running.ended_at = ended_local
+    running.duration_seconds = elapsed_secs
+    running.duration_minutes = elapsed_secs // 60
+    running.status = "Completed"
+    if running.employee_id is None and employee is not None:
+        running.employee_id = employee.id
+    db.flush()
+    target_emp_id = running.employee_id or (employee.id if employee is not None else None)
+    if target_emp_id is not None:
+        merge_daily_attendance(db, target_emp_id, running.work_date)
+    db.commit()
+    db.refresh(running)
+    state = get_session_state(db, user, run_auto_close=False)
+    return {
+        "mode": "stop",
+        "session": _serialize_session(running, app_tz),
+        **state,
+    }

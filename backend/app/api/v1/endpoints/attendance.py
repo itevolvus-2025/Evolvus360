@@ -7,13 +7,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, inspect, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.biometric_mapping import require_hr_or_admin
 from app.core.dependencies import get_current_user, require_permission_codes
 from app.database.session import get_db
-from app.models.attendance import AttendancePunch, DailyAttendance
+from app.models.attendance import AttendancePunch, DailyAttendance, WorkSession
 from app.models.hrms import EmployeeEmploymentDetails, User
 from app.schemas.auth import ApiResponse
 from app.services.attendance_import_service import (
@@ -41,7 +41,11 @@ from app.services.timesheet_service import (
     list_my_correction_requests,
     withdraw_correction_request,
 )
-from app.services.work_session_service import to_app_tz
+from app.services.work_session_service import (
+    _auto_close_minutes,
+    auto_close_stale_running_sessions,
+    to_app_tz,
+)
 from app.utils.responses import success_response
 
 router = APIRouter(prefix="/attendance", tags=["Attendance"])
@@ -92,12 +96,18 @@ def _resolve_user_employee(
 def _format_time_12h(dt: datetime | None) -> str | None:
     if dt is None:
         return None
-    return to_app_tz(dt).strftime("%I:%M %p")
+    return to_app_tz(dt).strftime("%I:%M:%S %p")
+
+
+def _format_hms(total_seconds: int) -> str:
+    safe_secs = max(0, int(total_seconds))
+    hours = safe_secs // 3600
+    rem = safe_secs % 3600
+    return f"{hours:02d}h {rem // 60:02d}m {rem % 60:02d}s"
 
 
 def _format_hm(minutes: int) -> str:
-    safe_mins = max(0, int(minutes))
-    return f"{safe_mins // 60:02d}h {safe_mins % 60:02d}m"
+    return _format_hms(max(0, int(minutes)) * 60)
 
 
 SOURCE_LABELS = {
@@ -207,12 +217,45 @@ def _build_monthly_attendance_payload(
     daily_by_date: dict[date, DailyAttendance] = {
         row.work_date: row for row in daily_rows
     }
-    all_dates = sorted(set(daily_by_date.keys()) | set(punches_by_date.keys()))
+
+    sessions_by_date: dict[date, list[WorkSession]] = {}
+    if inspect(db.connection()).has_table("work_sessions"):
+        ws_filter = (
+            or_(
+                WorkSession.employee_id == employee.id,
+                WorkSession.user_id == employee.user_id,
+            )
+            if employee.user_id is not None
+            else (WorkSession.employee_id == employee.id)
+        )
+        session_rows = db.scalars(
+            select(WorkSession)
+            .where(
+                ws_filter,
+                WorkSession.work_date >= month_start,
+                WorkSession.work_date < next_month_start,
+            )
+            .order_by(WorkSession.started_at)
+        ).all()
+        for ws in session_rows:
+            sessions_by_date.setdefault(ws.work_date, []).append(ws)
+
+    all_dates = sorted(
+        set(daily_by_date.keys())
+        | set(punches_by_date.keys())
+        | set(sessions_by_date.keys())
+    )
+    now_local = datetime.now(app_tz)
+    max_session_mins = _auto_close_minutes()
 
     days_payload: dict[str, dict] = {}
     for work_date in all_dates:
         daily = daily_by_date.get(work_date)
         day_punches = punches_by_date.get(work_date, [])
+        day_sessions = sessions_by_date.get(work_date, [])
+        running_sess = next(
+            (s for s in reversed(day_sessions) if s.status == "Running"), None
+        )
 
         in_punch = next(
             (p.punched_at for p in day_punches if p.punch_type == "IN"), None
@@ -225,27 +268,62 @@ def _build_monthly_attendance_payload(
         if out_punch is None and len(day_punches) > 1:
             out_punch = day_punches[-1].punched_at
 
-        first_in = (daily.first_in if daily else None) or in_punch
-        last_out = (daily.last_out if daily else None) or out_punch
+        session_first_in = day_sessions[0].started_at if day_sessions else None
+        session_last_out = next(
+            (s.ended_at for s in reversed(day_sessions) if s.ended_at is not None),
+            None,
+        )
+
+        first_in = (daily.first_in if daily else None) or in_punch or session_first_in
+        if (
+            first_in is not None
+            and session_first_in is not None
+            and to_app_tz(session_first_in, app_tz) < to_app_tz(first_in, app_tz)
+        ):
+            first_in = session_first_in
+        last_out = (daily.last_out if daily else None) or out_punch or session_last_out
         if first_in is not None and last_out is not None:
             if to_app_tz(last_out, app_tz) < to_app_tz(first_in, app_tz):
                 last_out = None
 
-        status_val = daily.status if daily else ("present" if (first_in and last_out) else "incomplete")
-        worked_minutes = daily.worked_minutes if daily else 0
-        if worked_minutes == 0 and first_in is not None and last_out is not None and status_val in {"present", "half_day", "late"}:
-            worked_minutes = max(0, int((to_app_tz(last_out, app_tz) - to_app_tz(first_in, app_tz)).total_seconds() // 60))
+        status_val = (
+            daily.status
+            if daily
+            else ("present" if (first_in and last_out) else "incomplete")
+        )
+        stored_secs = getattr(daily, "worked_seconds", 0) or 0 if daily else 0
+        worked_seconds = (
+            stored_secs
+            if stored_secs > 0
+            else (max(0, daily.worked_minutes) * 60 if daily else 0)
+        )
+        if worked_seconds == 0 and first_in is not None and last_out is not None and status_val in {"present", "half_day", "late"}:
+            worked_seconds = max(0, int((to_app_tz(last_out, app_tz) - to_app_tz(first_in, app_tz)).total_seconds()))
+
+        if running_sess is not None and running_sess.ended_at is None:
+            started_local = to_app_tz(running_sess.started_at, app_tz)
+            live_secs = min(
+                max_session_mins * 60,
+                max(0, int((now_local - started_local).total_seconds())),
+            )
+            worked_seconds = max(0, worked_seconds + live_secs)
 
         if first_in is not None and last_out is not None and to_app_tz(last_out, app_tz) >= to_app_tz(first_in, app_tz):
-            span_minutes = max(0, int((to_app_tz(last_out, app_tz) - to_app_tz(first_in, app_tz)).total_seconds() // 60))
-            idle_minutes = max(0, span_minutes - worked_minutes)
+            span_seconds = max(0, int((to_app_tz(last_out, app_tz) - to_app_tz(first_in, app_tz)).total_seconds()))
+            idle_seconds = max(0, span_seconds - worked_seconds)
         else:
-            idle_minutes = 0
+            idle_seconds = 0
 
-        source_key = daily.source if daily else "biometric"
+        worked_minutes = worked_seconds // 60
+        idle_minutes = idle_seconds // 60
+
+        source_key = daily.source if daily else ("work_session" if day_sessions else "biometric")
         source_note = SOURCE_LABELS.get(source_key, "Attendance Record")
         if daily and daily.remarks:
             source_note = f"{source_note} ({daily.remarks})"
+        if running_sess is not None:
+            started_label = _format_time_12h(running_sess.started_at)
+            source_note = f"{source_note} • Session Running (started {started_label})"
 
         days_payload[work_date.isoformat()] = {
             "date": work_date.isoformat(),
@@ -253,9 +331,11 @@ def _build_monthly_attendance_payload(
             "in_time": _format_time_12h(first_in),
             "out_time": _format_time_12h(last_out),
             "worked_minutes": worked_minutes,
+            "worked_seconds": worked_seconds,
             "idle_minutes": idle_minutes,
-            "worked_time": _format_hm(worked_minutes),
-            "idle_time": _format_hm(idle_minutes),
+            "idle_seconds": idle_seconds,
+            "worked_time": _format_hms(worked_seconds),
+            "idle_time": _format_hms(idle_seconds),
             "source": source_key,
             "source_note": source_note,
             "remarks": daily.remarks if daily else None,
@@ -306,6 +386,9 @@ def my_attendance(
             },
         )
 
+    if inspect(db.connection()).has_table("work_sessions"):
+        auto_close_stale_running_sessions(db, user.id, commit=True)
+
     return success_response(
         "My attendance",
         _build_monthly_attendance_payload(
@@ -335,6 +418,9 @@ def employee_monthly_attendance(
     )
     if employee is None:
         raise HTTPException(404, "Employee not found")
+
+    if employee.user_id is not None and inspect(db.connection()).has_table("work_sessions"):
+        auto_close_stale_running_sessions(db, employee.user_id, commit=True)
 
     return success_response(
         "Employee monthly attendance",

@@ -49,7 +49,9 @@ export interface MyAttendanceDayApi {
   in_time: string | null;
   out_time: string | null;
   worked_minutes: number;
+  worked_seconds?: number;
   idle_minutes: number;
+  idle_seconds?: number;
   worked_time: string;
   idle_time: string;
   source: string;

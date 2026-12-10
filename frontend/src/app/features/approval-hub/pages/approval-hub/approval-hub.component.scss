@@ -979,6 +979,81 @@
       align-items: center;
     }
   }
+
+  .company-email-edit-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+
+    .field-input-editable {
+      flex: 1;
+      min-width: 0;
+      height: 40px;
+      padding: 0 12px;
+      background-color: #ffffff;
+      border: 1.5px solid #93c5fd;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      color: #0f172a;
+      outline: none;
+      box-sizing: border-box;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+      &:focus {
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+      }
+
+      &.input-error {
+        border-color: #ef4444;
+        box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
+      }
+
+      &:disabled {
+        background-color: #f8fafc;
+        color: #94a3b8;
+      }
+    }
+
+    .btn-save-company-email {
+      height: 40px;
+      padding: 0 12px;
+      flex-shrink: 0;
+      border-radius: 8px;
+      border: 1px solid #2563eb;
+      background-color: #2563eb;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, opacity 0.15s ease;
+
+      &:hover:not(:disabled) {
+        background-color: #1d4ed8;
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+    }
+  }
+
+  .field-error-text {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #dc2626;
+  }
+
+  .field-hint-text {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #64748b;
+  }
 }
 
 /* Document File Card Preview in Section 04 */

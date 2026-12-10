@@ -124,6 +124,7 @@ class ParsedAttendanceRow:
     in_time: time | None
     out_time: time | None
     worked_minutes: int | None
+    worked_seconds: int = 0
 
 
 @dataclass
@@ -297,30 +298,41 @@ def _extract_in_out_from_punches(val: object) -> tuple[time | None, time | None]
     return min(parsed), max(parsed)
 
 
-def _parse_duration_minutes(val: object) -> int | None:
+def _parse_duration_seconds(val: object) -> int | None:
     if val is None or isinstance(val, bool):
         return None
     if isinstance(val, (int, float)):
-        # If numeric hours (e.g., 8.5 -> 510 mins)
         if val >= 0:
-            return int(round(val * 60)) if val <= 24 else int(round(val))
+            return int(round(val * 3600)) if val <= 24 else int(round(val * 60))
         return None
     if isinstance(val, time):
-        return val.hour * 60 + val.minute
+        return val.hour * 3600 + val.minute * 60 + val.second
     if isinstance(val, timedelta):
-        return max(0, int(round(val.total_seconds() // 60)))
+        return max(0, int(round(val.total_seconds())))
     text_val = str(val).strip().casefold()
     if not text_val or text_val in {"-", "--", "—"}:
         return None
-    hm_match = re.search(r"(\d+)\s*h(?:ours?|rs?)?\s*(\d+)?\s*m?", text_val)
-    if hm_match:
-        hours = int(hm_match.group(1))
-        mins = int(hm_match.group(2) or 0)
-        return hours * 60 + mins
-    colon_match = re.match(r"^(\d{1,2}):(\d{2})(?::\d{2})?$", text_val)
+    colon_match = re.match(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?$", text_val)
     if colon_match:
-        return int(colon_match.group(1)) * 60 + int(colon_match.group(2))
+        hours = int(colon_match.group(1))
+        mins = int(colon_match.group(2))
+        secs = int(colon_match.group(3) or 0)
+        return hours * 3600 + mins * 60 + secs
+    hms_match = re.search(
+        r"(\d+)\s*h(?:ours?|rs?)?(?:\s*(\d+)\s*m(?:ins?|inutes?)?)?(?:\s*(\d+)\s*s(?:ecs?|econds?)?)?",
+        text_val,
+    )
+    if hms_match:
+        hours = int(hms_match.group(1))
+        mins = int(hms_match.group(2) or 0)
+        secs = int(hms_match.group(3) or 0)
+        return hours * 3600 + mins * 60 + secs
     return None
+
+
+def _parse_duration_minutes(val: object) -> int | None:
+    secs = _parse_duration_seconds(val)
+    return (secs // 60) if secs is not None else None
 
 
 def _parse_attendance_status(val: object) -> str | None:
@@ -692,6 +704,7 @@ def parse_attendance_workbook(
                             in_time=None,
                             out_time=None,
                             worked_minutes=480 if parsed_status == "present" else (240 if parsed_status == "half_day" else 0),
+                            worked_seconds=(480 * 60) if parsed_status == "present" else ((240 * 60) if parsed_status == "half_day" else 0),
                         )
                     )
             else:
@@ -727,38 +740,40 @@ def parse_attendance_workbook(
                     in_t = in_t or p_in
                     out_t = out_t or p_out
 
-                dur_mins = (
-                    _parse_duration_minutes(row[duration_col] if duration_col < len(row) else None)
+                dur_secs = (
+                    _parse_duration_seconds(row[duration_col] if duration_col < len(row) else None)
                     if duration_col is not None
                     else None
                 )
-                idle_mins = (
-                    _parse_duration_minutes(row[idle_col] if idle_col < len(row) else None)
+                idle_secs = (
+                    _parse_duration_seconds(row[idle_col] if idle_col < len(row) else None)
                     if idle_col is not None
                     else None
                 )
 
                 if row_date is not None and (parsed_status is not None or in_t is not None or out_t is not None):
-                    span_mins: int | None = None
+                    span_secs: int | None = None
                     if in_t is not None and out_t is not None:
                         dt_in = datetime.combine(row_date, in_t)
                         dt_out = datetime.combine(row_date, out_t)
                         if dt_out >= dt_in:
-                            span_mins = int((dt_out - dt_in).total_seconds() // 60)
-                    if dur_mins is None and span_mins is not None:
-                        dur_mins = max(0, span_mins - max(0, idle_mins or 0))
-                    elif dur_mins is not None and span_mins is not None and idle_mins is not None and idle_mins > 0 and dur_mins == span_mins:
-                        dur_mins = max(0, span_mins - idle_mins)
+                            span_secs = int((dt_out - dt_in).total_seconds())
+                    if dur_secs is None and span_secs is not None:
+                        dur_secs = max(0, span_secs - max(0, idle_secs or 0))
+                    elif dur_secs is not None and span_secs is not None and idle_secs is not None and idle_secs > 0 and dur_secs == span_secs:
+                        dur_secs = max(0, span_secs - idle_secs)
                     if parsed_status is None:
+                        dur_mins_check = (dur_secs // 60) if dur_secs is not None else None
                         if in_t is not None and out_t is not None:
-                            parsed_status = "half_day" if (dur_mins is not None and 0 < dur_mins < 240) else "present"
+                            parsed_status = "half_day" if (dur_mins_check is not None and 0 < dur_mins_check < 240) else "present"
                         elif in_t is not None:
                             parsed_status = "incomplete"
                         else:
                             parsed_status = "absent"
-                    if dur_mins is None:
-                        dur_mins = 480 if parsed_status in {"present", "late"} else (240 if parsed_status == "half_day" else 0)
+                    if dur_secs is None:
+                        dur_secs = (480 * 60) if parsed_status in {"present", "late"} else ((240 * 60) if parsed_status == "half_day" else 0)
 
+                    safe_secs = max(0, dur_secs)
                     attendance_rows.append(
                         ParsedAttendanceRow(
                             biometric_code=code,
@@ -770,7 +785,8 @@ def parse_attendance_workbook(
                             status=parsed_status,
                             in_time=in_t,
                             out_time=out_t,
-                            worked_minutes=max(0, dur_mins),
+                            worked_minutes=safe_secs // 60,
+                            worked_seconds=safe_secs,
                         )
                     )
 
@@ -1022,7 +1038,13 @@ def import_parsed_attendance(
                 existing_event_ids.add(out_evt)
                 punches_created += 1
 
-        worked_mins = max(0, item.worked_minutes or 0)
+        worked_secs = max(
+            0,
+            item.worked_seconds
+            if getattr(item, "worked_seconds", 0) > 0
+            else (item.worked_minutes or 0) * 60,
+        )
+        worked_mins = worked_secs // 60
         key = (emp.id, item.work_date)
         existing_daily = existing_daily_map.get(key)
         bio_snapshot = {
@@ -1030,6 +1052,7 @@ def import_parsed_attendance(
             "first_in": first_in_dt.isoformat() if first_in_dt else None,
             "last_out": last_out_dt.isoformat() if last_out_dt else None,
             "worked_minutes": worked_mins,
+            "worked_seconds": worked_secs,
             "status": item.status,
         }
         if existing_daily is not None:
@@ -1049,6 +1072,7 @@ def import_parsed_attendance(
                 ):
                     existing_daily.last_out = existing_daily.first_in
                 existing_daily.worked_minutes = worked_mins
+                existing_daily.worked_seconds = worked_secs
                 existing_daily.status = item.status
                 existing_daily.source = "biometric"
                 existing_daily.remarks = "Imported from Excel"
@@ -1067,6 +1091,7 @@ def import_parsed_attendance(
                 first_in=first_in_dt,
                 last_out=last_out_dt,
                 worked_minutes=worked_mins,
+                worked_seconds=worked_secs,
                 status=item.status,
                 source="biometric",
                 adjustment_history=[bio_snapshot],

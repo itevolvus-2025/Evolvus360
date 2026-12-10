@@ -42,11 +42,11 @@
           @if (sessionService.isRunning()) {
             <app-button variant="danger" [disabled]="otpBusy()" (click)="openOtpModal('stop')">
               <app-icon name="stop-circle" [size]="15" color="#FFFFFF" />
-              <span>Stop session</span>
+              <span>{{ otpBusy() && otpMode() === 'stop' ? 'Sending OTP...' : 'Stop session' }}</span>
             </app-button>
           } @else {
             <app-button variant="primary" [disabled]="otpBusy()" (click)="openOtpModal('start')">
-              <span>Start session</span>
+              <span>{{ otpBusy() && otpMode() === 'start' ? 'Sending OTP...' : 'Start session' }}</span>
             </app-button>
           }
         </div>
@@ -125,24 +125,6 @@
   </section>
 
   <!-- 3. Enter Verification OTP Modal -->
-  @if (showStartConfirmation()) {
-    <div class="otp-modal-backdrop" (click)="showStartConfirmation.set(false)">
-      <div class="otp-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="startConfirmationTitle" (click)="$event.stopPropagation()" (keydown.escape)="showStartConfirmation.set(false)">
-        <div class="otp-modal-header">
-          <div class="otp-header-copy">
-            <h3 id="startConfirmationTitle" class="otp-modal-title">Start work session?</h3>
-            <p class="otp-modal-subtitle">Start a session at <strong>{{ selectedLocation() }}</strong>? Confirm to receive your verification OTP.</p>
-          </div>
-        </div>
-        <div class="otp-modal-actions">
-          <app-button variant="secondary" [disabled]="otpBusy()" (click)="showStartConfirmation.set(false)">Cancel</app-button>
-          <app-button variant="primary" [disabled]="otpBusy()" (click)="openOtpModal('start')">
-            {{ otpBusy() ? 'Sending OTP...' : 'Confirm & Send OTP' }}
-          </app-button>
-        </div>
-      </div>
-    </div>
-  }
   @if (showOtpModal()) {
     <div class="otp-modal-backdrop" (click)="closeOtpModal()">
       <div

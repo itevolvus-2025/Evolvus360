@@ -4,10 +4,10 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Query, status
 from fastapi.exceptions import HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -32,6 +32,31 @@ CredentialOperator = Annotated[User, Depends(require_permission_codes("employees
 
 class RejectionRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=4000)
+
+
+class CompanyEmailUpdateRequest(BaseModel):
+    company_email: EmailStr
+
+
+class ApproveEmployeeRequest(BaseModel):
+    company_email: str | None = None
+
+    @field_validator("company_email", mode="before")
+    @classmethod
+    def normalize_blank(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("company_email")
+    @classmethod
+    def validate_non_empty_email(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return value
+        # Validate email syntax via Pydantic EmailStr adapter while allowing "" to clear/trigger 409 cleanly
+        from pydantic import TypeAdapter
+
+        return str(TypeAdapter(EmailStr).validate_python(value))
 
 
 @router.get("", response_model=ApiResponse[dict])
@@ -99,9 +124,32 @@ def download_document(
     )
 
 
+@router.patch("/{employee_id}/company-email", response_model=ApiResponse[dict])
+def update_company_email(
+    employee_id: UUID,
+    payload: CompanyEmailUpdateRequest,
+    db: DbSession,
+    user: EmployeeApprover,
+):
+    result = approval_service.update_company_email(
+        db, user, employee_id, str(payload.company_email)
+    )
+    return success_response("Company email updated", result)
+
+
 @router.post("/{employee_id}/approve", response_model=ApiResponse[dict])
-def approve_employee(employee_id: UUID, db: DbSession, user: EmployeeApprover):
-    result = approval_service.approve(db, user, employee_id)
+def approve_employee(
+    employee_id: UUID,
+    db: DbSession,
+    user: EmployeeApprover,
+    payload: ApproveEmployeeRequest | None = Body(default=None),
+):
+    result = approval_service.approve(
+        db,
+        user,
+        employee_id,
+        company_email=payload.company_email if payload else None,
+    )
     return success_response("Employee approved", result)
 
 

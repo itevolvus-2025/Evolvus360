@@ -58,6 +58,7 @@ class DailyAttendance(TimestampMixin, Base):
     __tablename__ = "daily_attendance"
     __table_args__ = (
         CheckConstraint("worked_minutes >= 0", name="daily_attendance_minutes_nonnegative"),
+        CheckConstraint("worked_seconds >= 0", name="daily_attendance_seconds_nonnegative"),
         CheckConstraint("last_out IS NULL OR first_in IS NULL OR last_out >= first_in", name="daily_attendance_times_valid"),
         CheckConstraint("status IN ('present','absent','half_day','late','on_leave','holiday','week_off','incomplete')", name="daily_attendance_status"),
         CheckConstraint("source IN ('biometric','manual','work_session','combined')", name="daily_attendance_source"),
@@ -74,6 +75,7 @@ class DailyAttendance(TimestampMixin, Base):
     first_in: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_out: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     worked_minutes: Mapped[int] = mapped_column(Integer, server_default="0")
+    worked_seconds: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     status: Mapped[str] = mapped_column(String(20))
     source: Mapped[str] = mapped_column(String(20))
     manual_override: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
@@ -95,6 +97,7 @@ class WorkSession(TimestampMixin, Base):
             name="work_session_status_valid",
         ),
         CheckConstraint("duration_minutes >= 0", name="work_session_duration_nonnegative"),
+        CheckConstraint("duration_seconds >= 0", name="work_session_duration_seconds_nonnegative"),
         Index(
             "uq_work_sessions_one_running",
             "user_id",
@@ -115,6 +118,7 @@ class WorkSession(TimestampMixin, Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duration_minutes: Mapped[int] = mapped_column(Integer, server_default="0")
+    duration_seconds: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     status: Mapped[str] = mapped_column(String(20))
 
 

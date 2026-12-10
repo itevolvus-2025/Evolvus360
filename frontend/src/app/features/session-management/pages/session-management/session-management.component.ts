@@ -53,8 +53,7 @@ export class SessionManagementComponent implements OnInit, OnDestroy {
     { label: 'Client Site', value: 'Client Site' },
   ];
 
-  // OTP Modal state
-  readonly showStartConfirmation = signal(false);
+  // OTP Modal state — counter only starts or stops after 6-digit OTP verification succeeds
   readonly showOtpModal = signal(false);
   readonly otpMode = signal<'start' | 'stop'>('start');
   readonly otpDigits = signal<string[]>(['', '', '', '', '', '']);
@@ -109,11 +108,6 @@ export class SessionManagementComponent implements OnInit, OnDestroy {
 
   openOtpModal(mode: 'start' | 'stop'): void {
     if (this.otpBusy()) return;
-    if (mode === 'start' && !this.showStartConfirmation()) {
-      this.showStartConfirmation.set(true);
-      return;
-    }
-    this.showStartConfirmation.set(false);
     this.otpMode.set(mode);
     this.otpDigits.set(['', '', '', '', '', '']);
     this.otpError.set('');

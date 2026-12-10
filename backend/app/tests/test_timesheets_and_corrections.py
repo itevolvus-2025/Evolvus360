@@ -360,8 +360,8 @@ def test_manager_weekly_timesheet_auto_approve_shortfall_mail_and_correction_wor
         assert len(sent_emails) == 1
         assert sent_emails[0]["recipient"] == "pavan@evolvus.test"
         assert sent_emails[0]["template_key"] == "TIMESHEET_HOURS_SHORTFALL"
-        assert sent_emails[0]["variables"]["worked_time"] == "07h 00m"
-        assert sent_emails[0]["variables"]["shortfall_time"] == "02h 00m"
+        assert sent_emails[0]["variables"]["worked_time"] == "07h 00m 00s"
+        assert sent_emails[0]["variables"]["shortfall_time"] == "02h 00m 00s"
 
         weekly_again = weekly_project_timesheet(
             db, pm_user, week_start=date(2026, 11, 30), notify_shortfalls=True
@@ -410,9 +410,9 @@ def test_manager_weekly_timesheet_auto_approve_shortfall_mail_and_correction_wor
         # Verify Pavan's DailyAttendance and My Attendance reflect updated 09:00 AM - 06:30 PM (570 mins)
         my_att = my_attendance(db, dev2_user, month="2026-11")["data"]
         day30 = my_att["days"]["2026-11-30"]
-        assert day30["in_time"] == "09:00 AM"
-        assert day30["out_time"] == "06:30 PM"
-        assert day30["worked_time"] == "09h 30m"
+        assert day30["in_time"] == "09:00:00 AM"
+        assert day30["out_time"] == "06:30:00 PM"
+        assert day30["worked_time"] == "09h 30m 00s"
         assert day30["status"] == "present"
 
         # Verify rejection leaves attendance unchanged
