@@ -99,7 +99,13 @@ def list_employee_options(
     }
 
 
-def _employee(db: Session, employee_id: UUID) -> EmployeeEmploymentDetails:
+def _employee(
+    db: Session,
+    employee_id: UUID,
+    *,
+    allowed_roles: tuple[str, ...] = ("EMPLOYEE",),
+) -> EmployeeEmploymentDetails:
+    normalized_roles = tuple(role.upper() for role in allowed_roles)
     employee = db.scalar(
         select(EmployeeEmploymentDetails)
         .join(User, EmployeeEmploymentDetails.user_id == User.id)
@@ -115,7 +121,7 @@ def _employee(db: Session, employee_id: UUID) -> EmployeeEmploymentDetails:
             .join(Role, UserRole.role_id == Role.id)
             .where(
                 UserRole.user_id == EmployeeEmploymentDetails.user_id,
-                func.upper(Role.role_code) == "EMPLOYEE",
+                func.upper(Role.role_code).in_(normalized_roles),
                 Role.is_active.is_(True),
                 Role.is_deleted.is_(False),
             )
@@ -267,7 +273,7 @@ def _assign_members(
 def _add_managers(db: Session, project: Project, actor: User, ids: list[UUID]) -> None:
     unique_ids = list(dict.fromkeys(ids))
     for employee_id in unique_ids:
-        _employee(db, employee_id)
+        _employee(db, employee_id, allowed_roles=("MANAGER", "EMPLOYEE"))
     existing = (
         set(
             db.scalars(
@@ -303,7 +309,7 @@ def create_project(db: Session, actor: User, payload) -> Project:
     )
     try:
         for employee_id in dict.fromkeys(payload.manager_employee_ids):
-            _employee(db, employee_id)
+            _employee(db, employee_id, allowed_roles=("MANAGER", "EMPLOYEE"))
         for employee_id in dict.fromkeys(payload.employee_ids):
             _employee(db, employee_id)
         _raise_conflicts(_conflicts(db, project.id, payload.employee_ids))

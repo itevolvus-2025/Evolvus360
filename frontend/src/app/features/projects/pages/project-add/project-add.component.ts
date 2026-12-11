@@ -94,6 +94,7 @@ export class ProjectAddComponent {
 
   constructor() {
     this.loadManagers(true);
+    this.loadMembers(true);
   }
 
   @HostListener('document:click', ['$event'])

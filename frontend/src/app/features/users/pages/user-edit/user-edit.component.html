@@ -95,17 +95,31 @@
           <!-- Row 1: Department & Role -->
           <div class="form-group">
             <label class="form-label" for="editDepartment">Department <span class="required">*</span></label>
-            <app-dropdown [options]="departmentOptions()" [value]="department()" (valueChange)="department.set($event)"
+            <app-dropdown id="editDepartment" [options]="departmentOptions()" [value]="department()" (valueChange)="department.set($event)"
               [disabled]="isReadOnly()" placeholder="Select department" width="100%" />
           </div>
 
           <div class="form-group">
             <label class="form-label" for="editRole">Role <span class="required">*</span></label>
-            <app-dropdown [options]="roleOptions()" [value]="role()" (valueChange)="role.set($event)"
+            <app-dropdown id="editRole" [options]="roleOptions()" [value]="role()" (valueChange)="role.set($event)"
               [disabled]="isReadOnly()" placeholder="Select role" width="100%" />
           </div>
 
-          <!-- Row 2: Designation & Location -->
+          <!-- Row 2: User Type & Reporting Manager -->
+          <div class="form-group">
+            <label class="form-label" for="editUserType">User Type <span class="required">*</span></label>
+            <app-dropdown id="editUserType" [options]="userTypeOptions()" [value]="userType()" (valueChange)="userType.set($event)"
+              [disabled]="isReadOnly()" placeholder="Select user type" width="100%" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="editReportingManager">Reporting Manager</label>
+            <app-dropdown id="editReportingManager" [options]="reportingManagerOptions()" [value]="reportingManager()"
+              (valueChange)="reportingManager.set($event)" [disabled]="isReadOnly()" [showSearch]="true"
+              placeholder="No Manager" width="100%" />
+          </div>
+
+          <!-- Row 3: Designation & Location -->
           <div class="form-group">
             <label class="form-label" for="editDesignation">Designation <span class="required">*</span></label>
             <input id="editDesignation" type="text" maxlength="150" class="form-input"
@@ -124,29 +138,25 @@
             @if (personFieldErrors()['location']) { <small class="validation-error">{{ personFieldErrors()['location'] }}</small> }
           </div>
 
-          <!-- Row 3: User Type & Entity -->
-          <div class="form-group">
-            <label class="form-label" for="editUserType">User Type <span class="required">*</span></label>
-            <app-dropdown [options]="userTypeOptions()" [value]="userType()" (valueChange)="userType.set($event)"
-              [disabled]="isReadOnly()" placeholder="Select user type" width="100%" />
-          </div>
-
+          <!-- Row 4: Entity & User/Employee Code -->
           <div class="form-group">
             <label class="form-label" for="editEntity">Entity <span class="required">*</span></label>
-            <app-dropdown [options]="entityOptions()" [value]="entity()" (valueChange)="entity.set($event)"
+            <app-dropdown id="editEntity" [options]="entityOptions()" [value]="entity()" (valueChange)="entity.set($event)"
               [disabled]="isReadOnly()" placeholder="Select entity" width="100%" />
           </div>
 
-          <!-- Row 4: User/Employee Code & Biometric Code -->
           <div class="form-group">
             <label class="form-label" for="editCode">User/Employee code <span class="required">*</span></label>
             <input id="editCode" type="text" class="form-input" placeholder="e.g. EV-8492" [value]="code()" readonly />
           </div>
 
+          <!-- Row 5: Biometric Code -->
           <div class="form-group">
             <label class="form-label" for="editBiometricCode">Biometric employee code (optional)</label>
             <input id="editBiometricCode" type="text" class="form-input" maxlength="100" [value]="biometricEmployeeCode()" [readonly]="!!biometricEmployeeCode()" [disabled]="isReadOnly()" (input)="biometricEmployeeCode.set($any($event.target).value)" />
           </div>
+
+          <div class="form-group"></div>
         </div>
       </div>
     </section>

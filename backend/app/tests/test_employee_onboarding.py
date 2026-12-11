@@ -215,11 +215,15 @@ def test_employee_update_accepts_profile_fields_but_rejects_generated_code() -> 
             "account_status": "INACTIVE",
             "reason_for_change": "Role change",
             "user_type_id": "11111111-1111-1111-1111-111111111111",
+            "reporting_manager_employee_id": "22222222-2222-2222-2222-222222222222",
+            "reporting_manager_id": None,
         }
     )
     assert update.account_status == "INACTIVE"
     assert update.reason_for_change == "Role change"
     assert str(update.user_type_id) == "11111111-1111-1111-1111-111111111111"
+    assert str(update.reporting_manager_employee_id) == "22222222-2222-2222-2222-222222222222"
+    assert update.reporting_manager_id is None
     profile_update = EmployeeUpdate.model_validate(
         {
             "mobile_number": "9876543210",
@@ -356,3 +360,126 @@ def test_onboarding_and_employee_routes_are_registered() -> None:
         "/api/v1/approvals/employees/{employee_id}/reject",
         "/api/v1/auth/change-temporary-password",
     } <= set(paths)
+
+
+def test_employee_details_includes_reporting_manager_and_employee_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import date
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import joinedload, sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.models.hrms import (
+        Department,
+        Designation,
+        EmployeeEmploymentDetails,
+        Entity,
+        Role,
+        User,
+        UserRole,
+        UserType,
+    )
+    from app.services import employee_service
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    for model in (
+        UserType,
+        User,
+        Role,
+        UserRole,
+        Department,
+        Entity,
+        Designation,
+        EmployeeEmploymentDetails,
+    ):
+        model.__table__.create(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    db = factory()
+    try:
+        actor = User(
+            email="admin@example.com",
+            first_name="Admin",
+            last_name="User",
+            account_status="ACTIVE",
+            is_active=True,
+        )
+        manager_user = User(
+            email="manager@example.com",
+            first_name="Maya",
+            last_name="Rao",
+            account_status="ACTIVE",
+            is_active=True,
+        )
+        employee_user = User(
+            email="emp@example.com",
+            first_name="Aarav",
+            last_name="Shah",
+            account_status="ACTIVE",
+            is_active=True,
+        )
+        db.add_all([actor, manager_user, employee_user])
+        db.flush()
+
+        manager_emp = EmployeeEmploymentDetails(
+            user_id=manager_user.id,
+            employee_code="EV-001",
+            first_name="Maya",
+            last_name="Rao",
+            department_name="Engineering",
+            designation="Manager",
+            entity_name="Evolvus",
+            company_email="manager@example.com",
+            personal_email="manager.p@example.com",
+            pf_applicable=True,
+            joining_date=date(2025, 1, 1),
+            employment_start_date=date(2025, 1, 1),
+            created_by_user_id=actor.id,
+        )
+        db.add(manager_emp)
+        db.flush()
+
+        emp = EmployeeEmploymentDetails(
+            user_id=employee_user.id,
+            employee_code="EV-002",
+            first_name="Aarav",
+            last_name="Shah",
+            department_name="Engineering",
+            designation="Engineer",
+            entity_name="Evolvus",
+            company_email="emp@example.com",
+            personal_email="emp.p@example.com",
+            pf_applicable=True,
+            joining_date=date(2025, 2, 1),
+            employment_start_date=date(2025, 2, 1),
+            reporting_manager_employee_id=manager_emp.id,
+            created_by_user_id=actor.id,
+        )
+        db.add(emp)
+        db.commit()
+
+        monkeypatch.setattr(employee_service, "assert_employee_scope", lambda *a, **kw: None)
+        monkeypatch.setattr(
+            employee_service,
+            "_get_employee",
+            lambda session, uid, lock=False: session.scalar(
+                select(EmployeeEmploymentDetails)
+                .options(
+                    joinedload(EmployeeEmploymentDetails.user),
+                    joinedload(EmployeeEmploymentDetails.department),
+                    joinedload(EmployeeEmploymentDetails.entity),
+                )
+                .where(EmployeeEmploymentDetails.user_id == uid)
+            ),
+        )
+        result = employee_service.employee_details(db, actor, employee_user.id)
+        hr = result["hr_details"]
+        assert hr["employee_id"] == str(emp.id)
+        assert hr["reporting_manager_employee_id"] == str(manager_emp.id)
+        assert hr["reporting_manager"] == {"id": str(manager_emp.id), "name": "Maya Rao"}
+    finally:
+        db.close()
+        engine.dispose()

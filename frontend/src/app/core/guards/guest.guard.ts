@@ -11,6 +11,14 @@ export const guestGuard: CanActivateFn = () => {
     return true;
   }
 
+  if (auth.isTemporaryPasswordChangeRequired()) {
+    if (auth.isTokenExpired()) {
+      auth.logout(false);
+      return true;
+    }
+    return router.createUrlTree(['/auth/change-temporary-password']);
+  }
+
   if (!auth.isMockSession() && auth.isTokenExpired() && !auth.getRefreshToken()) {
     auth.logout(false);
     return true;

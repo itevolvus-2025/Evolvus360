@@ -478,3 +478,57 @@ def test_add_and_delete_member_endpoints_release_allocation(db):
     assert project_service.current_project(db, emp1.id) is None
     project_service.add_members(db, actor, project.id, [emp1.id])
     assert project_service.current_project(db, emp1.id)["project"].id == project.id
+
+
+def test_create_and_add_managers_accepts_manager_role_employees(db):
+    creator = user(db, "creator")
+    manager_user = user(db, "mgr-user")
+    member_user = user(db, "mem-user")
+    mgr_emp = employee(db, creator, "MGR-101")
+    mgr_emp.user_id = manager_user.id
+    mem_emp = employee(db, creator, "EMP-101")
+    mem_emp.user_id = member_user.id
+
+    manager_role = Role(
+        role_code="MANAGER", role_name="Manager", is_active=True, is_deleted=False
+    )
+    employee_role = Role(
+        role_code="EMPLOYEE", role_name="Employee", is_active=True, is_deleted=False
+    )
+    db.add_all([manager_role, employee_role])
+    db.flush()
+    db.add_all(
+        [
+            UserRole(user_id=manager_user.id, role_id=manager_role.id),
+            UserRole(user_id=member_user.id, role_id=employee_role.id),
+        ]
+    )
+    db.flush()
+
+    project = create(
+        db,
+        creator,
+        "Manager Role Project",
+        manager_employee_ids=[mgr_emp.id],
+        employee_ids=[mem_emp.id],
+    )
+    assert [row["employee_id"] for row in project_service.list_managers(db, project.id)] == [
+        mgr_emp.id
+    ]
+    assert [row["employee_id"] for row in project_service.list_members(db, project.id)] == [
+        mem_emp.id
+    ]
+
+    # Adding a second manager-role user via add_managers also succeeds.
+    second_mgr_user = user(db, "mgr2-user")
+    second_mgr_emp = employee(db, creator, "MGR-102")
+    second_mgr_emp.user_id = second_mgr_user.id
+    db.add(UserRole(user_id=second_mgr_user.id, role_id=manager_role.id))
+    db.flush()
+    updated_managers = project_service.add_managers(
+        db, creator, project.id, [second_mgr_emp.id]
+    )
+    assert {row["employee_id"] for row in updated_managers} == {
+        mgr_emp.id,
+        second_mgr_emp.id,
+    }

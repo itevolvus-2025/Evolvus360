@@ -1737,7 +1737,19 @@ def employee_details(db: Session, actor: User, user_id: UUID) -> dict:
         if user
         else None
     )
+    reporting_manager = (
+        db.scalar(
+            select(EmployeeEmploymentDetails).where(
+                EmployeeEmploymentDetails.id
+                == employee.reporting_manager_employee_id,
+                EmployeeEmploymentDetails.deleted_at.is_(None),
+            )
+        )
+        if employee.reporting_manager_employee_id
+        else None
+    )
     hr_details = {
+        "employee_id": str(employee.id),
         "first_name": employee.first_name,
         "middle_name": employee.middle_name,
         "last_name": employee.last_name,
@@ -1755,6 +1767,17 @@ def employee_details(db: Session, actor: User, user_id: UUID) -> dict:
             {"id": str(user.user_type.id), "name": user.user_type.type_name}
             if user and user.user_type
             else None
+        ),
+        "reporting_manager": (
+            {
+                "id": str(reporting_manager.id),
+                "name": f"{reporting_manager.first_name} {reporting_manager.last_name}".strip(),
+            }
+            if reporting_manager
+            else None
+        ),
+        "reporting_manager_employee_id": (
+            str(reporting_manager.id) if reporting_manager else None
         ),
         "designation": employee.designation,
         "entity": (
@@ -1876,7 +1899,10 @@ def update_employee(db: Session, actor: User, user_id: UUID, payload: object) ->
     try:
         assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
         values = payload.model_dump(exclude_unset=True)
-        if values.get("reporting_manager_employee_id") is not None:
+        if (
+            values.get("reporting_manager_employee_id") is not None
+            or values.get("reporting_manager_id") is not None
+        ):
             organization_service.lock_reporting_hierarchy(db)
         employee = _get_employee(db, user_id, lock=True)
         assert_employee_scope(db, actor.id, user_id, target_is_user_id=True)
@@ -1998,10 +2024,15 @@ def update_employee(db: Session, actor: User, user_id: UUID, payload: object) ->
             employee.designation_id = designation.id
             employee.designation_record = designation
             employee.designation = designation.designation_name
-        if "reporting_manager_employee_id" in values:
+        if "reporting_manager_employee_id" in values or "reporting_manager_id" in values:
+            manager_id = (
+                values["reporting_manager_employee_id"]
+                if "reporting_manager_employee_id" in values
+                else values["reporting_manager_id"]
+            )
             manager = organization_service.validate_reporting_manager(
                 db,
-                values["reporting_manager_employee_id"],
+                manager_id,
                 employee_id=employee.id,
             )
             employee.reporting_manager_employee_id = manager.id if manager else None

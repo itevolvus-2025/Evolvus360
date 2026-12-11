@@ -8,6 +8,7 @@ export type ProfileStatus = 'Pending' | 'Submitted' | 'Approved' | 'Rejected';
 
 export interface UserRow {
   id: number | string;
+  employeeId?: string;
   // Personal Identity
   firstName: string;
   middleName?: string;
@@ -19,6 +20,8 @@ export interface UserRow {
   departmentId?: string;
   userType?: string;
   userTypeId?: string;
+  reportingManager?: string;
+  reportingManagerId?: string;
   role: string;
   roleId?: string;
   designation: string;
@@ -250,6 +253,7 @@ export class UserService {
           const hr = d.hr_details;
           const mapped: UserRow = {
             id: d.id || id,
+            employeeId: hr.employee_id || undefined,
             firstName: hr.first_name || '',
             middleName: hr.middle_name || '',
             lastName: hr.last_name || '',
@@ -264,6 +268,8 @@ export class UserService {
             roleId: typeof hr.role === 'object' ? hr.role?.id : undefined,
             userType: typeof hr.user_type === 'object' ? hr.user_type?.name : hr.user_type || '',
             userTypeId: typeof hr.user_type === 'object' ? hr.user_type?.id : undefined,
+            reportingManager: typeof hr.reporting_manager === 'object' ? hr.reporting_manager?.name || '' : hr.reporting_manager || '',
+            reportingManagerId: hr.reporting_manager_employee_id || (typeof hr.reporting_manager === 'object' ? hr.reporting_manager?.id : undefined),
             department: typeof hr.department === 'object' ? hr.department?.name : hr.department || '',
             departmentId: typeof hr.department === 'object' ? hr.department?.id : undefined,
             designation: hr.designation || '',

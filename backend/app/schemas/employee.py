@@ -114,6 +114,7 @@ class EmployeeUpdate(BaseModel):
     designation: str | None = Field(default=None, min_length=1, max_length=150)
     designation_id: UUID | None = None
     reporting_manager_employee_id: UUID | None = None
+    reporting_manager_id: UUID | None = None
     entity_id: UUID | None = None
     location: str | None = Field(default=None, max_length=150)
     company_email: EmailStr | None = None

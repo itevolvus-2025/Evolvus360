@@ -30,9 +30,11 @@ export class UserEditComponent implements OnInit {
   private readonly notification = inject(NotificationService);
 
   readonly userId = signal<number | string>('');
+  readonly employeeId = signal('');
   readonly departments = this.userService.departments;
   readonly userTypes = this.userService.userTypes;
   readonly roles = this.userService.roles;
+  readonly reportingManagers = this.userService.reportingManagers;
   readonly entities = this.userService.entities;
 
   // Dropdown Options
@@ -45,6 +47,20 @@ export class UserEditComponent implements OnInit {
   readonly roleOptions = computed<DropdownOption[]>(() =>
     this.roles().map((r) => ({ label: r.name, value: r.id }))
   );
+  readonly reportingManagerOptions = computed<DropdownOption[]>(() => {
+    const selfEmployeeId = this.employeeId();
+    const managers = this.reportingManagers()
+      .filter((m) => !selfEmployeeId || m.id !== selfEmployeeId)
+      .map((m) => ({ label: m.name, value: m.id }));
+    const currentId = this.reportingManager();
+    if (currentId && currentId !== selfEmployeeId && !managers.some((m) => m.value === currentId)) {
+      managers.push({
+        label: this.currentReportingManagerLabel() || 'Assigned Manager',
+        value: currentId,
+      });
+    }
+    return [{ label: 'No Manager', value: '' }, ...managers];
+  });
   readonly entityOptions = computed<DropdownOption[]>(() =>
     this.entities().map((e) => ({ label: e.name, value: e.id }))
   );
@@ -73,6 +89,8 @@ export class UserEditComponent implements OnInit {
   readonly department = signal('');
   readonly userType = signal('');
   readonly role = signal('');
+  readonly reportingManager = signal('');
+  readonly currentReportingManagerLabel = signal('');
   readonly designation = signal('');
   readonly location = signal('');
   readonly entity = signal('');
@@ -187,6 +205,7 @@ export class UserEditComponent implements OnInit {
   }
 
   private populateFields(existing: UserRow): void {
+    this.employeeId.set(existing.employeeId || existing.rawDetails?.hr_details?.employee_id || '');
     this.firstName.set(existing.firstName || '');
     this.middleName.set(existing.middleName || '');
     this.lastName.set(existing.lastName || '');
@@ -199,6 +218,10 @@ export class UserEditComponent implements OnInit {
 
     const userTypeId = existing.userTypeId || this.resolveUserTypeId(existing.userType);
     this.userType.set(userTypeId);
+
+    const reportingManagerId = existing.reportingManagerId || this.resolveReportingManagerId(existing.reportingManager);
+    this.reportingManager.set(reportingManagerId);
+    this.currentReportingManagerLabel.set(existing.reportingManager || '');
 
     this.designation.set(existing.designation || '');
     this.location.set(existing.location || '');
@@ -240,6 +263,12 @@ export class UserEditComponent implements OnInit {
     if (!val) return '';
     const match = this.userTypes().find((t) => t.id === val || t.name.toLowerCase() === val.toLowerCase());
     return match ? match.id : val;
+  }
+
+  resolveReportingManagerId(val?: string): string {
+    if (!val) return '';
+    const match = this.reportingManagers().find((m) => m.id === val || m.name.toLowerCase() === val.toLowerCase());
+    return match ? match.id : '';
   }
 
   resolveEntityId(val?: string): string {
@@ -484,6 +513,10 @@ export class UserEditComponent implements OnInit {
       const deptOption = this.departments().find((d) => d.id === department || d.name === department);
       const userTypeOption = this.userTypes().find((t) => t.id === userType || t.name === userType);
       const roleOption = this.roles().find((r) => r.id === role || r.name === role);
+      const reportingManagerVal = this.reportingManager().trim();
+      const reportingManagerOption = this.reportingManagers().find(
+        (m) => m.id === reportingManagerVal || m.name === reportingManagerVal
+      );
       const entityOption = this.entities().find((e) => e.id === this.entity() || e.name === this.entity());
 
       const payload: Record<string, unknown> = {
@@ -494,6 +527,9 @@ export class UserEditComponent implements OnInit {
         department_id: deptOption?.id || (department.includes('-') ? department : undefined),
         user_type_id: userTypeOption?.id || (userType.includes('-') ? userType : undefined),
         role_id: roleOption?.id || (role.includes('-') ? role : undefined),
+        reporting_manager_employee_id: reportingManagerVal
+          ? (reportingManagerOption?.id || (reportingManagerVal.includes('-') ? reportingManagerVal : null))
+          : null,
         entity_id: entityOption?.id || (this.entity().includes('-') ? this.entity() : undefined),
         designation,
         location: this.location().trim() || null,

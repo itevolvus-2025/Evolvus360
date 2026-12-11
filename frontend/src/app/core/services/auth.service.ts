@@ -17,14 +17,10 @@ export class AuthService implements OnDestroy {
   private readonly tokenKey = 'access_token';
   private readonly refreshKey = 'refresh_token';
   private readonly expiryKey = 'token_expiry';
-<<<<<<< Updated upstream
   private readonly temporaryPasswordKey = 'password_change_required';
-  private readonly sessionStorageKeys = [this.sessionKey, this.tokenKey, this.refreshKey, this.expiryKey, this.temporaryPasswordKey];
-=======
   private readonly refreshLockKey = 'evolvus360_auth_refresh_lock';
-  private readonly sessionStorageKeys = [this.sessionKey, this.tokenKey, this.refreshKey, this.expiryKey];
+  private readonly sessionStorageKeys = [this.sessionKey, this.tokenKey, this.refreshKey, this.expiryKey, this.temporaryPasswordKey];
   private readonly tabId = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
->>>>>>> Stashed changes
 
   private readonly currentUser = signal<User | null>(this.restore());
   readonly user = this.currentUser.asReadonly();
@@ -98,8 +94,7 @@ export class AuthService implements OnDestroy {
 
     if (this.getStoredItem(this.temporaryPasswordKey) === 'true') {
       const expiryTimestamp = Number(expiryStr);
-      if (accessToken && Number.isFinite(expiryTimestamp) && expiryTimestamp > Date.now()) {
-        this.currentUser.set(this.restore());
+      if (this.currentUser() && accessToken && Number.isFinite(expiryTimestamp) && expiryTimestamp > Date.now()) {
         return;
       }
       this.clearStoredSession();
@@ -107,7 +102,7 @@ export class AuthService implements OnDestroy {
       return;
     }
 
-    if (!refreshToken || refreshToken === 'demo-hardcoded-session-token' || !accessToken) {
+    if (!this.currentUser() || !refreshToken || refreshToken === 'demo-hardcoded-session-token' || !accessToken) {
       this.clearStoredSession();
       this.currentUser.set(null);
       return;
@@ -344,7 +339,7 @@ export class AuthService implements OnDestroy {
         };
         this.persistSession(updated);
       },
-      error: () => {},
+      error: () => { },
     });
   }
 
@@ -354,8 +349,8 @@ export class AuthService implements OnDestroy {
   private handleAuthSuccess(data: TokenResponse): void {
     if (data.password_change_required) {
       this.setStoredItem(this.temporaryPasswordKey, 'true');
-    } else {
-      this.getStoredItem(this.temporaryPasswordKey) && this.setStoredItem(this.temporaryPasswordKey, 'false');
+    } else if (this.getStoredItem(this.temporaryPasswordKey)) {
+      this.setStoredItem(this.temporaryPasswordKey, 'false');
     }
     if (data.access_token) {
       this.setStoredItem(this.tokenKey, data.access_token);
@@ -373,10 +368,7 @@ export class AuthService implements OnDestroy {
     } else if (data.expires_in) {
       const expiryTimestamp = Date.now() + data.expires_in * 1000;
       this.setStoredItem(this.expiryKey, String(expiryTimestamp));
-      if (this.refreshTimer) {
-        clearTimeout(this.refreshTimer);
-        this.refreshTimer = null;
-      }
+      this.clearRefreshTimer();
     }
 
     const authUser = data.user;
@@ -658,8 +650,8 @@ export class AuthService implements OnDestroy {
     try {
       const hasLocalSession = Boolean(
         localStorage.getItem(this.sessionKey) &&
-          localStorage.getItem(this.tokenKey) &&
-          localStorage.getItem(this.refreshKey)
+        localStorage.getItem(this.tokenKey) &&
+        localStorage.getItem(this.refreshKey)
       );
 
       if (!hasLocalSession) {
