@@ -6,9 +6,13 @@ import sys
 
 from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy import func, select
 
+from app.core.config import get_settings
 from app.core.security import normalize_email, validate_password_strength
+from app.database.seed import run_seed
 from app.database.session import SessionLocal
+from app.models.hrms import Menu, Permission, Role, RoleMenu, UserRole
 from app.services.auth_service import create_super_admin
 from app.services.authorization_service import effective_permission_codes
 
@@ -63,9 +67,49 @@ def main() -> int:
         print(f"Password requirement error: {exc}", file=sys.stderr)
         return 1
 
-    db = SessionLocal()
+    db = None
     try:
+        database_url = get_settings().database_url
+        if not database_url:
+            raise RuntimeError("DATABASE_URL is missing from the backend configuration.")
+        seed_summary = run_seed(database_url)
+        print(
+            "Access catalog ready: "
+            f"{seed_summary['menus']} menu rows and "
+            f"{seed_summary['permissions']} permission rows processed."
+        )
+
+        db = SessionLocal()
         user = create_super_admin(db, email, first_name, last_name, password)
+        role = db.scalar(
+            select(Role).join(UserRole, UserRole.role_id == Role.id).where(
+                UserRole.user_id == user.id,
+                Role.role_code == "SUPER_ADMIN",
+                Role.is_deleted.is_(False),
+            )
+        )
+        if role is None:
+            raise LookupError("Super Admin role assignment was not persisted.")
+        granted_menu_count = db.scalar(
+            select(func.count()).select_from(RoleMenu).where(RoleMenu.role_id == role.id)
+        ) or 0
+        available_menu_count = db.scalar(select(func.count()).select_from(Menu)) or 0
+        granted_permission_count = len(effective_permission_codes(db, user.id))
+        available_permission_count = db.scalar(
+            select(func.count()).select_from(Permission).where(
+                Permission.is_active.is_(True), Permission.is_deleted.is_(False)
+            )
+        ) or 0
+        if (
+            granted_menu_count != available_menu_count
+            or granted_permission_count != available_permission_count
+        ):
+            raise RuntimeError(
+                "Super Admin access verification failed: "
+                f"menus {granted_menu_count}/{available_menu_count}, "
+                f"active permissions {granted_permission_count}/{available_permission_count}. "
+                "Rerun this command after resolving the access catalog issue."
+            )
         print("\n=======================================================")
         print(f" SUCCESS: Super Admin user configured successfully!")
         print("=======================================================")
@@ -74,7 +118,15 @@ def main() -> int:
         print(f" Name       : {user.first_name} {user.last_name}")
         print(f" Role       : SUPER_ADMIN (Super Admin)")
         print(f" Status     : {user.account_status}")
-        print(" All Module Access Granted:")
+        print(
+            " Menus Granted: "
+            f"{granted_menu_count}/{available_menu_count}"
+        )
+        print(
+            " Active Permissions Granted: "
+            f"{granted_permission_count}/{available_permission_count}"
+        )
+        print(" Granted Permissions:")
         for perm in sorted(effective_permission_codes(db, user.id)):
             print(f"   [✓] {perm}")
         print("=======================================================\n")
@@ -102,7 +154,8 @@ def main() -> int:
         return 1
     finally:
         password = ""
-        db.close()
+        if db is not None:
+            db.close()
 
 
 if __name__ == "__main__":

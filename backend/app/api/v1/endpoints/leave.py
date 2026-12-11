@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -25,11 +25,20 @@ from app.utils.responses import success_response
 router = APIRouter(prefix="/leave", tags=["Leave management"])
 Db = Annotated[Session, Depends(get_db)]
 SelfReader = Annotated[User, Depends(require_permission_codes("leave.self.view"))]
-Applicant = Annotated[User, Depends(require_permission_codes("leave.request"))]
 AdminReader = Annotated[User, Depends(require_permission_codes("leave.admin.view"))]
 PolicyAdmin = Annotated[User, Depends(require_permission_codes("leave.policy.manage"))]
 Approver = Annotated[User, Depends(require_permission_codes("leave.approvals.decide"))]
 RequestReader = Annotated[User, Depends(get_current_user)]
+
+
+def require_leave_request_permission(user: RequestReader, db: Db) -> User:
+    """Require an explicit leave.request grant, without the admin bypass."""
+    if "leave.request" not in effective_permission_codes(db, user.id):
+        raise HTTPException(403, "Leave request permission is required")
+    return user
+
+
+Applicant = Annotated[User, Depends(require_leave_request_permission)]
 
 
 class LeaveSubmission(BaseModel):

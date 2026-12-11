@@ -198,9 +198,12 @@ def _deliver(
         )
     except Exception as exc:
         error_type = type(exc).__name__[:120]
-        logger.warning(
+        logger.exception(
             "Email provider delivery failed",
-            extra={"email_id": str(email.id), "exception_type": type(exc).__name__},
+            extra={"email_id": str(email.id),
+                   "exception_type": type(exc).__name__,
+                   "error_message": str(exc),
+                   },
         )
         _write_attempt_result(
             db,

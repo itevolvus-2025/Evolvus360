@@ -201,8 +201,6 @@
       "role_name": "Admin",
       "description": "Administrator",
       "permissions": [
-        "leave.self.view",
-        "leave.request",
         "leave.admin.view",
         "leave.policy.manage"
       ],
@@ -592,8 +590,6 @@
     {"role_code":"SUPER_ADMIN","permission_code":"leave.request"},
     {"role_code":"SUPER_ADMIN","permission_code":"leave.admin.view"},
     {"role_code":"SUPER_ADMIN","permission_code":"leave.policy.manage"},
-    {"role_code":"ADMIN","permission_code":"leave.self.view"},
-    {"role_code":"ADMIN","permission_code":"leave.request"},
     {"role_code":"ADMIN","permission_code":"leave.admin.view"},
     {"role_code":"ADMIN","permission_code":"leave.policy.manage"},
     {"role_code":"SUPER_ADMIN","permission_code":"leave.approvals.decide"},
@@ -922,9 +918,7 @@
     {"role_code":"VENDOR","menu_name":"Leave Request"},
     {"role_code":"SUPER_ADMIN","menu_name":"Leave Request"},
     {"role_code":"ADMIN","menu_name":"Leave Management"},
-    {"role_code":"ADMIN","menu_name":"Leave Request"},
     {"role_code":"ADMIN","menu_name":"Leave Management"},
-    {"role_code":"ADMIN","menu_name":"Leave Request"},
     {
       "role_code": "FINANNCE",
       "menu_name": "User Management"
