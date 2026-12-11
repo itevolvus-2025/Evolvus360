@@ -280,7 +280,73 @@ GENERAL_HTML = _layout(
     'white-space:pre-line;">$message_text</p>',
 )
 
+LEAVE_REQUEST_MANAGER_HTML = _layout(
+    "A leave request from $employee_name is waiting for your review.",
+    _h1("Leave request submitted")
+    + _p("Hello $manager_name,")
+    + _p("$employee_name ($employee_id) has submitted a leave request for your review.")
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0;border:1px solid ' + BORDER + ';border-radius:8px;">'
+    + '<tr><td style="padding:14px 16px;font-size:14px;line-height:22px;color:#334155;font-family:' + FONT + ';">'
+    + '<strong>Project:</strong> $project_name<br>'
+    + '<strong>Leave type:</strong> $leave_type<br>'
+    + '<strong>Dates:</strong> $from_date to $to_date<br>'
+    + '<strong>Duration:</strong> $days day(s)<br>'
+    + '<strong>Reason:</strong> $leave_reason'
+    + '</td></tr></table>'
+    + _note("Please review this request in the Evolvus 360 Approval Hub."),
+)
+
+LEAVE_REQUEST_REJECTED_HTML = _layout(
+    "Your leave request was not approved.",
+    _h1("Your leave request was rejected")
+    + _p("Hello $employee_name,")
+    + _p("$manager_name has rejected your leave request. Please contact your manager if you need more information.")
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0;border:1px solid ' + BORDER + ';border-radius:8px;">'
+    + '<tr><td style="padding:14px 16px;font-size:14px;line-height:22px;color:#334155;font-family:' + FONT + ';">'
+    + '<strong>Employee ID:</strong> $employee_id<br>'
+    + '<strong>Project:</strong> $project_name<br>'
+    + '<strong>Leave type:</strong> $leave_type<br>'
+    + '<strong>Dates:</strong> $from_date to $to_date<br>'
+    + '<strong>Duration:</strong> $days day(s)'
+    + '</td></tr></table>'
+    + _note("This is an automated update about your leave request."),
+)
+
 DEFAULT_TEMPLATES = (
+    {
+        "template_key": "LEAVE_REQUEST_MANAGER",
+        "name": "Leave request submitted to manager",
+        "subject": "Leave Request: $employee_name ($employee_id)",
+        "body_text": (
+            "Hello $manager_name,\n\n"
+            "$employee_name ($employee_id) has submitted a leave request for your review.\n\n"
+            "Project: $project_name\nLeave type: $leave_type\n"
+            "Dates: $from_date to $to_date\nDuration: $days day(s)\n"
+            "Reason: $leave_reason\n\n"
+            "Please review this request in the Evolvus 360 Approval Hub.\n\n"
+            "Regards,\nEvolvus 360 Team"
+        ),
+        "body_html": LEAVE_REQUEST_MANAGER_HTML,
+        "description": "Notifies assigned project and reporting managers about a submitted leave request.",
+        "required_variables": ["manager_name", "employee_name", "employee_id", "project_name", "leave_type", "from_date", "to_date", "days", "leave_reason"],
+    },
+    {
+        "template_key": "LEAVE_REQUEST_REJECTED",
+        "name": "Leave request rejected",
+        "subject": "Update on your leave request",
+        "body_text": (
+            "Hello $employee_name,\n\n"
+            "$manager_name has rejected your leave request.\n\n"
+            "Employee ID: $employee_id\nProject: $project_name\n"
+            "Leave type: $leave_type\nDates: $from_date to $to_date\n"
+            "Duration: $days day(s)\n\n"
+            "Please contact your manager if you need more information.\n\n"
+            "Regards,\nEvolvus 360 Team"
+        ),
+        "body_html": LEAVE_REQUEST_REJECTED_HTML,
+        "description": "Notifies an employee when their leave request is rejected.",
+        "required_variables": ["employee_name", "manager_name", "employee_id", "project_name", "leave_type", "from_date", "to_date", "days"],
+    },
     {
         "template_key": "EMPLOYEE_INVITATION",
         "name": "Employee invitation",

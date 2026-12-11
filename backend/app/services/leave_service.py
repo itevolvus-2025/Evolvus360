@@ -20,10 +20,116 @@ from app.models.leave import (
     LeaveRequestRecord,
     LeaveTransaction,
 )
-from app.models.project import ProjectManager, ProjectMember
+from app.models.project import Project, ProjectManager, ProjectMember
+from app.services import email_dispatch
 from app.services.authorization_service import has_super_admin_role
 
 logger = logging.getLogger(__name__)
+
+
+def _leave_project_name(db: Session, employee_id: UUID) -> str:
+    projects = db.scalars(
+        select(Project)
+        .join(ProjectMember, ProjectMember.project_id == Project.id)
+        .where(ProjectMember.employee_id == employee_id, ProjectMember.is_active.is_(True))
+        .order_by(Project.project_name)
+    ).all()
+    return ", ".join(project.project_name for project in projects) if projects else "Not assigned"
+
+
+def _queue_leave_email(
+    db: Session,
+    *,
+    request: LeaveRequestRecord,
+    recipient: str | None,
+    template_key: str,
+    variables: dict,
+) -> UUID | None:
+    if not recipient:
+        return None
+    try:
+        return email_dispatch.enqueue(
+            db,
+            entity_type="LEAVE_REQUEST",
+            entity_id=request.id,
+            recipient=recipient,
+            template_key=template_key,
+            variables=variables,
+        ).id
+    except Exception:
+        logger.exception("Unable to queue leave email", extra={"request_id": str(request.id), "template_key": template_key})
+        return None
+
+
+def _dispatch_leave_emails(dispatch_ids: list[UUID]) -> None:
+    for dispatch_id in dispatch_ids:
+        try:
+            email_dispatch.dispatch(dispatch_id)
+        except Exception:
+            logger.exception("Unable to dispatch leave email", extra={"dispatch_id": str(dispatch_id)})
+
+
+def _queue_leave_submission_notifications(
+    db: Session, request: LeaveRequestRecord, employee: EmployeeEmploymentDetails
+) -> list[UUID]:
+    project_name = _leave_project_name(db, employee.id)
+    manager_ids = list(dict.fromkeys(
+        manager_id for manager_id in (
+            request.project_manager_employee_id,
+            request.reporting_manager_employee_id,
+        ) if manager_id is not None
+    ))
+    variables = {
+        "manager_name": "Manager",
+        "employee_name": f"{employee.first_name} {employee.last_name}".strip(),
+        "employee_id": employee.employee_code,
+        "project_name": project_name,
+        "leave_type": request.leave_type,
+        "from_date": request.from_date.isoformat(),
+        "to_date": request.to_date.isoformat(),
+        "days": float(request.days),
+        "leave_reason": request.reason,
+    }
+    dispatch_ids = []
+    for manager_id in manager_ids:
+        manager = db.get(EmployeeEmploymentDetails, manager_id)
+        manager_email = (
+            manager.company_email or manager.user.email or manager.personal_email
+            if manager else None
+        )
+        if not manager_email:
+            continue
+        manager_variables = {**variables, "manager_name": f"{manager.first_name} {manager.last_name}".strip()}
+        dispatch_id = _queue_leave_email(
+            db, request=request, recipient=manager_email,
+            template_key="LEAVE_REQUEST_MANAGER",
+            variables=manager_variables,
+        )
+        if dispatch_id:
+            dispatch_ids.append(dispatch_id)
+    return dispatch_ids
+
+
+def _queue_leave_rejection_notification(
+    db: Session, request: LeaveRequestRecord, employee: EmployeeEmploymentDetails,
+    manager_name: str,
+) -> UUID | None:
+    return _queue_leave_email(
+        db,
+        request=request,
+        recipient=employee.personal_email,
+        template_key="LEAVE_REQUEST_REJECTED",
+        variables={
+            "employee_name": f"{employee.first_name} {employee.last_name}".strip(),
+            "manager_name": manager_name or "Your manager",
+            "employee_id": employee.employee_code,
+            "project_name": _leave_project_name(db, employee.id),
+            "leave_type": request.leave_type,
+            "from_date": request.from_date.isoformat(),
+            "to_date": request.to_date.isoformat(),
+            "days": float(request.days),
+        },
+    )
 
 
 def commit_read_initialization(db: Session) -> None:
@@ -815,10 +921,12 @@ def submit(
     db.add(row)
     db.flush()
     result = _serialize_request(db, row)
+    notification_ids = _queue_leave_submission_notifications(db, row, employee)
     # Request sessions roll back when an endpoint exits without committing.
     # Persist the application before returning success so it appears in both
     # the employee history and the assigned manager's approval queue.
     db.commit()
+    _dispatch_leave_emails(notification_ids)
     return result
 
 
@@ -908,6 +1016,7 @@ def decide(
                 comments=comments,
             )
         )
+        previous_status = row.status
         row.current_approval_level, row.status = approval_transition(
             current_level=row.current_approval_level,
             project_manager_id=row.project_manager_employee_id,
@@ -1004,8 +1113,22 @@ def decide(
                 )
         if not is_cancellation and row.status == "APPROVED":
             _sync_approved_leave_to_attendance(db, row, db.get(LeavePolicy, row.policy_id))
+        rejection_email_id = None
+        if previous_status != "REJECTED" and row.status == "REJECTED":
+            employee = db.get(EmployeeEmploymentDetails, row.employee_id)
+            manager_name = (
+                f"{approver.first_name} {approver.last_name}".strip()
+                if approver else "Your manager"
+            )
+            if employee is not None:
+                rejection_email_id = _queue_leave_rejection_notification(
+                    db, row, employee, manager_name
+                )
+        result = _serialize_request(db, row)
         db.commit()
-        return _serialize_request(db, row)
+        if rejection_email_id:
+            _dispatch_leave_emails([rejection_email_id])
+        return result
     except BaseException:
         db.rollback()
         raise

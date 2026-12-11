@@ -467,9 +467,13 @@ def weekly_attendance(
     base_stmt = apply_employee_scope(
         db,
         user.id,
-        select(EmployeeEmploymentDetails).where(
+        select(EmployeeEmploymentDetails)
+        .join(User, User.id == EmployeeEmploymentDetails.user_id)
+        .where(
             EmployeeEmploymentDetails.deleted_at.is_(None),
             EmployeeEmploymentDetails.employment_status.in_(["ACTIVE", "ON_LEAVE"]),
+            User.is_active.is_(True),
+            User.account_status == "ACTIVE",
         ),
     )
 
