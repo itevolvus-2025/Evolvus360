@@ -17,7 +17,7 @@ export interface LeaveApplicationRecord {
   approvalHistory?: Array<{ approver_user_id: string; approver_name: string; approver_role: string; level: number; decision: string; comments?: string; timestamp: string }>;
 }
 
-export interface LeaveBalanceRecord { leave_type: string; entitlement: number; consumed: number; pending?: number; available: number; }
+export interface LeaveBalanceRecord { leave_type: string; entitlement: number; consumed: number; pending?: number; adjustments?: number; available: number; }
 export type WeekdayName = 'MONDAY'|'TUESDAY'|'WEDNESDAY'|'THURSDAY'|'FRIDAY'|'SATURDAY'|'SUNDAY';
 export interface LeaveRequestDto { id: string; employee_id: string; employee_name: string; employee_code: string; department: string; leave_type: string; from_date: string; to_date: string; days: number; half_day: boolean; reason: string; status: string; applied_at: string; policy_id: string; pay_status?: 'PAID' | 'UNPAID'; pending_approval?: { approver_name: string; approver_role: string; level: number } | null; approval_history?: Array<{ approver_user_id: string; approver_name: string; approver_role: string; level: number; decision: string; comments?: string; timestamp: string }>; }
 export interface TeamLeaveDto { id: string; employee_name: string; employee_code: string; leave_type: string; from_date: string; to_date: string; days: number; project_name: string; }
@@ -113,8 +113,8 @@ export class LeaveService {
     this.api.get<LeaveAdjustmentDto[]>(API_ENDPOINTS.leave.adjustmentHistory(employeeId)).subscribe({next:r=>this.selectedEmployeeAdjustments.set(r.data ?? []),error:()=>this.error.set('Unable to load adjustment history.')});
   }
 
-  adjustBalance(payload: {employee_id:string;leave_type:string;amount:number;adjustment_type:string;reason:string;idempotency_key:string}, done:(ok:boolean,message?:string)=>void): void {
-    this.api.post<LeaveAdjustmentDto & {employee_id:string;leave_type:string}>(API_ENDPOINTS.leave.adjustments,payload).pipe(
+  adjustBalance(payload: {employee_id:string;leave_type:string;amount:number;adjustment_type:string;reason:string;idempotency_key:string}, done:(ok:boolean,message?:string,result?:{new_balance:number;adjustment_amount:number;leave_type:string})=>void): void {
+    this.api.post<LeaveAdjustmentDto & {employee_id:string;leave_type:string;new_balance:number}>(API_ENDPOINTS.leave.adjustments,payload).pipe(
       timeout({ each: 30_000 }),
       map(response => ({ ok: true as const, response })),
       catchError((err: unknown) => of({
@@ -128,7 +128,11 @@ export class LeaveService {
       }
       this.loadEmployeeBalances();
       this.loadAdjustmentHistory(payload.employee_id);
-      done(true);
+      done(true, undefined, {
+        new_balance: result.response.data!.new_balance,
+        adjustment_amount: result.response.data!.adjustment_amount,
+        leave_type: result.response.data!.leave_type,
+      });
     });
   }
 

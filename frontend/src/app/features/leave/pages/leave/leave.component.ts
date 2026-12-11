@@ -132,9 +132,17 @@ export class LeaveComponent {
         adjustment_type: action,
         reason,
         idempotency_key: this.createIdempotencyKey(),
-      }, (ok, message) => {
+      }, (ok, message, result) => {
         this.adjustmentSaving.set(false);
         if (!ok) { this.notification.show(message || 'Unable to adjust leave balance.', 'error'); return; }
+        if (result) {
+          this.adjustmentEmployee.update(current => current ? {
+            ...current,
+            balances: current.balances.map(balance => balance.leave_type === result.leave_type
+              ? { ...balance, available: result.new_balance, adjustments: (balance.adjustments ?? 0) + result.adjustment_amount }
+              : balance),
+          } : null);
+        }
         this.notification.show('Leave balance updated.', 'success');
         this.adjustmentAmount.set(null);
         this.adjustmentReason.set('');

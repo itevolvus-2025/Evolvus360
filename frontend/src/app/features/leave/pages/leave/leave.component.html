@@ -54,7 +54,7 @@
           <div class="adjustment-current"><span>Current balance</span><strong>{{(employee.balances.find(b => b.leave_type === adjustmentType())?.available ?? 0) | number:'1.0-2'}} days</strong></div>
           <div class="adjustment-fields">
             <label>Leave type<select [ngModel]="adjustmentType()" (ngModelChange)="adjustmentType.set($event)"><option value="CL">Casual leave (CL)</option><option value="PL">Privilege leave (PL)</option></select></label>
-            <label>Action<select [ngModel]="adjustmentAction()" (ngModelChange)="adjustmentAction.set($event)"><option value="CREDIT">Credit</option><option value="DEBIT">Debit</option><option value="CORRECTION">Set correction amount</option></select></label>
+            <label>Action<select [ngModel]="adjustmentAction()" (ngModelChange)="adjustmentAction.set($event)"><option value="CREDIT">Credit days</option><option value="DEBIT">Debit days</option><option value="CORRECTION">Correction (+ / − days)</option></select></label>
             <label>Days<input type="number" [attr.min]="adjustmentAction() === 'CORRECTION' ? null : '0.5'" step="0.5" [ngModel]="adjustmentAmount()" (ngModelChange)="adjustmentAmount.set($event === null ? null : +$event)" [placeholder]="adjustmentAction() === 'CORRECTION' ? 'e.g. -1 or 1' : 'e.g. 1'"></label>
             <label class="adjustment-reason">Reason<textarea rows="3" maxlength="300" [ngModel]="adjustmentReason()" (ngModelChange)="adjustmentReason.set($event)" placeholder="Explain why this balance is changing"></textarea><small class="leave-character-count">{{adjustmentReason().length}} / 300</small></label>
           </div>

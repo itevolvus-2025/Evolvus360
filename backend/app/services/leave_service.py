@@ -297,35 +297,51 @@ def balance_payload(
     for b in balances:
         if b.leave_type == "SL":
             continue
-        prior_consumed, prior_adjustments = _prior_policy_balance_effects(
-            db, employee_id, policy, b.leave_type
-        )
-        pending = (
-            db.scalar(
-                select(func.coalesce(func.sum(LeaveRequestRecord.days), 0)).where(
-                    LeaveRequestRecord.employee_id == employee_id,
-                    LeaveRequestRecord.policy_id.in_(same_year_policy_ids),
-                    LeaveRequestRecord.leave_type == b.leave_type,
-                    LeaveRequestRecord.status == "PENDING",
-                )
-            )
-            or 0
+        consumed, adjustments, pending, available = _balance_totals(
+            db, employee_id, b, policy, same_year_policy_ids
         )
         result.append(
             {
                 "leave_type": b.leave_type,
                 "entitlement": float(b.entitlement),
                 "earned": float(b.entitlement),
-                "consumed": float(b.consumed + prior_consumed),
+                "consumed": float(consumed),
                 "pending": float(pending),
-                "adjustments": float(b.adjustments + prior_adjustments),
-                "available": float(
-                    b.entitlement + b.adjustments + prior_adjustments
-                    - b.consumed - prior_consumed - Decimal(str(pending))
-                ),
+                "adjustments": float(adjustments),
+                "available": float(available),
             }
         )
     return result
+
+
+def _balance_totals(
+    db: Session,
+    employee_id: UUID,
+    balance: EmployeeLeaveBalance,
+    policy: LeavePolicy,
+    same_year_policy_ids=None,
+) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+    """Return consumed, adjustments, pending reservation, and spendable balance."""
+    if same_year_policy_ids is None:
+        same_year_policy_ids = select(LeavePolicy.id).where(
+            LeavePolicy.financial_year_start == policy.financial_year_start,
+            LeavePolicy.financial_year_end == policy.financial_year_end,
+        )
+    prior_consumed, prior_adjustments = _prior_policy_balance_effects(
+        db, employee_id, policy, balance.leave_type
+    )
+    consumed = Decimal(str(balance.consumed)) + prior_consumed
+    adjustments = Decimal(str(balance.adjustments)) + prior_adjustments
+    pending = Decimal(str(db.scalar(
+        select(func.coalesce(func.sum(LeaveRequestRecord.days), 0)).where(
+            LeaveRequestRecord.employee_id == employee_id,
+            LeaveRequestRecord.policy_id.in_(same_year_policy_ids),
+            LeaveRequestRecord.leave_type == balance.leave_type,
+            LeaveRequestRecord.status == "PENDING",
+        )
+    ) or 0))
+    available = Decimal(str(balance.entitlement)) + adjustments - consumed - pending
+    return consumed, adjustments, pending, available
 
 
 def _prior_policy_balance_effects(
@@ -410,7 +426,7 @@ def adjust_balance(
         ).with_for_update())
         if balance is None:
             raise HTTPException(404, "Employee leave balance not found")
-        previous = balance.entitlement + balance.adjustments - balance.consumed
+        _, _, _, previous = _balance_totals(db, employee_id, balance, policy)
         delta = abs(amount) if adjustment_type == "CREDIT" else -abs(amount) if adjustment_type == "DEBIT" else amount
         new_balance = previous + delta
         if new_balance < 0:
