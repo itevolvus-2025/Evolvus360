@@ -469,7 +469,7 @@
           </span>
         }
         @if (item.type === 'LEAVES & TIME-OFF' && item.status === 'Pending') {
-          <button type="button" class="btn-view-request" (click)="approvalService.authorize(item.id)">Approve Leave</button>
+          <button type="button" class="btn-view-request" (click)="approvalService.decideLeaveRequest(item.id, 'APPROVE')">Approve Leave</button>
           <button type="button" class="btn-resend-mail-hub" (click)="approvalService.reject(item.id, 'Rejected by approver')">Reject</button>
         } @else if (item.type !== 'LEAVES & TIME-OFF') {
         @if (item.status === 'Authorized' && approvalService.canManageCredentials() && item.temporaryPasswordUnused && item.credentialEmailStatus === 'FAILED' && item.credentialEmailRecipientMatches) {

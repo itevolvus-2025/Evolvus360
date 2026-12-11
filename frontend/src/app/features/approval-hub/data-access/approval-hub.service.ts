@@ -489,7 +489,7 @@ export class ApprovalHubService {
 
   reject(id: string | number, reason: string): void {
     const item = this.items().find(x => String(x.id) === String(id));
-    if (item?.type === 'LEAVES & TIME-OFF') { this.decideLeave(id, 'REJECT', reason); return; }
+    if (item?.type === 'LEAVES & TIME-OFF') { this.decideLeaveRequest(id, 'REJECT', reason); return; }
     this.apiService.post(API_ENDPOINTS.approvals.rejectEmployee(id), { reason }).subscribe({
       next: () => {
         this.notification.show('Employee profile rejected with feedback notice sent to candidate.', 'info');
@@ -500,7 +500,7 @@ export class ApprovalHubService {
     });
   }
 
-  private decideLeave(id: string | number, decision: 'APPROVE' | 'REJECT', comments?: string): void {
+  decideLeaveRequest(id: string | number, decision: 'APPROVE' | 'REJECT', comments?: string): void {
     const url = `${API_ENDPOINTS.leave.decide(String(id))}?decision=${decision}${comments ? `&comments=${encodeURIComponent(comments)}` : ''}`;
     this.apiService.post(url, {}).subscribe({next:()=>{this.notification.show(`Leave request ${decision === 'APPROVE' ? 'approved' : 'rejected'}.`, 'success');this.loadApprovals();},error:err=>this.notification.show(err.message || 'Leave decision failed.', 'error')});
   }
