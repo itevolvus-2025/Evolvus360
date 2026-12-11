@@ -13,6 +13,7 @@ import { ButtonComponent } from '../../../../shared/ui/button/button.component';
 import { DataTableComponent } from '../../../../shared/ui/data-table';
 import { NotificationService } from '../../../../core/services/notification.service';
 import { LeaveEmployeeBalanceDto, LeaveService } from '../../data-access/leave.service';
+import { AuthService } from '../../../../core/services/auth.service';
 
 export type LeaveScheduleTab = 'All' | 'Full Day' | 'Half Day' | 'Work From Home';
 export type LeaveMgmtStatus = 'Approved' | 'Pending' | 'Rejected';
@@ -72,8 +73,13 @@ const WEEKDAYS = ['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY',
 })
 export class LeaveComponent {
   private readonly notification = inject(NotificationService);
+  private readonly auth = inject(AuthService);
   readonly leaveService = inject(LeaveService);
-  constructor() { this.leaveService.loadAdmin(); }
+  readonly isProjectManager = computed(() => this.auth.user()?.roles?.some(role => role.code.toUpperCase() === 'MANAGER') ?? false);
+  constructor() {
+    if (this.isProjectManager()) this.leaveService.loadTeamLeaves();
+    else this.leaveService.loadAdmin();
+  }
   readonly employeeBalances = this.leaveService.employeeBalances;
   readonly employeeSearch = signal('');
   readonly balancePage = signal(1);

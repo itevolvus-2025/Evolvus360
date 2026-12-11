@@ -5,7 +5,7 @@ export const LEAVE_ROUTES: Routes = [
   {
     path: '',
     canActivate: [roleGuard],
-    data: { permissions: ['leave.admin.view'] },
+    data: { permissions: ['leave.admin.view', 'leave.team.view'] },
     loadComponent: () =>
       import('./pages/leave/leave.component').then((m) => m.LeaveComponent),
   },

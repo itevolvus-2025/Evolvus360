@@ -126,7 +126,7 @@ export const routes: Routes = [
       {
         path: 'leave',
         canActivate: [roleGuard],
-      data: { permissions: ['leave.self.view', 'leave.admin.view'] },
+      data: { permissions: ['leave.self.view', 'leave.admin.view', 'leave.team.view'] },
         loadChildren: () =>
           import('./features/leave/leave.routes')
             .then((m) => m.LEAVE_ROUTES)

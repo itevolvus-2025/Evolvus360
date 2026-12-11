@@ -1,3 +1,21 @@
+@if (isProjectManager()) {
+  <section class="leave-activity-section" aria-label="Project employee approved leaves">
+    <app-data-table title="Project Employee Leaves" subtitle="Approved leave dates for employees on your projects" [searchable]="false" [showToolbar]="false" [showPagination]="false">
+      <div class="balance-table-scroll">
+        <table class="balance-table">
+          <thead><tr><th>EMPLOYEE</th><th>PROJECT</th><th>LEAVE TYPE</th><th>FROM DATE</th><th>TO DATE</th><th>DAYS</th></tr></thead>
+          <tbody>
+            @for (leave of leaveService.teamLeaves(); track leave.id) {
+              <tr><td><span>{{leave.employee_name}}</span><small class="team-leave-employee-code">{{leave.employee_code}}</small></td><td>{{leave.project_name}}</td><td>{{leave.leave_type}}</td><td>{{leave.from_date | date:'mediumDate'}}</td><td>{{leave.to_date | date:'mediumDate'}}</td><td>{{leave.days}}</td></tr>
+            } @empty {
+              <tr><td colspan="6" class="balance-empty">{{leaveService.loading() ? 'Loading approved leaves…' : 'No approved project employee leaves found.'}}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-data-table>
+  </section>
+} @else {
 <div class="leave-management-page">
   <div class="leave-admin-toolbar"><button type="button" class="schedule-tab-btn" (click)="openPolicyForm()">Manage Leave Policy</button></div>
   <!-- 1. Top 4 KPI Cards Row -->
@@ -421,3 +439,4 @@
     </div>
   }
 </div>
+}

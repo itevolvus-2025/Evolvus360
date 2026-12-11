@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import get_current_user, require_permission_codes
 from app.database.session import get_db
 from app.models.hrms import EmployeeEmploymentDetails, User
-from app.models.leave import LeavePolicy
+from app.models.leave import LeavePolicy, LeaveRequestRecord
+from app.models.project import Project, ProjectManager, ProjectMember
 from app.schemas.auth import ApiResponse
 from app.services import leave_service
 from app.services.authorization_service import (
@@ -26,6 +27,7 @@ router = APIRouter(prefix="/leave", tags=["Leave management"])
 Db = Annotated[Session, Depends(get_db)]
 SelfReader = Annotated[User, Depends(require_permission_codes("leave.self.view"))]
 AdminReader = Annotated[User, Depends(require_permission_codes("leave.admin.view"))]
+TeamLeaveReader = Annotated[User, Depends(require_permission_codes("leave.team.view"))]
 PolicyAdmin = Annotated[User, Depends(require_permission_codes("leave.policy.manage"))]
 Approver = Annotated[User, Depends(require_permission_codes("leave.approvals.decide"))]
 RequestReader = Annotated[User, Depends(get_current_user)]
@@ -191,6 +193,54 @@ def admin_requests(
             leave_type=leave_type,
         ),
     )
+
+
+@router.get("/team/approved", response_model=ApiResponse[list[dict]])
+def team_approved_leaves(db: Db, user: TeamLeaveReader):
+    """List approved leaves for employees assigned to projects managed by the caller."""
+    manager = db.scalar(
+        select(EmployeeEmploymentDetails).where(
+            EmployeeEmploymentDetails.user_id == user.id,
+            EmployeeEmploymentDetails.deleted_at.is_(None),
+        )
+    )
+    if manager is None:
+        return success_response("Team leaves fetched", [])
+
+    rows = db.execute(
+        select(LeaveRequestRecord, EmployeeEmploymentDetails, Project)
+        .join(EmployeeEmploymentDetails, EmployeeEmploymentDetails.id == LeaveRequestRecord.employee_id)
+        .join(ProjectMember, ProjectMember.employee_id == EmployeeEmploymentDetails.id)
+        .join(Project, Project.id == ProjectMember.project_id)
+        .join(ProjectManager, ProjectManager.project_id == Project.id)
+        .where(
+            ProjectManager.manager_employee_id == manager.id,
+            ProjectManager.is_active.is_(True),
+            ProjectMember.is_active.is_(True),
+            Project.status == "ACTIVE",
+            EmployeeEmploymentDetails.deleted_at.is_(None),
+            LeaveRequestRecord.status == "APPROVED",
+        )
+        .order_by(LeaveRequestRecord.from_date.desc(), EmployeeEmploymentDetails.first_name)
+    ).all()
+    seen: set[tuple[UUID, UUID]] = set()
+    result = []
+    for request, employee, project in rows:
+        key = (request.id, project.id)
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append({
+            "id": str(request.id),
+            "employee_name": f"{employee.first_name} {employee.last_name}".strip(),
+            "employee_code": employee.employee_code,
+            "leave_type": request.leave_type,
+            "from_date": request.from_date.isoformat(),
+            "to_date": request.to_date.isoformat(),
+            "days": float(request.days),
+            "project_name": project.project_name,
+        })
+    return success_response("Team leaves fetched", result)
 
 
 @router.get("/admin/statistics", response_model=ApiResponse[dict])

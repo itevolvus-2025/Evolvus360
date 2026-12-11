@@ -412,6 +412,7 @@
     {"permission_code":"leave.admin.view","permission_name":"View leave management","module_name":"leave","description":"View employee leave records and statistics","is_active":true,"is_deleted":false},
     {"permission_code":"leave.policy.manage","permission_name":"Manage leave policies","module_name":"leave","description":"Create versioned leave policies","is_active":true,"is_deleted":false},
     {"permission_code":"leave.approvals.decide","permission_name":"Decide leave approvals","module_name":"leave","description":"Approve or reject assigned leave requests","is_active":true,"is_deleted":false},
+    {"permission_code":"leave.team.view","permission_name":"View project team leaves","module_name":"leave","description":"View approved leave dates for employees on managed projects","is_active":true,"is_deleted":false},
     {
       "permission_code": "employees.view.department",
       "permission_name": "View department employees",
@@ -586,6 +587,7 @@
     {"role_code":"IT","permission_code":"leave.self.view"},
     {"role_code":"IT","permission_code":"leave.request"},
     {"role_code":"IT","permission_code":"leave.approvals.decide"},
+    {"role_code":"MANAGER","permission_code":"leave.team.view"},
     {"role_code":"SUPER_ADMIN","permission_code":"leave.self.view"},
     {"role_code":"SUPER_ADMIN","permission_code":"leave.request"},
     {"role_code":"SUPER_ADMIN","permission_code":"leave.admin.view"},
