@@ -12,11 +12,17 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.config import get_settings
-from app.core.security import hash_password, normalize_email
+from app.core.security import (
+    hash_password,
+    hash_token,
+    new_opaque_token,
+    normalize_email,
+)
 from app.models.hrms import (
     EmailDispatchOutbox,
     EmployeeApprovalDecision,
     EmployeeEmploymentDetails,
+    OnboardingInvitation,
     Role,
     User,
     UserRole,
@@ -502,7 +508,39 @@ def reject(db: Session, actor: User, employee_id: UUID, reason: str) -> dict:
             employee.user.temporary_password_expires_at = None
             employee.user.temporary_password_used_at = None
         now = datetime.now(UTC)
-        if employee.invitation is not None:
+        recipient = employee.personal_email.strip() if employee.personal_email else None
+        invitation_link = None
+        if recipient:
+            settings = get_settings()
+            raw_token = new_opaque_token()
+            invitation_expiry = now + timedelta(
+                hours=settings.onboarding_invitation_expire_hours
+            )
+            invitation = employee.invitation
+            if invitation is None:
+                invitation = OnboardingInvitation(
+                    employee_id=employee.id,
+                    recipient_email=recipient,
+                    invitation_token_hash=hash_token(raw_token),
+                    current_step=1,
+                    invitation_status="SENT",
+                    sent_at=now,
+                    expires_at=invitation_expiry,
+                )
+                employee.invitation = invitation
+                db.add(invitation)
+            else:
+                invitation.recipient_email = recipient
+                invitation.invitation_token_hash = hash_token(raw_token)
+                invitation.invitation_status = "SENT"
+                invitation.sent_at = now
+                invitation.submitted_at = None
+                invitation.expires_at = invitation_expiry
+            invitation_link = (
+                f"{settings.frontend_onboarding_url}?token={raw_token}"
+            )
+        elif employee.invitation is not None:
+            # Invalidate any previous link if there is no reachable recipient.
             employee.invitation.invitation_status = "REVOKED"
         db.add(
             EmployeeApprovalDecision(
@@ -512,7 +550,7 @@ def reject(db: Session, actor: User, employee_id: UUID, reason: str) -> dict:
                 reason=reason,
             )
         )
-        recipients = [employee.personal_email.strip()] if employee.personal_email else []
+        recipients = [recipient] if recipient else []
         email_rows = [
             email_dispatch.enqueue(
                 db,
@@ -523,6 +561,7 @@ def reject(db: Session, actor: User, employee_id: UUID, reason: str) -> dict:
                 variables={
                     "employee_name": employee.first_name,
                     "rejection_reason": reason,
+                    "invitation_link": invitation_link or "",
                 },
             )
             for recipient in recipients
