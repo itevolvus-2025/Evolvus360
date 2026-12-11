@@ -98,6 +98,12 @@ export class LeaveComponent {
   readonly adjustmentAmount = signal<number | null>(null);
   readonly adjustmentReason = signal('');
   readonly adjustmentSaving = signal(false);
+  readonly canSaveAdjustment = computed(() => {
+    const amount = this.adjustmentAmount();
+    if (amount === null || amount === 0 || !Number.isFinite(amount)) return false;
+    if (this.adjustmentAction() !== 'CORRECTION' && amount < 0) return false;
+    return Math.abs(amount) * 2 % 1 === 0 && Boolean(this.adjustmentReason().trim());
+  });
 
   openAdjustment(employee: LeaveEmployeeBalanceDto): void {
     this.adjustmentEmployee.set(employee);
@@ -115,21 +121,23 @@ export class LeaveComponent {
     const employee = this.adjustmentEmployee();
     const amount = this.adjustmentAmount();
     const reason = this.adjustmentReason().trim();
-    if (!employee || !amount || amount <= 0 || !reason || this.adjustmentSaving()) return;
+    const action = this.adjustmentAction();
+    if (!employee || amount === null || amount === 0 || (action !== 'CORRECTION' && amount < 0) || !Number.isFinite(amount) || Math.abs(amount) * 2 % 1 !== 0 || !reason || this.adjustmentSaving()) return;
     this.adjustmentSaving.set(true);
     this.leaveService.adjustBalance({
       employee_id: employee.employee_id,
       leave_type: this.adjustmentType(),
       amount,
-      adjustment_type: this.adjustmentAction(),
+      adjustment_type: action,
       reason,
       idempotency_key: globalThis.crypto.randomUUID(),
-    }, ok => {
+    }, (ok, message) => {
       this.adjustmentSaving.set(false);
-      if (!ok) { this.notification.show('Unable to adjust leave balance.', 'error'); return; }
+      if (!ok) { this.notification.show(message || 'Unable to adjust leave balance.', 'error'); return; }
       this.notification.show('Leave balance updated.', 'success');
       this.adjustmentAmount.set(null);
       this.adjustmentReason.set('');
+      this.leaveService.loadEmployeeBalances(this.employeeSearch(), '', this.balancePage());
     });
   }
   // KPI cards retain the approved card component and visual tokens.

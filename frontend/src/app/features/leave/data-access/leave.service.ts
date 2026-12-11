@@ -112,8 +112,8 @@ export class LeaveService {
     this.api.get<LeaveAdjustmentDto[]>(API_ENDPOINTS.leave.adjustmentHistory(employeeId)).subscribe({next:r=>this.selectedEmployeeAdjustments.set(r.data ?? []),error:()=>this.error.set('Unable to load adjustment history.')});
   }
 
-  adjustBalance(payload: {employee_id:string;leave_type:string;amount:number;adjustment_type:string;reason:string;idempotency_key:string}, done:(ok:boolean)=>void): void {
-    this.api.post<LeaveAdjustmentDto & {employee_id:string;leave_type:string}>(API_ENDPOINTS.leave.adjustments,payload).subscribe({next:()=>{this.loadAdmin();this.loadAdjustmentHistory(payload.employee_id);done(true);},error:()=>done(false)});
+  adjustBalance(payload: {employee_id:string;leave_type:string;amount:number;adjustment_type:string;reason:string;idempotency_key:string}, done:(ok:boolean,message?:string)=>void): void {
+    this.api.post<LeaveAdjustmentDto & {employee_id:string;leave_type:string}>(API_ENDPOINTS.leave.adjustments,payload).subscribe({next:()=>{this.loadAdmin();this.loadAdjustmentHistory(payload.employee_id);done(true);},error:(err:unknown)=>done(false,err instanceof Error ? err.message : 'Unable to adjust leave balance.')});
   }
 
   savePolicy(policy: unknown, done: (ok:boolean)=>void): void {
