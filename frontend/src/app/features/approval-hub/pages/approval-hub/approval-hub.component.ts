@@ -305,6 +305,35 @@ export class ApprovalHubComponent implements OnInit, OnDestroy {
     }
   }
 
+  isApprovedRequest(): boolean {
+    const review = this.approvalService.reviewDetails();
+    return review?.onboarding_status?.toUpperCase() === 'APPROVED'
+      || review?.profile_status?.toUpperCase() === 'APPROVED';
+  }
+
+  currentCredentialAction(): 'retry' | 'resend' | null {
+    const review = this.approvalService.reviewDetails();
+    if (!review || !this.isApprovedRequest() || !this.approvalService.canManageCredentials()) return null;
+    const item = this.approvalService.items().find(
+      (candidate) => String(candidate.id) === String(review.employee_id || review.id),
+    );
+    if (!item?.temporaryPasswordUnused) return null;
+    if (item.credentialEmailStatus === 'FAILED' && item.credentialEmailRecipientMatches) return 'retry';
+    return item.canResendCredentials ? 'resend' : null;
+  }
+
+  resendOrRetryCurrentCredentials(): void {
+    const review = this.approvalService.reviewDetails();
+    if (!review) return;
+    const id = review.employee_id || review.id;
+    const action = this.currentCredentialAction();
+    if (action === 'retry') {
+      this.approvalService.retryEmail(id, 'approval');
+    } else if (action === 'resend') {
+      this.resendCredentials(id);
+    }
+  }
+
   downloadDocument(employeeId: string | number, documentId: string | number): void {
     this.approvalService.downloadDocument(employeeId, documentId);
   }
@@ -317,6 +346,13 @@ export class ApprovalHubComponent implements OnInit, OnDestroy {
 
   retryEmail(id: string | number, event: 'approval' | 'rejection' | string): void {
     this.approvalService.retryEmail(id, event);
+  }
+
+  resendCredentials(id: string | number): void {
+    const confirmed = window.confirm(
+      'Send a new temporary password to the employee personal email? The company email remains the login ID. This replaces the previous temporary password and can only be done once.'
+    );
+    if (confirmed) this.approvalService.resendCredentials(id);
   }
 
   retryInvitation(id: string | number): void {

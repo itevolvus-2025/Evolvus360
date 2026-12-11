@@ -24,6 +24,11 @@ export interface ApprovalItem {
   submittedBy?: string;
   loginState: string;
   emailDispatchStatus?: string;
+  credentialEmailStatus?: 'PENDING' | 'DISPATCHED' | 'FAILED';
+  credentialEmailError?: string | null;
+  credentialEmailRecipientMatches?: boolean;
+  temporaryPasswordUnused?: boolean;
+  canResendCredentials?: boolean;
 }
 
 export interface ReviewDocument {
@@ -96,6 +101,10 @@ export class ApprovalHubService {
   readonly savingCompanyEmail = signal(false);
   readonly approving = signal(false);
   readonly retryingEmailIds = signal<Set<string>>(new Set());
+
+  canManageCredentials(): boolean {
+    return this.auth.hasPermission('employees.credentials.regenerate');
+  }
 
   readonly totalPending = computed(() => this.items().filter((item) => item.status === 'Pending').length);
   readonly employeeOnboardingCount = computed(() => this.items().filter((item) => item.type === 'EMPLOYEE ONBOARDING' && item.status === 'Pending' && item.loginState.includes('Active')).length);
@@ -184,6 +193,11 @@ export class ApprovalHubService {
       submittedBy: (record as any).submitted_by || undefined,
       loginState: approved ? 'Enabled (Active)' : rejected ? 'Disabled (Rejected)' : 'Disabled (Pending Approval)',
       emailDispatchStatus: record.email_dispatch_status,
+      credentialEmailStatus: record.credential_email_status,
+      credentialEmailError: record.credential_email_error,
+      credentialEmailRecipientMatches: record.credential_email_recipient_matches,
+      temporaryPasswordUnused: record.temporary_password_unused,
+      canResendCredentials: record.can_resend_credentials,
     };
   }
 
@@ -506,6 +520,7 @@ export class ApprovalHubService {
           success ? 'Notification email dispatched successfully.' : 'Email delivery failed. You may retry again.',
           success ? 'success' : 'error'
         );
+        if (event === 'approval') this.loadApprovals();
       },
       error: (err) => {
         this.retryingEmailIds.update((ids) => {
@@ -514,6 +529,34 @@ export class ApprovalHubService {
           return next;
         });
         this.notification.show(err.message || 'Email retry failed.', 'error');
+      },
+    });
+  }
+
+  resendCredentials(id: string | number): void {
+    const key = `${id}:credentials`;
+    this.retryingEmailIds.update((ids) => new Set(ids).add(key));
+    this.apiService.post<{ employee_id: string; email_dispatch_status: string }>(API_ENDPOINTS.approvals.regenerateCredentials(id), {}).subscribe({
+      next: (res) => {
+        this.retryingEmailIds.update((ids) => {
+          const next = new Set(ids);
+          next.delete(key);
+          return next;
+        });
+        const sent = res.data?.email_dispatch_status === 'DISPATCHED';
+        this.notification.show(
+          sent ? 'New temporary credentials were sent to the employee personal email.' : 'Credential email delivery failed. Check the email status and error before retrying.',
+          sent ? 'success' : 'error',
+        );
+        this.loadApprovals();
+      },
+      error: (err) => {
+        this.retryingEmailIds.update((ids) => {
+          const next = new Set(ids);
+          next.delete(key);
+          return next;
+        });
+        this.notification.show(err.message || 'Credential resend failed.', 'error');
       },
     });
   }

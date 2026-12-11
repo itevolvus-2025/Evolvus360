@@ -11,6 +11,14 @@ export const authGuard: CanActivateFn = () => {
     return router.createUrlTree(['/auth/login']);
   }
 
+  if (auth.isTemporaryPasswordChangeRequired()) {
+    if (auth.isTokenExpired()) {
+      auth.logout();
+      return router.createUrlTree(['/auth/login']);
+    }
+    return router.createUrlTree(['/auth/change-temporary-password']);
+  }
+
   if (!auth.isMockSession() && auth.isTokenExpired() && !auth.getRefreshToken()) {
     auth.logout();
     return router.createUrlTree(['/auth/login']);

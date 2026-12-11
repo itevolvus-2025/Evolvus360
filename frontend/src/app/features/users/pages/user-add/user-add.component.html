@@ -34,6 +34,7 @@
             <input
               id="first_name"
               type="text"
+              maxlength="20"
               class="form-input"
               [class.field-invalid]="!!fieldErrors()['first_name']"
               placeholder="Enter first name"
@@ -42,6 +43,7 @@
               (blur)="validateField('first_name')"
               required
             />
+            <small class="field-hint">Letters and spaces only. Maximum 20 characters.</small>
             @if (fieldErrors()['first_name']) { <small class="validation-error">{{ fieldErrors()['first_name'] }}</small> }
           </div>
 
@@ -50,6 +52,7 @@
             <input
               id="middle_name"
               type="text"
+              maxlength="20"
               class="form-input"
               placeholder="Optional middle name"
               [value]="middleName()"
@@ -57,6 +60,7 @@
               (input)="setField('middle_name', $any($event.target).value)"
               (blur)="validateField('middle_name')"
             />
+            <small class="field-hint">Optional. Letters and spaces only, up to 20 characters.</small>
             @if (fieldErrors()['middle_name']) { <small class="validation-error">{{ fieldErrors()['middle_name'] }}</small> }
           </div>
 
@@ -65,6 +69,7 @@
             <input
               id="last_name"
               type="text"
+              maxlength="20"
               class="form-input"
               placeholder="Enter last name"
               [value]="lastName()"
@@ -73,6 +78,7 @@
               (blur)="validateField('last_name')"
               required
             />
+            <small class="field-hint">Letters and spaces only. Maximum 20 characters.</small>
             @if (fieldErrors()['last_name']) { <small class="validation-error">{{ fieldErrors()['last_name'] }}</small> }
           </div>
         </div>
@@ -94,10 +100,12 @@
           <div class="form-group">
             <label class="form-label" for="department_id">Department <span class="required">*</span></label>
             <app-dropdown
+              id="department_id"
               [options]="departmentOptions()"
               [value]="department()"
               (valueChange)="setDropdownOption('department', $event)"
               placeholder="Select department"
+              [status]="fieldErrors()['department_id'] ? 'error' : ''"
               width="100%"
             />
             @if (fieldErrors()['department_id']) { <small class="validation-error">{{ fieldErrors()['department_id'] }}</small> }
@@ -106,10 +114,12 @@
           <div class="form-group">
             <label class="form-label" for="role_id">Role <span class="required">*</span></label>
             <app-dropdown
+              id="role_id"
               [options]="roleOptions()"
               [value]="role()"
               (valueChange)="setDropdownOption('role', $event)"
               placeholder="Select role"
+              [status]="fieldErrors()['role_id'] ? 'error' : ''"
               width="100%"
             />
             @if (fieldErrors()['role_id']) { <small class="validation-error">{{ fieldErrors()['role_id'] }}</small> }
@@ -118,10 +128,12 @@
           <div class="form-group">
             <label class="form-label" for="user_type_id">User Type <span class="required">*</span></label>
             <app-dropdown
+              id="user_type_id"
               [options]="userTypeOptions()"
               [value]="userType()"
               (valueChange)="setDropdownOption('userType', $event)"
               placeholder="Select user type"
+              [status]="fieldErrors()['user_type_id'] ? 'error' : ''"
               width="100%"
             />
             @if (fieldErrors()['user_type_id']) { <small class="validation-error">{{ fieldErrors()['user_type_id'] }}</small> }
@@ -130,10 +142,12 @@
           <div class="form-group">
             <label class="form-label" for="reporting_manager_id">Reporting Manager</label>
             <app-dropdown
+              id="reporting_manager_id"
               [options]="reportingManagerOptions()"
               [value]="reportingManager()"
               (valueChange)="setDropdownOption('reportingManager', $event)"
               placeholder="No Manager"
+              [status]="fieldErrors()['reporting_manager_id'] ? 'error' : ''"
               width="100%"
             />
             @if (fieldErrors()['reporting_manager_id']) { <small class="validation-error">{{ fieldErrors()['reporting_manager_id'] }}</small> }
@@ -145,6 +159,7 @@
             <input
               id="designation"
               type="text"
+              maxlength="150"
               class="form-input"
               placeholder="e.g. HR Generalist / Operations Lead"
               [value]="designation()"
@@ -153,6 +168,7 @@
               (blur)="validateField('designation')"
               required
             />
+            <small class="field-hint">Letters and spaces only.</small>
             @if (fieldErrors()['designation']) { <small class="validation-error">{{ fieldErrors()['designation'] }}</small> }
           </div>
 
@@ -161,6 +177,7 @@
             <input
               id="location"
               type="text"
+              maxlength="150"
               class="form-input"
               [class.field-invalid]="!!fieldErrors()['location']"
               placeholder="e.g. Mumbai, Bengaluru, Hyderabad"
@@ -169,6 +186,7 @@
               (blur)="validateField('location')"
               required
             />
+            <small class="field-hint">Letters and spaces only.</small>
             @if (fieldErrors()['location']) { <small class="validation-error">{{ fieldErrors()['location'] }}</small> }
           </div>
 
@@ -180,10 +198,12 @@
           <div class="form-group">
             <label class="form-label" for="entity_id">Entity <span class="required">*</span></label>
             <app-dropdown
+              id="entity_id"
               [options]="entityOptions()"
               [value]="entity()"
               (valueChange)="setDropdownOption('entity', $event)"
               placeholder="Select entity"
+              [status]="fieldErrors()['entity_id'] ? 'error' : ''"
               width="100%"
             />
             @if (fieldErrors()['entity_id']) { <small class="validation-error">{{ fieldErrors()['entity_id'] }}</small> }
@@ -242,10 +262,12 @@
           <div class="form-group full-width">
             <label class="form-label" for="pfApplicable">PF applicable <span class="required">*</span></label>
             <app-dropdown
+              id="pfApplicable"
               [options]="pfOptions"
               [value]="pfApplicable()"
               (valueChange)="pfApplicable.set($any($event))"
               placeholder="Select"
+              [status]="fieldErrors()['pf_applicable'] ? 'error' : ''"
               width="100%"
             />
           </div>

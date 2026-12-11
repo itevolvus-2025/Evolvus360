@@ -103,3 +103,15 @@
     </form>
   </div>
 </div>
+
+@if (isRedirectingToPasswordChange()) {
+  <div class="first-login-redirect-overlay" role="status" aria-live="polite">
+    <div class="first-login-redirect-card">
+      <span class="first-login-spinner" aria-hidden="true"></span>
+      <div>
+        <strong>First login successful</strong>
+        <p>Redirecting you to set a new password...</p>
+      </div>
+    </div>
+  </div>
+}

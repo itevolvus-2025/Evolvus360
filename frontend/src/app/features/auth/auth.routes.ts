@@ -25,6 +25,13 @@ export const AUTH_ROUTES: Routes = [
         .then((m) => m.ResetPasswordComponent)
   },
   {
+    path: 'change-temporary-password',
+    loadComponent: () =>
+      import('./pages/reset-password/reset-password.component')
+        .then((m) => m.ResetPasswordComponent),
+    data: { temporaryPasswordChange: true }
+  },
+  {
     path: 'verify',
     loadComponent: () =>
       import('./pages/verification/verification.component')

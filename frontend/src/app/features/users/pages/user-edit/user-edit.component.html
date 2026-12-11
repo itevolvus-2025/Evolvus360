@@ -54,22 +54,28 @@
         <div class="form-row-3col">
           <div class="form-group">
             <label class="form-label" for="editFirstName">First name <span class="required">*</span></label>
-            <input id="editFirstName" type="text" class="form-input" placeholder="Enter first name"
-              [ngModel]="firstName()" (ngModelChange)="firstName.set($event)" name="firstName" [readonly]="isReadOnly()"
+            <input id="editFirstName" type="text" maxlength="20" class="form-input" placeholder="Enter first name"
+              [class.field-invalid]="!!personFieldErrors()['firstName']" [ngModel]="firstName()" (ngModelChange)="updatePersonField('firstName', $event)" (blur)="validatePersonField('firstName')" name="firstName" [readonly]="isReadOnly()"
               required />
+            <small class="field-hint">Letters and spaces only · max 20 characters.</small>
+            @if (personFieldErrors()['firstName']) { <small class="validation-error">{{ personFieldErrors()['firstName'] }}</small> }
           </div>
 
           <div class="form-group">
             <label class="form-label" for="editMiddleName">Middle name</label>
-            <input id="editMiddleName" type="text" class="form-input" placeholder="Optional middle name"
-              [ngModel]="middleName()" (ngModelChange)="middleName.set($event)" name="middleName"
+            <input id="editMiddleName" type="text" maxlength="20" class="form-input" placeholder="Optional middle name"
+              [class.field-invalid]="!!personFieldErrors()['middleName']" [ngModel]="middleName()" (ngModelChange)="updatePersonField('middleName', $event)" (blur)="validatePersonField('middleName')" name="middleName"
               [readonly]="isReadOnly()" />
+            <small class="field-hint">Optional · letters and spaces only · max 20 characters.</small>
+            @if (personFieldErrors()['middleName']) { <small class="validation-error">{{ personFieldErrors()['middleName'] }}</small> }
           </div>
 
           <div class="form-group">
             <label class="form-label" for="editLastName">Last name <span class="required">*</span></label>
-            <input id="editLastName" type="text" class="form-input" placeholder="Enter last name" [ngModel]="lastName()"
-              (ngModelChange)="lastName.set($event)" name="lastName" [readonly]="isReadOnly()" required />
+            <input id="editLastName" type="text" maxlength="20" class="form-input" placeholder="Enter last name" [ngModel]="lastName()"
+              [class.field-invalid]="!!personFieldErrors()['lastName']" (ngModelChange)="updatePersonField('lastName', $event)" (blur)="validatePersonField('lastName')" name="lastName" [readonly]="isReadOnly()" required />
+            <small class="field-hint">Letters and spaces only · max 20 characters.</small>
+            @if (personFieldErrors()['lastName']) { <small class="validation-error">{{ personFieldErrors()['lastName'] }}</small> }
           </div>
         </div>
       </div>
@@ -102,16 +108,20 @@
           <!-- Row 2: Designation & Location -->
           <div class="form-group">
             <label class="form-label" for="editDesignation">Designation <span class="required">*</span></label>
-            <input id="editDesignation" type="text" class="form-input"
+            <input id="editDesignation" type="text" maxlength="150" class="form-input"
               placeholder="e.g. HR Generalist / Operations Lead" [ngModel]="designation()"
-              (ngModelChange)="designation.set($event)" name="designation" [readonly]="isReadOnly()" required />
+              [class.field-invalid]="!!personFieldErrors()['designation']" (ngModelChange)="updatePersonField('designation', $event)" (blur)="validatePersonField('designation')" name="designation" [readonly]="isReadOnly()" required />
+            <small class="field-hint">Letters and spaces only.</small>
+            @if (personFieldErrors()['designation']) { <small class="validation-error">{{ personFieldErrors()['designation'] }}</small> }
           </div>
 
           <div class="form-group">
             <label class="form-label" for="editLocation">Location <span class="required">*</span></label>
-            <input id="editLocation" type="text" class="form-input" placeholder="e.g. Mumbai, Bengaluru, Hyderabad"
-              [ngModel]="location()" (ngModelChange)="location.set($event)" name="location" [readonly]="isReadOnly()"
+            <input id="editLocation" type="text" maxlength="150" class="form-input" placeholder="e.g. Mumbai Bengaluru Hyderabad"
+              [class.field-invalid]="!!personFieldErrors()['location']" [ngModel]="location()" (ngModelChange)="updatePersonField('location', $event)" (blur)="validatePersonField('location')" name="location" [readonly]="isReadOnly()"
               required />
+            <small class="field-hint">Letters and spaces only.</small>
+            @if (personFieldErrors()['location']) { <small class="validation-error">{{ personFieldErrors()['location'] }}</small> }
           </div>
 
           <!-- Row 3: User Type & Entity -->

@@ -14,8 +14,13 @@ from app.models.hrms import User
 from app.schemas.auth import ApiResponse
 from app.schemas.employee import InvitationTokenRequest
 from app.schemas.validators import (
+    BANK_NAME_ERROR,
+    EMERGENCY_CONTACT_NAME_ERROR,
+    EMERGENCY_CONTACT_RELATIONSHIP_ERROR,
+    QUALIFICATION_ERROR,
     validate_aadhaar,
     validate_mobile,
+    validate_name,
     validate_pan,
 )
 from app.services import employee_service
@@ -29,6 +34,21 @@ MobileForm = Annotated[str, Form(), AfterValidator(validate_mobile)]
 EmergencyMobileForm = Annotated[str, Form(), AfterValidator(validate_mobile)]
 AadhaarForm = Annotated[str, Form(), AfterValidator(validate_aadhaar)]
 PanForm = Annotated[str, Form(), AfterValidator(validate_pan)]
+
+
+def _validate_optional_letters(value: str | None, message: str) -> str | None:
+    if value is None:
+        return None
+    return validate_name(value, message, required=False)
+
+
+EmergencyContactNameForm = Annotated[str, Form(min_length=1, max_length=150), AfterValidator(lambda value: validate_name(value, EMERGENCY_CONTACT_NAME_ERROR))]
+EmergencyRelationshipForm = Annotated[str, Form(min_length=1, max_length=50), AfterValidator(lambda value: validate_name(value, EMERGENCY_CONTACT_RELATIONSHIP_ERROR))]
+BankNameForm = Annotated[str, Form(min_length=1, max_length=150), AfterValidator(lambda value: validate_name(value, BANK_NAME_ERROR))]
+QualificationForm = Annotated[str | None, Form(max_length=4000), AfterValidator(lambda value: _validate_optional_letters(value, QUALIFICATION_ERROR))]
+OptionalEmergencyContactNameForm = Annotated[str | None, Form(max_length=150), AfterValidator(lambda value: _validate_optional_letters(value, EMERGENCY_CONTACT_NAME_ERROR))]
+OptionalEmergencyRelationshipForm = Annotated[str | None, Form(max_length=50), AfterValidator(lambda value: _validate_optional_letters(value, EMERGENCY_CONTACT_RELATIONSHIP_ERROR))]
+OptionalBankNameForm = Annotated[str | None, Form(max_length=150), AfterValidator(lambda value: _validate_optional_letters(value, BANK_NAME_ERROR))]
 
 
 @employee_router.get("/form", response_model=ApiResponse[dict])
@@ -48,17 +68,17 @@ async def submit_employee_form(
     mobile_number: MobileForm,
     aadhaar_number: AadhaarForm,
     pan_number: PanForm,
-    emergency_contact_name: Annotated[str, Form(min_length=1, max_length=150)],
+    emergency_contact_name: EmergencyContactNameForm,
     emergency_contact_phone: EmergencyMobileForm,
-    emergency_contact_relationship: Annotated[str, Form(min_length=1, max_length=50)],
-    bank_name: Annotated[str, Form(min_length=1, max_length=150)],
+    emergency_contact_relationship: EmergencyRelationshipForm,
+    bank_name: BankNameForm,
     account_number: Annotated[str, Form(min_length=4, max_length=50)],
     ifsc_code: Annotated[str, Form(min_length=11, max_length=11)],
     identity_proof: Annotated[UploadFile, File()],
     cancelled_cheque: Annotated[UploadFile, File()],
     uan_number: Annotated[str | None, Form(max_length=12)] = None,
     passport_number: Annotated[str | None, Form(max_length=30)] = None,
-    qualification: Annotated[str | None, Form(max_length=4000)] = None,
+    qualification: QualificationForm = None,
     skills: Annotated[str | None, Form(max_length=4000)] = None,
     languages: Annotated[str | None, Form(max_length=1000)] = None,
 ):
@@ -123,14 +143,14 @@ async def save_onboarding_draft(
     aadhaar_number: Annotated[str | None, Form(max_length=12)] = None,
     pan_number: Annotated[str | None, Form(max_length=10)] = None,
     passport_number: Annotated[str | None, Form(max_length=30)] = None,
-    emergency_contact_name: Annotated[str | None, Form(max_length=150)] = None,
+    emergency_contact_name: OptionalEmergencyContactNameForm = None,
     emergency_contact_phone: Annotated[str | None, Form(max_length=25)] = None,
-    emergency_contact_relationship: Annotated[str | None, Form(max_length=50)] = None,
-    bank_name: Annotated[str | None, Form(max_length=150)] = None,
+    emergency_contact_relationship: OptionalEmergencyRelationshipForm = None,
+    bank_name: OptionalBankNameForm = None,
     account_number: Annotated[str | None, Form(max_length=35)] = None,
     ifsc_code: Annotated[str | None, Form(max_length=11)] = None,
     uan_number: Annotated[str | None, Form(max_length=12)] = None,
-    qualification: Annotated[str | None, Form(max_length=4000)] = None,
+    qualification: QualificationForm = None,
     languages: Annotated[str | None, Form()] = None,
     identity_proof: UploadFile | None = File(default=None),
     cancelled_cheque: UploadFile | None = File(default=None),
@@ -187,17 +207,17 @@ async def submit_onboarding(
     mobile_number: Annotated[str | None, Form(max_length=25)] = None,
     aadhaar_number: Annotated[str | None, Form(max_length=12)] = None,
     pan_number: Annotated[str | None, Form(max_length=10)] = None,
-    emergency_contact_name: Annotated[str | None, Form(max_length=150)] = None,
+    emergency_contact_name: OptionalEmergencyContactNameForm = None,
     emergency_contact_phone: Annotated[str | None, Form(max_length=25)] = None,
-    emergency_contact_relationship: Annotated[str | None, Form(max_length=50)] = None,
-    bank_name: Annotated[str | None, Form(max_length=150)] = None,
+    emergency_contact_relationship: OptionalEmergencyRelationshipForm = None,
+    bank_name: OptionalBankNameForm = None,
     account_number: Annotated[str | None, Form(max_length=50)] = None,
     ifsc_code: Annotated[str | None, Form(max_length=11)] = None,
     identity_proof: UploadFile | None = File(default=None),
     cancelled_cheque: UploadFile | None = File(default=None),
     uan_number: Annotated[str | None, Form(max_length=12)] = None,
     passport_number: Annotated[str | None, Form(max_length=30)] = None,
-    qualification: Annotated[str | None, Form(max_length=4000)] = None,
+    qualification: QualificationForm = None,
     languages: Annotated[str, Form()] = "[]",
 ):
     settings = get_settings()

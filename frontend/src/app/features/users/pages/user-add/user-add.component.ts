@@ -78,11 +78,11 @@ export class UserAddComponent {
   readonly fieldErrors = signal<Record<string, string>>({});
 
   private readonly messages: Record<string, string> = {
-    first_name: 'First name must contain only letters and spaces.',
-    middle_name: 'Middle name must contain only letters and spaces.',
-    last_name: 'Last name must contain only letters and spaces.',
+    first_name: 'First name must contain 1 to 20 letters and spaces only.',
+    middle_name: 'Middle name must contain no more than 20 letters and spaces only.',
+    last_name: 'Last name must contain 1 to 20 letters and spaces only.',
     designation: 'Designation must contain only letters and spaces.',
-    location: 'Please enter a valid location.',
+    location: 'Location must contain only letters and spaces.',
     company_email: 'Please enter a valid company email address.',
     personal_email: 'Please enter a valid personal email address.',
     department_id: 'Please select an active department.',
@@ -166,13 +166,25 @@ export class UserAddComponent {
       end_date: this.endDate.set,
     };
     const hadError = !!this.fieldErrors()[field];
-    setters[field]?.(value);
-    this.fieldErrors.update((errors) => {
-      const next = { ...errors };
-      delete next[field];
-      return next;
-    });
-    if (hadError) this.validateField(field);
+    const nameFields = ['first_name', 'middle_name', 'last_name'];
+    const textFields = [...nameFields, 'designation', 'location'];
+    const normalized = textFields.includes(field)
+      ? value.replace(/[^\p{L} ]/gu, '').slice(0, nameFields.includes(field) ? 20 : 150)
+      : value;
+    setters[field]?.(normalized);
+    if (normalized !== value) {
+      this.fieldErrors.update((errors) => ({
+        ...errors,
+        [field]: this.messages[field],
+      }));
+    } else {
+      this.fieldErrors.update((errors) => {
+        const next = { ...errors };
+        delete next[field];
+        return next;
+      });
+      if (hadError) this.validateField(field);
+    }
   }
 
   validateSelection(field: 'department_id' | 'role_id' | 'entity_id'): void {
@@ -206,10 +218,12 @@ export class UserAddComponent {
       error = field === 'first_name' ? 'First name is required.' : `${field.replace('_', ' ')} is required.`;
     } else if (field === 'middle_name' && !value) {
       error = null;
-    } else if (['first_name', 'middle_name', 'last_name', 'designation'].includes(field)
-      && value && [...value].some((char) => !(char === ' ' || /\p{L}/u.test(char)))) {
+    } else if (['first_name', 'last_name'].includes(field) && value.length > 20) {
       error = this.messages[field];
-    } else if (field === 'location' && value && !/^[\p{L}\p{N}\s,.-]+$/u.test(value)) {
+    } else if (field === 'middle_name' && value.length > 20) {
+      error = this.messages[field];
+    } else if (['first_name', 'middle_name', 'last_name', 'designation', 'location'].includes(field)
+      && value && !/^[\p{L} ]+$/u.test(value)) {
       error = this.messages[field];
     } else if (field === 'personal_email' && !value) {
       error = 'Personal email is required.';
@@ -263,8 +277,7 @@ export class UserAddComponent {
     this.fieldErrors.set(errors);
     const firstError = Object.keys(errors).find((key) => errors[key]);
     if (firstError) {
-      document.getElementById(firstError)?.focus();
-      document.getElementById(firstError)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      this.focusInvalidField(firstError);
       return;
     }
 
@@ -333,6 +346,15 @@ export class UserAddComponent {
         }
       }
     });
+  }
+
+  private focusInvalidField(field: string): void {
+    const element = document.getElementById(field);
+    const focusTarget = element?.matches('app-dropdown')
+      ? element.querySelector<HTMLElement>('.dropdown-trigger-btn')
+      : element;
+    focusTarget?.focus();
+    element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   private toIso(value: string): string {

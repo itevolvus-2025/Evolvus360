@@ -56,7 +56,8 @@ def _temp_password() -> str:
         secrets.choice(string.digits),
         secrets.choice("!@#$%*-_"),
     ]
-    chars.extend(secrets.choice(alphabet) for _ in range(28))
+    # Eight characters total: one from each required class, plus four random.
+    chars.extend(secrets.choice(alphabet) for _ in range(4))
     secrets.SystemRandom().shuffle(chars)
     return "".join(chars)
 
@@ -78,10 +79,11 @@ def _queue_approval_email(
         db,
         entity_type="EMPLOYEE_APPROVAL",
         entity_id=employee.id,
-        recipient=employee.personal_email or employee.company_email,
+        recipient=employee.personal_email,
         template_key="EMPLOYEE_PROFILE_APPROVED",
         variables={
             "employee_name": f"{employee.first_name} {employee.last_name}".strip(),
+            # Kept for already-deployed templates until the email service is reseeded.
             "company_name": employee.entity_name or "Evolvus 360",
             "employee_email": user.email,
             "temporary_password": password,
@@ -149,10 +151,42 @@ def list_pending(
     query = apply_employee_scope(db, actor.id, query)
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = db.scalars(
-        query.order_by(EmployeeEmploymentDetails.updated_at.desc())
+        query.options(joinedload(EmployeeEmploymentDetails.user))
+        .order_by(EmployeeEmploymentDetails.updated_at.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
+    employee_ids = [row.id for row in rows]
+    employees_by_id = {row.id: row for row in rows}
+    credential_emails = (
+        db.scalars(
+            select(EmailDispatchOutbox)
+            .where(
+                EmailDispatchOutbox.entity_type == "EMPLOYEE_APPROVAL",
+                EmailDispatchOutbox.entity_id.in_(employee_ids),
+            )
+            .order_by(EmailDispatchOutbox.created_at.desc())
+        ).all()
+        if employee_ids
+        else []
+    )
+    email_counts: dict[UUID, int] = {}
+    latest_email_status: dict[UUID, str] = {}
+    latest_email_error: dict[UUID, str | None] = {}
+    latest_email_recipient_matches: dict[UUID, bool] = {}
+    for email in credential_emails:
+        email_counts[email.entity_id] = email_counts.get(email.entity_id, 0) + 1
+        latest_email_status.setdefault(email.entity_id, email.status)
+        latest_email_error.setdefault(email.entity_id, email.last_error)
+        employee = employees_by_id.get(email.entity_id)
+        latest_email_recipient_matches.setdefault(
+            email.entity_id,
+            bool(
+                employee
+                and employee.personal_email
+                and email.recipient_email.casefold() == employee.personal_email.casefold()
+            ),
+        )
     return {
         "items": [
             {
@@ -164,6 +198,21 @@ def list_pending(
                 "designation": row.designation,
                 "onboarding_status": row.onboarding_status,
                 "submitted_at": row.invitation.submitted_at if row.invitation else None,
+                "credential_email_status": latest_email_status.get(row.id),
+                "credential_email_error": latest_email_error.get(row.id),
+                "credential_email_recipient_matches": latest_email_recipient_matches.get(row.id, False),
+                "temporary_password_unused": bool(
+                    row.user
+                    and row.user.must_change_password
+                    and row.user.temporary_password_used_at is None
+                ),
+                "can_resend_credentials": bool(
+                    row.onboarding_status == "APPROVED"
+                    and row.user
+                    and row.user.must_change_password
+                    and row.user.temporary_password_used_at is None
+                    and email_counts.get(row.id, 0) < 2
+                ),
             }
             for row in rows
         ],
@@ -615,14 +664,13 @@ def retry_email(db: Session, actor: User, employee_id: UUID, event: str) -> dict
             EmployeeEmploymentDetails.deleted_at.is_(None),
         )
     )
-    if (
-        employee is None
-        or not employee.personal_email
-        or row.recipient_email.casefold() != employee.personal_email.casefold()
-    ):
+    expected_recipient = (
+        employee.personal_email if employee else None
+    )
+    if employee is None or not expected_recipient or row.recipient_email.casefold() != expected_recipient.casefold():
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Email retry requires the current personal email as recipient",
+            "Email retry requires the employee's current recipient address",
         )
     sent = email_dispatch.retry(row.id, entity_type=entity_type, entity_id=employee_id)
     return {"email_dispatch_status": "DISPATCHED" if sent else "FAILED"}
@@ -651,6 +699,30 @@ def regenerate_credentials(db: Session, actor: User, employee_id: UUID) -> dict:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
                 "Company email is required before login credentials can be issued",
+            )
+        if not employee.personal_email:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Personal email is required to deliver login credentials",
+            )
+        if (
+            not employee.user.must_change_password
+            or employee.user.temporary_password_used_at is not None
+        ):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Credentials cannot be resent because the temporary password has already been used",
+            )
+        resend_count = db.scalar(
+            select(func.count(EmailDispatchOutbox.id)).where(
+                EmailDispatchOutbox.entity_type == "EMPLOYEE_APPROVAL",
+                EmailDispatchOutbox.entity_id == employee.id,
+            )
+        ) or 0
+        if resend_count >= 2:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "The one allowed credential resend has already been used",
             )
         password = _temp_password()
         row = _queue_approval_email(db, employee, password)

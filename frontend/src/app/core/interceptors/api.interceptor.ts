@@ -34,7 +34,7 @@ export const apiInterceptor: HttpInterceptorFn = (request, next) => {
         error instanceof HttpErrorResponse &&
         error.status === 401 &&
         !isInvitationRequest &&
-        !['/auth/login', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password']
+        !['/auth/login', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password', '/auth/change-temporary-password']
           .some((path) => request.url.includes(path))
       ) {
         console.warn(

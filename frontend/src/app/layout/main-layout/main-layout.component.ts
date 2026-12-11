@@ -505,6 +505,16 @@ export class MainLayoutComponent implements OnInit {
   });
   readonly activePageSubtitle = computed(() => this.pageState().subtitle ?? '');
   readonly actionType = computed(() => this.pageState().actionType);
+  readonly isApprovedApprovalReview = computed(() => {
+    const component = this.activeChildComponent();
+    return typeof component?.isApprovedRequest === 'function' && component.isApprovedRequest();
+  });
+  readonly approvalCredentialAction = computed(() => {
+    const component = this.activeChildComponent();
+    return typeof component?.currentCredentialAction === 'function'
+      ? component.currentCredentialAction()
+      : null;
+  });
   readonly actionLabel = computed(() => this.pageState().actionLabel ?? '');
   readonly actionRoute = computed(() => this.pageState().actionRoute ?? '');
 
@@ -578,6 +588,13 @@ export class MainLayoutComponent implements OnInit {
     const comp = this.activeChildComponent();
     if (comp && typeof comp.rejectReviewed === 'function') {
       comp.rejectReviewed();
+    }
+  }
+
+  triggerApprovalCredentialAction(): void {
+    const component = this.activeChildComponent();
+    if (typeof component?.resendOrRetryCurrentCredentials === 'function') {
+      component.resendOrRetryCurrentCredentials();
     }
   }
 

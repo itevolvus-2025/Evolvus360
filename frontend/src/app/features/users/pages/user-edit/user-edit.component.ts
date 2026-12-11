@@ -67,6 +67,7 @@ export class UserEditComponent implements OnInit {
   readonly firstName = signal('');
   readonly middleName = signal('');
   readonly lastName = signal('');
+  readonly personFieldErrors = signal<Record<string, string>>({});
 
   // 02 Department & Role Assignment
   readonly department = signal('');
@@ -97,6 +98,40 @@ export class UserEditComponent implements OnInit {
       this.profile() === 'Submitted'
     );
   });
+
+  updatePersonField(
+    field: 'firstName' | 'middleName' | 'lastName' | 'designation' | 'location',
+    value: string,
+  ): void {
+    const isName = ['firstName', 'middleName', 'lastName'].includes(field);
+    const normalized = value
+      .replace(/[^\p{L} ]/gu, '')
+      .slice(0, isName ? 20 : 150);
+    this[field].set(normalized);
+    if (normalized !== value) {
+      this.personFieldErrors.update((errors) => ({
+        ...errors,
+        [field]: isName
+          ? 'Names allow letters and spaces only, with a maximum of 20 characters.'
+          : 'Letters and spaces only; numbers and punctuation were removed.',
+      }));
+    } else {
+      this.personFieldErrors.update((errors) => ({ ...errors, [field]: '' }));
+    }
+  }
+
+  validatePersonField(field: 'firstName' | 'middleName' | 'lastName' | 'designation' | 'location'): void {
+    const value = this[field]().trim();
+    const isName = ['firstName', 'middleName', 'lastName'].includes(field);
+    const required = field === 'firstName' || field === 'lastName' || field === 'designation' || field === 'location';
+    const message = isName
+      ? 'Names allow letters and spaces only, with a maximum of 20 characters.'
+      : 'Letters and spaces only; numbers and punctuation are not allowed.';
+    const error = (required && !value) || (isName && value.length > 20) || (value && !/^[\p{L} ]+$/u.test(value))
+      ? message
+      : '';
+    this.personFieldErrors.update((errors) => ({ ...errors, [field]: error }));
+  }
 
   readonly deactivateTooltip = computed(() => {
     if (this.status() === 'Inactive') {
@@ -342,6 +377,17 @@ export class UserEditComponent implements OnInit {
     const joiningDate = this.joiningDate().trim();
     const startDate = this.startDate().trim();
     const endDate = this.endDate().trim();
+
+    const invalidName = [firstName, this.middleName().trim(), lastName]
+      .some((value) => value.length > 20 || (value !== '' && !/^[\p{L} ]+$/u.test(value)));
+    if (invalidName) {
+      this.notification.show('First, middle, and last names may contain only letters and spaces, up to 20 characters.', 'error');
+      return;
+    }
+    if (![designation, this.location().trim()].every((value) => !value || /^[\p{L} ]+$/u.test(value))) {
+      this.notification.show('Designation and location may contain only letters and spaces.', 'error');
+      return;
+    }
 
     if (!firstName) {
       this.notification.show('First name is mandatory', 'error');

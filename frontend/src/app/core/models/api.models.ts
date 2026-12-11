@@ -41,6 +41,7 @@ export interface TokenResponse {
   user: AuthUserDto;
   menus: AuthMenuDto[];
   permissions: string[];
+  password_change_required?: boolean;
 }
 
 export interface PermissionDto {
@@ -151,4 +152,9 @@ export interface EmployeeApprovalRecord {
   onboarding_status: string;
   submitted_at: string | null;
   email_dispatch_status?: string;
+  credential_email_status?: 'PENDING' | 'DISPATCHED' | 'FAILED';
+  credential_email_error?: string | null;
+  credential_email_recipient_matches?: boolean;
+  temporary_password_unused?: boolean;
+  can_resend_credentials?: boolean;
 }

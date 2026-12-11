@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 def send_email(
     *, template_key: str, recipient: str, variables: dict, idempotency_key: str
-) -> bool:
+) -> tuple[bool, str | None]:
     settings = get_settings()
     api_key = (
         settings.email_service_api_key.get_secret_value()
@@ -38,7 +38,7 @@ def send_email(
             )
         response.raise_for_status()
         payload = response.json().get("data") or {}
-        return payload.get("status") == "SENT"
+        return payload.get("status") == "SENT", payload.get("error_code")
     except (httpx.HTTPError, ValueError) as exc:
         logger.warning(
             "Central email service request failed",

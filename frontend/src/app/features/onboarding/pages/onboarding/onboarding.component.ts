@@ -281,14 +281,36 @@ export class OnboardingComponent implements OnInit {
       normalizedValue = value.trim().replace(/^\+\s*91[\s()-]*/, '').replace(/\D/g, '').slice(0, 10);
     } else if (field === 'uan_number') {
       normalizedValue = value.replace(/\D/g, '').slice(0, 12);
+    } else if (field === 'account_number' || field === 'aadhaar_number') {
+      normalizedValue = value.replace(/\D/g, '').slice(0, 12);
+    } else if (field === 'pan_number') {
+      normalizedValue = value.replace(/[^a-z\d]/gi, '').slice(0, 10).toUpperCase();
+    } else if (field === 'ifsc_code') {
+      normalizedValue = value.replace(/[^a-z\d]/gi, '').slice(0, 11).toUpperCase();
+    } else if (['emergency_contact_name', 'emergency_contact_relationship', 'bank_name', 'qualification'].includes(field)) {
+      normalizedValue = value.replace(/[^\p{L} ]/gu, '').slice(0, field === 'qualification' ? 4000 : 150);
     }
     setters[field]?.(field === 'pan_number' || field === 'ifsc_code' ? normalizedValue.toUpperCase() : normalizedValue);
-    this.fieldErrors.update((errors) => {
-      const next = { ...errors };
-      delete next[field];
-      return next;
-    });
-    if (hadError) this.validateField(field);
+    const lettersOnlyFields = ['emergency_contact_name', 'emergency_contact_relationship', 'bank_name', 'qualification'];
+    if (lettersOnlyFields.includes(field) && normalizedValue !== value) {
+      const labels: Record<string, string> = {
+        emergency_contact_name: 'Contact name',
+        emergency_contact_relationship: 'Relationship',
+        bank_name: 'Bank name',
+        qualification: 'Qualification',
+      };
+      this.fieldErrors.update((errors) => ({
+        ...errors,
+        [field]: `${labels[field]} accepts letters and spaces only. Invalid characters were removed.`,
+      }));
+    } else {
+      this.fieldErrors.update((errors) => {
+        const next = { ...errors };
+        delete next[field];
+        return next;
+      });
+      if (hadError) this.validateField(field);
+    }
   }
 
   validateField(field: string): string | null {
@@ -304,7 +326,7 @@ export class OnboardingComponent implements OnInit {
       ifsc_code: 'IFSC code is required.', identity_proof: 'Identity proof is required.',
       cancelled_cheque: 'Cancelled cheque is required.',
       uan_number: 'UAN must be exactly 12 digits.',
-      qualification: 'Qualification may contain letters, numbers and spaces only.',
+      qualification: 'Qualification may contain letters and spaces only.',
     };
     const values: Record<string, string> = {
       mobile_number: this.mobileNumber(), aadhaar_number: this.aadhaarNumber(), pan_number: this.panNumber(),
@@ -323,14 +345,14 @@ export class OnboardingComponent implements OnInit {
     else if (field === 'aadhaar_number' && !/^\d{12}$/.test(value)) error = required[field];
     else if (field === 'aadhaar_number' && !isValidAadhaar(value)) error = 'Invalid Aadhaar number. Please check the entered number.';
     else if (field === 'pan_number' && !isValidPan(value)) error = required[field];
-    else if (field === 'emergency_contact_name' && value && !/^[\p{L} .'-]+$/u.test(value)) error = 'Use letters, spaces, apostrophes, hyphens or periods only.';
-    else if (field === 'emergency_contact_relationship' && value && !/^[\p{L} .'-]+$/u.test(value)) error = 'Use letters, spaces, apostrophes, hyphens or periods only.';
+    else if (field === 'emergency_contact_name' && value && !/^[\p{L} ]+$/u.test(value)) error = 'Use letters and spaces only.';
+    else if (field === 'emergency_contact_relationship' && value && !/^[\p{L} ]+$/u.test(value)) error = 'Use letters and spaces only.';
     else if (field === 'emergency_contact_phone' && !isValidIndianMobile(value)) error = required[field];
-    else if (field === 'bank_name' && value && !/^[\p{L}\p{N} &().,'/-]+$/u.test(value)) error = 'Use letters, numbers, spaces or common punctuation only.';
-    else if (field === 'account_number' && value && !/^[A-Za-z0-9]{6,35}$/.test(value.replace(/\s/g, ''))) error = 'Account number must contain 6 to 35 letters or digits.';
+    else if (field === 'bank_name' && value && !/^[\p{L} ]+$/u.test(value)) error = 'Bank name may contain letters and spaces only.';
+    else if (field === 'account_number' && value && !/^\d{6,12}$/.test(value)) error = 'Account number must contain 6 to 12 digits.';
     else if (field === 'ifsc_code' && value && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(value)) error = 'Enter a valid 11-character IFSC code.';
     else if (field === 'uan_number' && value && !/^\d{12}$/.test(value)) error = required[field];
-    else if (field === 'qualification' && value && !/^[\p{L}\p{N}\s]*$/u.test(value)) error = required[field];
+    else if (field === 'qualification' && value && !/^[\p{L}\s]*$/u.test(value)) error = required[field];
     else if (required[field] && !value && !['identity_proof', 'cancelled_cheque', 'qualification'].includes(field)) error = required[field];
     else if (field === 'date_of_birth') {
       if (!value) {
@@ -368,8 +390,12 @@ export class OnboardingComponent implements OnInit {
     for (const field of fields) this.validateField(field);
     const first = fields.find((field) => this.fieldErrors()[field]);
     if (!first) return true;
-    document.getElementById(first)?.focus();
-    document.getElementById(first)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const element = document.getElementById(first);
+    const focusTarget = element?.matches('app-dropdown')
+      ? element.querySelector<HTMLElement>('.dropdown-trigger-btn')
+      : element;
+    focusTarget?.focus();
+    element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return false;
   }
 

@@ -60,6 +60,7 @@ def send(
             {
                 "email_id": str(result.id),
                 "status": result.status,
+                "error_code": result.error_message,
                 "idempotent_replay": replay,
             },
             code,

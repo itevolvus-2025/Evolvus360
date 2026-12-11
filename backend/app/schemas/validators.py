@@ -18,6 +18,10 @@ DESIGNATION_ERROR = (
 LOCATION_ERROR = (
     "Location must contain only letters and spaces."
 )
+EMERGENCY_CONTACT_NAME_ERROR = "Contact name must contain only letters and spaces."
+EMERGENCY_CONTACT_RELATIONSHIP_ERROR = "Relationship must contain only letters and spaces."
+BANK_NAME_ERROR = "Bank name must contain only letters and spaces."
+QUALIFICATION_ERROR = "Qualification must contain only letters and spaces."
 MOBILE_ERROR = "Mobile number must be exactly 10 digits."
 UAN_ERROR = "UAN must be exactly 12 digits."
 AADHAAR_LENGTH_ERROR = "Aadhaar number must contain exactly 12 digits."

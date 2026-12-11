@@ -23,6 +23,7 @@ export class ResetPasswordComponent implements OnInit {
 
   readonly token = signal('');
   readonly email = signal('');
+  readonly isTemporaryPasswordChange = signal(false);
   readonly passwordVisible = signal(false);
   readonly confirmPasswordVisible = signal(false);
 
@@ -36,6 +37,7 @@ export class ResetPasswordComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.isTemporaryPasswordChange.set(this.route.snapshot.data['temporaryPasswordChange'] === true);
     this.route.queryParams.subscribe((params) => {
       if (params['token']) {
         this.token.set(params['token']);
@@ -98,7 +100,7 @@ export class ResetPasswordComponent implements OnInit {
   }
 
   submit(): void {
-    if (!this.token()) {
+    if (!this.isTemporaryPasswordChange() && !this.token()) {
       this.errorMessage.set('Invalid or missing password reset token. Please request a new link.');
       return;
     }
@@ -114,20 +116,25 @@ export class ResetPasswordComponent implements OnInit {
 
     const { newPassword, confirmPassword } = this.form.getRawValue();
 
-    this.auth
-      .resetPassword({
+    const request$ = this.isTemporaryPasswordChange()
+      ? this.auth.changeTemporaryPassword({ new_password: newPassword, confirm_password: confirmPassword })
+      : this.auth.resetPassword({
         token: this.token(),
         email: this.email() || undefined,
         new_password: newPassword,
         confirm_password: confirmPassword,
-      })
-      .subscribe({
+      });
+    request$.subscribe({
         next: (result) => {
           this.isLoading.set(false);
           if (result.success) {
             const msg = result.message || 'Password updated successfully! Redirecting to login...';
             this.successMessage.set(msg);
             this.notification.show(msg, 'success');
+            if (this.isTemporaryPasswordChange()) {
+              this.auth.logout();
+              return;
+            }
             setTimeout(() => {
               void this.router.navigateByUrl('/auth/login');
             }, 2500);

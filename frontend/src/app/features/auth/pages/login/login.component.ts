@@ -31,6 +31,7 @@ export class LoginComponent {
   readonly isLoading = signal(false);
   readonly error = signal('');
   readonly passwordVisible = signal(false);
+  readonly isRedirectingToPasswordChange = signal(false);
 
   togglePasswordVisibility(): void {
     this.passwordVisible.update((visible) => !visible);
@@ -78,6 +79,13 @@ export class LoginComponent {
       next: (result) => {
         this.isLoading.set(false);
         if (result.success) {
+          if (result.passwordChangeRequired) {
+            this.isRedirectingToPasswordChange.set(true);
+            setTimeout(() => {
+              void this.router.navigateByUrl('/auth/change-temporary-password');
+            }, 4000);
+            return;
+          }
           this.notification.show('Signed in successfully!', 'success');
           const targetRoute = this.auth.getDefaultRoute();
           void this.router.navigateByUrl(targetRoute);

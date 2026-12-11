@@ -394,6 +394,13 @@
     justify-content: flex-end;
     gap: 10px;
 
+    .credential-delivery-status {
+      margin-right: auto;
+      color: #64748b;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
     .btn-resend-mail-hub {
       display: inline-flex;
       align-items: center;

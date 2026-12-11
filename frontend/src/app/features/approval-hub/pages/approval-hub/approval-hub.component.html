@@ -462,10 +462,33 @@
 
       <!-- Bottom Right: Resend Mail (if Rejected or Pending) & View Request Action Button -->
       <div class="request-actions-row">
+        @if (item.type === 'EMPLOYEE ONBOARDING' && item.status === 'Authorized') {
+          <span class="credential-delivery-status" [title]="item.credentialEmailError || ''">
+            Credential email: {{ item.credentialEmailStatus || 'No send record' }}
+            @if (item.credentialEmailError) { ({{ item.credentialEmailError }}) }
+          </span>
+        }
         @if (item.type === 'LEAVES & TIME-OFF' && item.status === 'Pending') {
           <button type="button" class="btn-view-request" (click)="approvalService.authorize(item.id)">Approve Leave</button>
           <button type="button" class="btn-resend-mail-hub" (click)="approvalService.reject(item.id, 'Rejected by approver')">Reject</button>
         } @else if (item.type !== 'LEAVES & TIME-OFF') {
+        @if (item.status === 'Authorized' && approvalService.canManageCredentials() && item.temporaryPasswordUnused && item.credentialEmailStatus === 'FAILED' && item.credentialEmailRecipientMatches) {
+          <button type="button" class="btn-resend-mail-hub"
+            (click)="retryEmail(item.id, 'approval')"
+            [disabled]="approvalService.retryingEmailIds().has(item.id + ':approval')"
+            title="Retry delivery of the existing temporary credentials">
+            <app-icon name="tray-arrow-up" [size]="14" color="#2563EB" />
+            <span>{{ approvalService.retryingEmailIds().has(item.id + ':approval') ? 'Retrying...' : 'Retry Credentials Email' }}</span>
+          </button>
+        } @else if (item.status === 'Authorized' && approvalService.canManageCredentials() && item.canResendCredentials) {
+          <button type="button" class="btn-resend-mail-hub"
+            (click)="resendCredentials(item.id)"
+            [disabled]="approvalService.retryingEmailIds().has(item.id + ':credentials')"
+            title="Send a replacement temporary password. Available once while the current one is unused.">
+            <app-icon name="tray-arrow-up" [size]="14" color="#2563EB" />
+            <span>{{ approvalService.retryingEmailIds().has(item.id + ':credentials') ? 'Sending...' : 'Resend Credentials' }}</span>
+          </button>
+        }
         @if (item.status === 'Rejected' || item.status === 'Pending') {
           <button type="button" class="btn-resend-mail-hub" (click)="sendInvitation(item)"
             title="Resend onboarding invitation email to candidate">

@@ -176,7 +176,7 @@ PROFILE_APPROVED_HTML = _layout(
     _h1("Your Evolvus 360 employee account is approved!")
     + _p("Hello $employee_name,")
     + _p(
-        "Your onboarding is approved and your employee account is "
+        "Your profile has been approved and your Evolvus 360 account is "
         "ready. Use the credentials below to sign in and set your "
         "permanent password."
     )
@@ -369,7 +369,7 @@ DEFAULT_TEMPLATES = (
         "Hello $employee_name,\n\n"
         "We are pleased to inform you that your onboarding request "
         "has been successfully approved by the HR team.\n\n"
-        "Your employee account at $company_name is now active.\n\n"
+        "Your Evolvus 360 employee account is now active.\n\n"
         "Login Details:\n"
         "Login ID: $employee_email\n"
         "Temporary Password: $temporary_password\n"
@@ -385,7 +385,6 @@ DEFAULT_TEMPLATES = (
     "description": "Employee account approval notification with login credentials.",
     "required_variables": [
     "employee_name",
-    "company_name",
     "employee_email",
     "temporary_password",
     "login_url",

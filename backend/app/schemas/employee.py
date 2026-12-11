@@ -34,10 +34,10 @@ class RoleItem(BaseModel):
 class EmployeeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    first_name: str = Field(max_length=100)
+    first_name: str = Field(min_length=1, max_length=20)
     biometric_employee_code: str | None = Field(default=None, max_length=100)
-    middle_name: str | None = Field(default=None, max_length=100)
-    last_name: str = Field(max_length=100)
+    middle_name: str | None = Field(default=None, max_length=20)
+    last_name: str = Field(min_length=1, max_length=20)
     department_id: UUID
     user_type_id: UUID | None = None
     role_id: UUID | None = None
@@ -104,10 +104,10 @@ class EmployeeCreate(BaseModel):
 class EmployeeUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    first_name: str | None = Field(default=None, min_length=1, max_length=20)
     biometric_employee_code: str | None = Field(default=None, max_length=100)
-    middle_name: str | None = Field(default=None, max_length=100)
-    last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    middle_name: str | None = Field(default=None, max_length=20)
+    last_name: str | None = Field(default=None, min_length=1, max_length=20)
     department_id: UUID | None = None
     user_type_id: UUID | None = None
     role_id: UUID | None = None
@@ -150,6 +150,31 @@ class EmployeeUpdate(BaseModel):
     hobbies: str | None = Field(default=None, max_length=4000)
     languages: list[str] | None = Field(default=None, max_length=50)
     languages_read_and_written: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("first_name")
+    @classmethod
+    def validate_updated_first_name(cls, value: str | None) -> str | None:
+        return validate_name(value, FIRST_NAME_ERROR) if value is not None else None
+
+    @field_validator("middle_name")
+    @classmethod
+    def validate_updated_middle_name(cls, value: str | None) -> str | None:
+        return validate_name(value or "", MIDDLE_NAME_ERROR, required=False) or None
+
+    @field_validator("last_name")
+    @classmethod
+    def validate_updated_last_name(cls, value: str | None) -> str | None:
+        return validate_name(value, LAST_NAME_ERROR) if value is not None else None
+
+    @field_validator("designation")
+    @classmethod
+    def validate_updated_designation(cls, value: str | None) -> str | None:
+        return validate_name(value, DESIGNATION_ERROR) if value is not None else None
+
+    @field_validator("location")
+    @classmethod
+    def validate_updated_location(cls, value: str | None) -> str | None:
+        return validate_name(value, LOCATION_ERROR) if value is not None else None
 
     @field_validator("mobile_number", "emergency_contact_phone")
     @classmethod

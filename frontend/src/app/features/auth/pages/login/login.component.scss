@@ -3,6 +3,47 @@
   width: 100%;
 }
 
+.first-login-redirect-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(3px);
+}
+
+.first-login-redirect-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: min(100%, 390px);
+  padding: 22px 24px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 20px 55px rgba(15, 23, 42, 0.2);
+  color: #0f172a;
+
+  strong { font-size: 15px; }
+  p { margin: 5px 0 0; color: #64748b; font-size: 13px; }
+}
+
+.first-login-spinner {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border: 3px solid #dbeafe;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: first-login-spin 0.8s linear infinite;
+}
+
+@keyframes first-login-spin {
+  to { transform: rotate(360deg); }
+}
+
 .login-wrapper {
   display: flex;
   flex-direction: column;

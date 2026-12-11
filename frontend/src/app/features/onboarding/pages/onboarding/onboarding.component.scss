@@ -407,7 +407,7 @@
   // Grids
   .grid-3col {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px;
 
     @media (max-width: 900px) {
@@ -421,7 +421,7 @@
 
   .grid-2col {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
 
     @media (max-width: 768px) {
@@ -433,6 +433,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
   }
 
   .field-label {
@@ -474,6 +475,11 @@
   // Regular Inputs
   .field-input {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: auto;
+    white-space: nowrap;
     background: #ffffff;
     border: 1px solid #cbd5e1;
     border-radius: 8px;
@@ -523,6 +529,14 @@
     border: 1px dashed #cbd5e1;
     border-radius: 8px;
     padding: 8px 12px;
+    min-width: 0;
+    overflow: hidden;
+
+    &.field-invalid {
+      border-color: #dc2626;
+      background: #fef2f2;
+      box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.08);
+    }
 
     .btn-choose-file {
       display: inline-block;
@@ -543,6 +557,7 @@
     }
 
     .file-status-wrap {
+      min-width: 0;
       display: flex;
       flex-direction: column;
       gap: 2px;
@@ -654,6 +669,12 @@
 }
 .field-invalid {
   border-color: #dc2626 !important;
+}
+
+.field-hint {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.35;
 }
 
 .validation-error {

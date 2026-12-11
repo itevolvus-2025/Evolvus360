@@ -245,12 +245,20 @@
         <!-- Subpage: Approval Review -->
         @if (actionType() === 'approval-review') {
           <div class="topbar-subpage-actions">
-            <button type="button" class="btn-topbar-reject" (click)="triggerApprovalReject()">
-              Reject Request
-            </button>
-            <button type="button" class="btn-topbar-approve" (click)="triggerApprovalApprove()">
-              Approve Request
-            </button>
+            @if (isApprovedApprovalReview()) {
+              @if (approvalCredentialAction(); as credentialAction) {
+                <button type="button" class="btn-topbar-save" (click)="triggerApprovalCredentialAction()">
+                  {{ credentialAction === 'retry' ? 'Retry Credentials Email' : 'Resend Credentials' }}
+                </button>
+              }
+            } @else {
+              <button type="button" class="btn-topbar-reject" (click)="triggerApprovalReject()">
+                Reject Request
+              </button>
+              <button type="button" class="btn-topbar-approve" (click)="triggerApprovalApprove()">
+                Approve Request
+              </button>
+            }
           </div>
         }
 

@@ -22,6 +22,21 @@ from app.services.authorization_service import (
 bearer_scheme = HTTPBearer(auto_error=False, scheme_name="BearerAuth")
 
 
+def _credential_use_matches(claim_value: object, used_at: datetime) -> bool:
+    """Compare a temporary credential timestamp across DB timezone formats."""
+    if not isinstance(claim_value, str):
+        return False
+    try:
+        claimed_at = datetime.fromisoformat(claim_value)
+    except ValueError:
+        return False
+    if claimed_at.tzinfo is None:
+        claimed_at = claimed_at.replace(tzinfo=UTC)
+    if used_at.tzinfo is None:
+        used_at = used_at.replace(tzinfo=UTC)
+    return claimed_at.astimezone(UTC) == used_at.astimezone(UTC)
+
+
 def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     db: Annotated[Session, Depends(get_db)],
@@ -84,7 +99,9 @@ def get_password_change_user(
         or user.account_status != "ACTIVE"
         or not user.must_change_password
         or user.temporary_password_used_at is None
-        or claims.get("credential_use") != user.temporary_password_used_at.isoformat()
+        or not _credential_use_matches(
+            claims.get("credential_use"), user.temporary_password_used_at
+        )
         or user.temporary_password_expires_at is None
         or user.temporary_password_expires_at <= datetime.now(UTC)
     ):

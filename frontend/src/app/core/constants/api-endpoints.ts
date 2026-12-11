@@ -14,6 +14,7 @@ export const API_ENDPOINTS = {
     logout: `${BASE_URL}/auth/logout`,
     forgotPassword: `${BASE_URL}/auth/forgot-password`,
     resetPassword: `${BASE_URL}/auth/reset-password`,
+    changeTemporaryPassword: `${BASE_URL}/auth/change-temporary-password`,
     me: `${BASE_URL}/auth/me`,
   },
 

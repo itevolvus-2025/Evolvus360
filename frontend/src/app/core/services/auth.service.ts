@@ -17,7 +17,8 @@ export class AuthService {
   private readonly tokenKey = 'access_token';
   private readonly refreshKey = 'refresh_token';
   private readonly expiryKey = 'token_expiry';
-  private readonly sessionStorageKeys = [this.sessionKey, this.tokenKey, this.refreshKey, this.expiryKey];
+  private readonly temporaryPasswordKey = 'password_change_required';
+  private readonly sessionStorageKeys = [this.sessionKey, this.tokenKey, this.refreshKey, this.expiryKey, this.temporaryPasswordKey];
 
   private readonly currentUser = signal<User | null>(this.restore());
   readonly user = this.currentUser.asReadonly();
@@ -42,6 +43,17 @@ export class AuthService {
     const refreshToken = this.getStoredItem(this.refreshKey);
     const accessToken = this.getStoredItem(this.tokenKey);
     const expiryStr = this.getStoredItem(this.expiryKey);
+
+    if (this.getStoredItem(this.temporaryPasswordKey) === 'true') {
+      const expiryTimestamp = Number(expiryStr);
+      if (accessToken && Number.isFinite(expiryTimestamp) && expiryTimestamp > Date.now()) {
+        this.currentUser.set(this.restore());
+        return;
+      }
+      this.clearStoredSession();
+      this.currentUser.set(null);
+      return;
+    }
 
     if (!refreshToken || refreshToken === 'demo-hardcoded-session-token' || !accessToken) {
       this.clearStoredSession();
@@ -186,16 +198,31 @@ export class AuthService {
    * Process and store successful auth token bundle (from login or refresh).
    */
   private handleAuthSuccess(data: TokenResponse): void {
+    if (data.password_change_required) {
+      this.setStoredItem(this.temporaryPasswordKey, 'true');
+    } else {
+      this.getStoredItem(this.temporaryPasswordKey) && this.setStoredItem(this.temporaryPasswordKey, 'false');
+    }
     if (data.access_token) {
       this.setStoredItem(this.tokenKey, data.access_token);
+    }
+    if (data.password_change_required) {
+      this.setStoredItem(this.refreshKey, '');
     }
     if (data.refresh_token) {
       this.setStoredItem(this.refreshKey, data.refresh_token);
     }
-    if (data.expires_in) {
+    if (data.expires_in && !data.password_change_required) {
       const expiryTimestamp = Date.now() + data.expires_in * 1000;
       this.setStoredItem(this.expiryKey, String(expiryTimestamp));
       this.scheduleTokenRefresh(data.expires_in);
+    } else if (data.expires_in) {
+      const expiryTimestamp = Date.now() + data.expires_in * 1000;
+      this.setStoredItem(this.expiryKey, String(expiryTimestamp));
+      if (this.refreshTimer) {
+        clearTimeout(this.refreshTimer);
+        this.refreshTimer = null;
+      }
     }
 
     const authUser = data.user;
@@ -231,7 +258,7 @@ export class AuthService {
   login(
     email: string,
     password: string
-  ): Observable<{ success: boolean; message?: string }> {
+  ): Observable<{ success: boolean; message?: string; passwordChangeRequired?: boolean }> {
     if (!email || password.length < 8) {
       return of({
         success: false,
@@ -251,7 +278,7 @@ export class AuthService {
         map((response) => {
           if (response && response.data) {
             this.handleAuthSuccess(response.data);
-            return { success: true };
+            return { success: true, passwordChangeRequired: response.data.password_change_required === true };
           }
 
           return {
@@ -411,6 +438,15 @@ export class AuthService {
       );
   }
 
+  changeTemporaryPassword(payload: { new_password: string; confirm_password: string }): Observable<{ success: boolean; message: string }> {
+    return this.apiService
+      .post<void>(API_ENDPOINTS.auth.changeTemporaryPassword, payload)
+      .pipe(
+        map((res) => ({ success: true, message: (res as any)?.message || 'Password changed. Please sign in again.' })),
+        catchError((err: Error) => of({ success: false, message: err.message || 'Unable to change the temporary password.' }))
+      );
+  }
+
   getAccessToken(): string | null {
     const token = this.getStoredItem(this.tokenKey);
     return token && token !== 'demo-hardcoded-session-token' ? token : null;
@@ -423,6 +459,10 @@ export class AuthService {
 
   isMockSession(): boolean {
     return this.getStoredItem(this.tokenKey) === 'demo-hardcoded-session-token';
+  }
+
+  isTemporaryPasswordChangeRequired(): boolean {
+    return this.getStoredItem(this.temporaryPasswordKey) === 'true';
   }
 
   getTokenExpiry(): number | null {
@@ -444,7 +484,8 @@ export class AuthService {
   private restore(): User | null {
     try {
       const user = JSON.parse(this.getStoredItem(this.sessionKey) ?? 'null') as User | null;
-      if (!user || !this.getStoredItem(this.tokenKey) || !this.getStoredItem(this.refreshKey)) {
+      const temporaryPasswordChange = this.getStoredItem(this.temporaryPasswordKey) === 'true';
+      if (!user || !this.getStoredItem(this.tokenKey) || (!temporaryPasswordChange && !this.getStoredItem(this.refreshKey))) {
         return null;
       }
       return user;

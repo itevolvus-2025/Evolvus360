@@ -63,14 +63,14 @@ def dispatch(dispatch_id: UUID) -> bool:
                     row.encrypted_payload.encode()
                 )
             )
-            delivered = send_email(
+            delivered, delivery_error = send_email(
                 template_key=row.template_key,
                 recipient=row.recipient_email,
                 variables=variables,
                 idempotency_key=row.idempotency_key,
             )
             row.status = "DISPATCHED" if delivered else "FAILED"
-            row.last_error = None if delivered else "CentralServiceDeliveryFailed"
+            row.last_error = None if delivered else (delivery_error or "EmailDeliveryFailed")[:120]
             if delivered:
                 row.dispatched_at = datetime.now(UTC)
                 row.encrypted_payload = ""

@@ -251,6 +251,7 @@
               [value]="emergencyContactName()"
               (input)="updateField('emergency_contact_name', $any($event.target).value)"
               (blur)="validateField('emergency_contact_name')" required />
+            <small class="field-hint">Letters and spaces only.</small>
             @if (fieldErrors()['emergency_contact_name']) { <small class="validation-error">{{
               fieldErrors()['emergency_contact_name'] }}</small> }
           </div>
@@ -276,6 +277,7 @@
               placeholder="e.g. Spouse / Parent / Sibling" [value]="emergencyContactRelationship()"
               (input)="updateField('emergency_contact_relationship', $any($event.target).value)"
               (blur)="validateField('emergency_contact_relationship')" required />
+            <small class="field-hint">Letters and spaces only.</small>
             @if (fieldErrors()['emergency_contact_relationship']) { <small class="validation-error">{{
               fieldErrors()['emergency_contact_relationship'] }}</small> }
           </div>
@@ -303,6 +305,7 @@
               [class.field-invalid]="!!fieldErrors()['bank_name']" placeholder="e.g. HDFC Bank" [value]="bankName()"
               (input)="updateField('bank_name', $any($event.target).value)" (blur)="validateField('bank_name')"
               required />
+            <small class="field-hint">Letters and spaces only.</small>
             @if (fieldErrors()['bank_name']) { <small class="validation-error">{{ fieldErrors()['bank_name'] }}</small>
             }
           </div>
@@ -310,7 +313,7 @@
           <!-- Account Number -->
           <div class="field-item">
             <label class="field-label" for="account_number">Account Number <span class="req">*</span></label>
-            <input id="account_number" type="text" maxlength="35" class="field-input"
+            <input id="account_number" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="12" class="field-input"
               [class.field-invalid]="!!fieldErrors()['account_number']" placeholder="e.g. 50100234567890"
               [value]="accountNumber()" (input)="updateField('account_number', $any($event.target).value)"
               (blur)="validateField('account_number')" required />
@@ -345,7 +348,7 @@
           <!-- Identity Proof -->
           <div class="field-item">
             <label class="field-label">Identity Proof <span class="req">*</span></label>
-            <div class="file-picker-row">
+            <div class="file-picker-row" [class.field-invalid]="!!fieldErrors()['identity_proof']">
               <label class="btn-choose-file">
                 Choose File
                 <input id="identity_proof" type="file" (change)="onIdentityProofChange($event)"
@@ -363,7 +366,7 @@
           <!-- Cancelled Cheque -->
           <div class="field-item">
             <label class="field-label">Cancelled Cheque <span class="req">*</span></label>
-            <div class="file-picker-row">
+            <div class="file-picker-row" [class.field-invalid]="!!fieldErrors()['cancelled_cheque']">
               <label class="btn-choose-file">
                 Choose File
                 <input id="cancelled_cheque" type="file" (change)="onCancelledChequeChange($event)"
@@ -401,6 +404,7 @@
               [class.field-invalid]="!!fieldErrors()['qualification']" placeholder="Enter your qualifications"
               [value]="qualification()" (input)="updateField('qualification', $any($event.target).value)"
               (blur)="validateField('qualification')" />
+            <small class="field-hint">Letters and spaces only.</small>
             @if (fieldErrors()['qualification']) { <small class="validation-error">{{ fieldErrors()['qualification']
               }}</small> }
           </div>
