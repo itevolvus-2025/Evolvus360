@@ -386,13 +386,27 @@ def validate_reporting_manager(
         # All hierarchy writers lock the same set in a stable order. This
         # serializes concurrent edge changes before checking for cycles.
         lock_reporting_hierarchy(db)
-    manager = _get_active_employee(db, manager_id)
+    manager = db.scalar(
+        select(EmployeeEmploymentDetails)
+        .join(User, User.id == EmployeeEmploymentDetails.user_id)
+        .options(joinedload(EmployeeEmploymentDetails.user))
+        .where(
+            EmployeeEmploymentDetails.id == manager_id,
+            EmployeeEmploymentDetails.deleted_at.is_(None),
+        )
+    )
+    if manager is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Employee record not found")
     if employee_id is not None and manager.id == employee_id:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             "An employee cannot report to themselves",
         )
-    if manager.employment_status in {"INACTIVE", "TERMINATED"}:
+    if (
+        manager.employment_status != "ACTIVE"
+        or not manager.user.is_active
+        or manager.user.account_status != "ACTIVE"
+    ):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             "Reporting manager must be an active employee",

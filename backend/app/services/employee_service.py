@@ -137,11 +137,12 @@ def list_reporting_managers(db: Session) -> list[EmployeeEmploymentDetails]:
     return list(
         db.scalars(
             select(EmployeeEmploymentDetails)
+            .join(User, User.id == EmployeeEmploymentDetails.user_id)
             .where(
                 EmployeeEmploymentDetails.deleted_at.is_(None),
-                EmployeeEmploymentDetails.employment_status.notin_(
-                    ("INACTIVE", "TERMINATED")
-                ),
+                EmployeeEmploymentDetails.employment_status == "ACTIVE",
+                User.is_active.is_(True),
+                User.account_status == "ACTIVE",
             )
             .order_by(
                 EmployeeEmploymentDetails.first_name,
