@@ -96,6 +96,8 @@ export class ApprovalHubService {
   readonly leaveApprovalError = signal('');
   readonly totalApprovalCount = signal(0);
   readonly isLoading = signal(false);
+  readonly isLoadingMore = signal(false);
+  readonly hasMoreApprovals = signal(false);
   readonly reviewDetails = signal<ApprovalDetails | null>(null);
   readonly reviewLoading = signal(false);
   readonly savingCompanyEmail = signal(false);
@@ -111,37 +113,70 @@ export class ApprovalHubService {
   readonly leavesCount = computed(() => this.items().filter((item) => item.type === 'LEAVES & TIME-OFF' && item.status === 'Pending').length);
   readonly authorizedCount = computed(() => this.items().filter((item) => item.status === 'Authorized').length);
   readonly totalCount = computed(() => this.totalApprovalCount());
-
-  constructor() {
-    this.loadApprovals();
-  }
+  private readonly approvalPageSize = 25;
+  private currentApprovalPage = 0;
+  private activeApprovalFilter = 'All Requests';
+  private activeApprovalSearch = '';
+  private approvalLoadGeneration = 0;
 
   loadApprovals(onboardingStatus?: string, search?: string): void {
-    this.isLoading.set(true);
+    this.activeApprovalFilter = onboardingStatus || 'All Requests';
+    this.activeApprovalSearch = search?.trim() ?? '';
+    this.currentApprovalPage = 0;
+    this.approvalLoadGeneration += 1;
+    this.items.set([]);
+    this.totalApprovalCount.set(0);
+    this.hasMoreApprovals.set(true);
     this.leaveApprovalError.set('');
-    const statusMap: Record<string, string> = { 'Pending Only': 'PENDING_APPROVAL', Authorized: 'APPROVED', Rejected: 'REJECTED' };
-    const params: Record<string, string | number> = { page: 1, page_size: 100 };
-    if (search && search.trim()) {
-      params['search'] = search.trim();
-    }
-    const selectedStatus = onboardingStatus ? statusMap[onboardingStatus] : undefined;
-    if (selectedStatus) params['onboarding_status'] = selectedStatus;
-    const loadStatus = (status: string) => this.apiService.get<{ items: EmployeeApprovalRecord[]; total?: number; page?: number; page_size?: number }>(API_ENDPOINTS.approvals.employees, { ...params, onboarding_status: status });
-    const onboardingRequest = this.auth.hasPermission('employees.approvals.view')
-      ? forkJoin(['PENDING_APPROVAL', 'APPROVED', 'REJECTED'].map(loadStatus)).pipe(catchError(() => of([])))
-      : of([]);
-    const leaveRequest = this.apiService.get<any[]>(API_ENDPOINTS.leave.pendingApprovals).pipe(
+    this.loadMoreApprovals();
+  }
+
+  loadMoreApprovals(): void {
+    if (this.isLoadingMore() || (this.currentApprovalPage > 0 && !this.hasMoreApprovals())) return;
+    const page = this.currentApprovalPage + 1;
+    const generation = this.approvalLoadGeneration;
+    this.currentApprovalPage = page;
+    this.isLoadingMore.set(true);
+    if (page === 1) this.isLoading.set(true);
+
+    const statusByFilter: Record<string, string[]> = {
+      'Pending Only': ['PENDING_APPROVAL'],
+      'Authorized': ['APPROVED'],
+      'Rejected': ['REJECTED'],
+      'Employee Onboarding': ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'],
+      'Leaves & Time-off': [],
+      'All Requests': ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'],
+    };
+    const statuses = this.auth.hasPermission('employees.approvals.view')
+      ? (statusByFilter[this.activeApprovalFilter] ?? statusByFilter['All Requests'])
+      : [];
+    const params: Record<string, string | number> = {
+      page,
+      page_size: this.approvalPageSize,
+      ...(this.activeApprovalSearch ? { search: this.activeApprovalSearch } : {}),
+    };
+    const loadStatus = (status: string) => this.apiService.get<{ items: EmployeeApprovalRecord[]; total?: number }>(
+      API_ENDPOINTS.approvals.employees,
+      { ...params, onboarding_status: status },
+    );
+    const onboardingRequest = statuses.length
+      ? forkJoin(statuses.map(loadStatus)).pipe(catchError(() => of([])))
+      : of([] as Array<{ data?: { items?: EmployeeApprovalRecord[]; total?: number } }>);
+    const leaveRequest = this.activeApprovalFilter === 'Employee Onboarding'
+      ? of({ data: { items: [], total: 0 } })
+      : this.apiService.get<{ items: any[]; total?: number }>(API_ENDPOINTS.leave.pendingApprovals, params).pipe(
       catchError((error: unknown) => {
         const message = error instanceof Error ? error.message : 'Unable to load assigned leave approvals.';
         this.leaveApprovalError.set(message);
-        return of({ statusCode: 200, message: '', data: [] as any[] });
+        return of({ statusCode: 200, message: '', data: { items: [] as any[], total: 0 } });
       }),
     );
     const request = forkJoin({ onboarding: onboardingRequest, leaves: leaveRequest });
     request.subscribe({
       next: ({onboarding: responses, leaves}) => {
+        if (generation !== this.approvalLoadGeneration) return;
         const mapped = responses.flatMap((response) => (response.data?.items || []).map((record) => this.toItem(record)));
-        const leaveItems: ApprovalItem[] = (leaves.data ?? []).map((r: any) => {
+        const leaveItems: ApprovalItem[] = (leaves.data?.items ?? []).map((r: any) => {
           const dateRange = r.from_date === r.to_date ? r.from_date : `${r.from_date} to ${r.to_date}`;
           const shift = r.half_day
             ? `Half day${r.half_day_shift ? ` · ${r.half_day_shift === 'MORNING' ? 'Morning shift' : 'Evening shift'}` : ''}`
@@ -159,15 +194,29 @@ export class ApprovalHubService {
             loginState: 'Approval required',
           };
         });
-        this.items.set([...mapped, ...leaveItems]);
-        const total = responses.reduce((sum, response) => sum + (response.data?.total ?? response.data?.items?.length ?? 0), 0);
-        this.totalApprovalCount.set(total + leaveItems.length);
+        const batch = [...mapped, ...leaveItems];
+        this.items.update(existing => {
+          const ids = new Set(existing.map(item => `${item.type}:${item.id}`));
+          return [...existing, ...batch.filter(item => !ids.has(`${item.type}:${item.id}`))];
+        });
+        const onboardingTotal = responses.reduce((sum, response) => sum + (response.data?.total ?? response.data?.items?.length ?? 0), 0);
+        const leaveTotal = leaves.data?.total ?? leaves.data?.items?.length ?? 0;
+        const total = onboardingTotal + leaveTotal;
+        this.totalApprovalCount.set(total);
+        this.hasMoreApprovals.set(
+          responses.some(response => page * this.approvalPageSize < (response.data?.total ?? response.data?.items?.length ?? 0))
+          || page * this.approvalPageSize < leaveTotal,
+        );
         this.isLoading.set(false);
+        this.isLoadingMore.set(false);
       },
       error: () => {
+        if (generation !== this.approvalLoadGeneration) return;
         this.items.set([]);
         this.totalApprovalCount.set(0);
         this.isLoading.set(false);
+        this.isLoadingMore.set(false);
+        this.hasMoreApprovals.set(false);
       },
     });
   }

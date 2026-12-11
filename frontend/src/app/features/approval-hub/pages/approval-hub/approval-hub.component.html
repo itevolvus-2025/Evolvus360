@@ -408,7 +408,7 @@
   }
 
   <!-- Requests Stream List Section -->
-  <section class="requests-feed" aria-label="Approval Requests List">
+  <section class="requests-feed" aria-label="Approval Requests List" (scroll)="onRequestsScroll($event)">
     @for (item of filteredItems(); track item.id) {
     <article class="request-card-row" [class.status-pending]="item.status === 'Pending'"
       [class.status-authorized]="item.status === 'Authorized'" [class.status-rejected]="item.status === 'Rejected'">
@@ -509,6 +509,11 @@
       <h3>No requests found</h3>
       <p>No approval items match your selected filter or search term.</p>
     </div>
+    }
+    @if (approvalService.isLoadingMore() && approvalService.items().length > 0) {
+      <div class="approval-scroll-status" role="status">Loading more requests…</div>
+    } @else if (!approvalService.hasMoreApprovals() && approvalService.items().length > 0) {
+      <div class="approval-scroll-status">You’ve reached the end of the requests.</div>
     }
   </section>
   }

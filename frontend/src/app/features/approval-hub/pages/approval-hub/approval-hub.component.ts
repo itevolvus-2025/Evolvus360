@@ -161,6 +161,14 @@ export class ApprovalHubComponent implements OnInit, OnDestroy {
     }
   }
 
+  onRequestsScroll(event: Event): void {
+    if (!this.approvalService.hasMoreApprovals() || this.approvalService.isLoadingMore()) return;
+    const scroller = event.currentTarget as HTMLElement;
+    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 240) {
+      this.approvalService.loadMoreApprovals();
+    }
+  }
+
   onSearchInput(value: string): void {
     this.searchQuery.set(value);
     if (this.searchDebounceTimer) {

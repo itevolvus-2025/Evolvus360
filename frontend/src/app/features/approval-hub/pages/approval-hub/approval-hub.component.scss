@@ -228,6 +228,19 @@
   flex-direction: column;
   gap: 16px;
   width: 100%;
+  max-height: min(72vh, calc(100vh - 360px));
+  min-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+.approval-scroll-status {
+  width: 100%;
+  padding: 16px;
+  color: #64748b;
+  text-align: center;
+  font-size: 13px;
 }
 
 .request-card-row {

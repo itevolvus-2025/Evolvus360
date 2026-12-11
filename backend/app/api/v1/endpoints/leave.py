@@ -382,8 +382,14 @@ def add_policy(payload: PolicyInput, db: Db, user: PolicyAdmin):
     )
 
 
-@router.get("/approvals/pending", response_model=ApiResponse[list[dict]])
-def pending_approvals(db: Db, user: Approver):
+@router.get("/approvals/pending", response_model=ApiResponse[dict])
+def pending_approvals(
+    db: Db,
+    user: Approver,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+    search: str | None = None,
+):
     from app.models.leave import LeaveRequestRecord
 
     employee = db.scalar(
@@ -395,8 +401,10 @@ def pending_approvals(db: Db, user: Approver):
         return success_response("Pending leave approvals fetched", [])
     rows = []
     if employee is not None:
-        rows = db.scalars(
-            select(LeaveRequestRecord).where(
+        query = select(LeaveRequestRecord).join(
+            EmployeeEmploymentDetails,
+            EmployeeEmploymentDetails.id == LeaveRequestRecord.employee_id,
+        ).where(
                 LeaveRequestRecord.status == "PENDING",
                 (
                     (LeaveRequestRecord.current_approval_level == 1)
@@ -421,19 +429,59 @@ def pending_approvals(db: Db, user: Approver):
                     & (LeaveRequestRecord.management_approver_employee_id == employee.id)
                 ),
             )
+        if search and search.strip():
+            term = f"%{search.strip()}%"
+            query = query.where(or_(
+                EmployeeEmploymentDetails.first_name.ilike(term),
+                EmployeeEmploymentDetails.last_name.ilike(term),
+                EmployeeEmploymentDetails.employee_code.ilike(term),
+                EmployeeEmploymentDetails.department_name.ilike(term),
+                LeaveRequestRecord.reason.ilike(term),
+                LeaveRequestRecord.leave_type.ilike(term),
+            ))
+        total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+        rows = db.scalars(
+            query.order_by(LeaveRequestRecord.applied_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
         ).all()
+    else:
+        total = 0
     if has_super_admin_role(db, user.id):
-        rows.extend(
-            db.scalars(
-                select(LeaveRequestRecord).where(
+        elevated_query = select(LeaveRequestRecord).join(
+            EmployeeEmploymentDetails,
+            EmployeeEmploymentDetails.id == LeaveRequestRecord.employee_id,
+        ).where(
                     LeaveRequestRecord.status == "PENDING",
                     LeaveRequestRecord.current_approval_level == 0,
                 )
-            ).all()
-        )
+        if search and search.strip():
+            term = f"%{search.strip()}%"
+            elevated_query = elevated_query.where(or_(
+                EmployeeEmploymentDetails.first_name.ilike(term),
+                EmployeeEmploymentDetails.last_name.ilike(term),
+                EmployeeEmploymentDetails.employee_code.ilike(term),
+                EmployeeEmploymentDetails.department_name.ilike(term),
+                LeaveRequestRecord.reason.ilike(term),
+                LeaveRequestRecord.leave_type.ilike(term),
+            ))
+        elevated_total = db.scalar(select(func.count()).select_from(elevated_query.subquery())) or 0
+        elevated_rows = db.scalars(
+            elevated_query.order_by(LeaveRequestRecord.applied_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        ).all()
+        seen = {row.id for row in rows}
+        rows.extend(row for row in elevated_rows if row.id not in seen)
+        total += elevated_total
     return success_response(
         "Pending leave approvals fetched",
-        [leave_service._serialize_request(db, r) for r in rows],
+        {
+            "items": [leave_service._serialize_request(db, r) for r in rows],
+            "page": page,
+            "page_size": page_size,
+            "total": total,
+        },
     )
 
 
