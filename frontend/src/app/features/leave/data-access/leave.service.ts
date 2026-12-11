@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from '../../../core/services/api.service';
 import { API_ENDPOINTS } from '../../../core/constants/api-endpoints';
+import { catchError, map, of, timeout } from 'rxjs';
 
 export interface LeaveApplicationRecord {
   id: string;
@@ -113,7 +114,22 @@ export class LeaveService {
   }
 
   adjustBalance(payload: {employee_id:string;leave_type:string;amount:number;adjustment_type:string;reason:string;idempotency_key:string}, done:(ok:boolean,message?:string)=>void): void {
-    this.api.post<LeaveAdjustmentDto & {employee_id:string;leave_type:string}>(API_ENDPOINTS.leave.adjustments,payload).subscribe({next:()=>{this.loadAdmin();this.loadAdjustmentHistory(payload.employee_id);done(true);},error:(err:unknown)=>done(false,err instanceof Error ? err.message : 'Unable to adjust leave balance.')});
+    this.api.post<LeaveAdjustmentDto & {employee_id:string;leave_type:string}>(API_ENDPOINTS.leave.adjustments,payload).pipe(
+      timeout({ each: 30_000 }),
+      map(response => ({ ok: true as const, response })),
+      catchError((err: unknown) => of({
+        ok: false as const,
+        message: err instanceof Error ? err.message : 'Unable to adjust leave balance.',
+      })),
+    ).subscribe(result => {
+      if (!result.ok) {
+        done(false, result.message);
+        return;
+      }
+      this.loadEmployeeBalances();
+      this.loadAdjustmentHistory(payload.employee_id);
+      done(true);
+    });
   }
 
   savePolicy(policy: unknown, done: (ok:boolean)=>void): void {

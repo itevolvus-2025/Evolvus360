@@ -124,21 +124,32 @@ export class LeaveComponent {
     const action = this.adjustmentAction();
     if (!employee || amount === null || amount === 0 || (action !== 'CORRECTION' && amount < 0) || !Number.isFinite(amount) || Math.abs(amount) * 2 % 1 !== 0 || !reason || this.adjustmentSaving()) return;
     this.adjustmentSaving.set(true);
-    this.leaveService.adjustBalance({
-      employee_id: employee.employee_id,
-      leave_type: this.adjustmentType(),
-      amount,
-      adjustment_type: action,
-      reason,
-      idempotency_key: globalThis.crypto.randomUUID(),
-    }, (ok, message) => {
+    try {
+      this.leaveService.adjustBalance({
+        employee_id: employee.employee_id,
+        leave_type: this.adjustmentType(),
+        amount,
+        adjustment_type: action,
+        reason,
+        idempotency_key: this.createIdempotencyKey(),
+      }, (ok, message) => {
+        this.adjustmentSaving.set(false);
+        if (!ok) { this.notification.show(message || 'Unable to adjust leave balance.', 'error'); return; }
+        this.notification.show('Leave balance updated.', 'success');
+        this.adjustmentAmount.set(null);
+        this.adjustmentReason.set('');
+        this.leaveService.loadEmployeeBalances(this.employeeSearch(), '', this.balancePage());
+      });
+    } catch (error) {
       this.adjustmentSaving.set(false);
-      if (!ok) { this.notification.show(message || 'Unable to adjust leave balance.', 'error'); return; }
-      this.notification.show('Leave balance updated.', 'success');
-      this.adjustmentAmount.set(null);
-      this.adjustmentReason.set('');
-      this.leaveService.loadEmployeeBalances(this.employeeSearch(), '', this.balancePage());
-    });
+      this.notification.show(error instanceof Error ? error.message : 'Unable to start leave adjustment.', 'error');
+    }
+  }
+
+  private createIdempotencyKey(): string {
+    const browserCrypto = globalThis.crypto as Crypto | undefined;
+    if (typeof browserCrypto?.randomUUID === 'function') return browserCrypto.randomUUID();
+    return `leave-adjustment-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
   }
   // KPI cards retain the approved card component and visual tokens.
   readonly kpiCardConfig: LeaveMgmtKpiCard[] = [
