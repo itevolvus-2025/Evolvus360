@@ -1,6 +1,6 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, catchError, finalize, map, of, shareReplay, throwError, timeout } from 'rxjs';
+import { Observable, catchError, defer, finalize, firstValueFrom, from, map, of, shareReplay, timeout } from 'rxjs';
 import { User, UserRole } from '../models/hrms.models';
 import { TokenResponse } from '../models/api.models';
 import { ApiRequestError, ApiService } from './api.service';
@@ -8,7 +8,7 @@ import { API_ENDPOINTS } from '../constants/api-endpoints';
 import { LoadingService } from './loading.service';
 
 @Injectable({ providedIn: 'root' })
-export class AuthService {
+export class AuthService implements OnDestroy {
   private readonly router = inject(Router);
   private readonly apiService = inject(ApiService);
   private readonly loadingService = inject(LoadingService);
@@ -17,8 +17,14 @@ export class AuthService {
   private readonly tokenKey = 'access_token';
   private readonly refreshKey = 'refresh_token';
   private readonly expiryKey = 'token_expiry';
+<<<<<<< Updated upstream
   private readonly temporaryPasswordKey = 'password_change_required';
   private readonly sessionStorageKeys = [this.sessionKey, this.tokenKey, this.refreshKey, this.expiryKey, this.temporaryPasswordKey];
+=======
+  private readonly refreshLockKey = 'evolvus360_auth_refresh_lock';
+  private readonly sessionStorageKeys = [this.sessionKey, this.tokenKey, this.refreshKey, this.expiryKey];
+  private readonly tabId = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+>>>>>>> Stashed changes
 
   private readonly currentUser = signal<User | null>(this.restore());
   readonly user = this.currentUser.asReadonly();
@@ -31,9 +37,55 @@ export class AuthService {
   /** In-flight token refresh observable mutex to prevent race conditions during rotation */
   private refreshInProgress$: Observable<TokenResponse | null> | null = null;
 
+  /** Monotonic counter incremented on login/logout to discard stale in-flight refreshes */
+  private authGeneration = 0;
+
+  private readonly handleStorageEvent = (event: StorageEvent): void => {
+    if (event.storageArea !== localStorage) return;
+    if (event.key !== null && !this.sessionStorageKeys.includes(event.key)) return;
+
+    const prevUser = this.currentUser();
+    const nextUser = this.restore();
+
+    if (!nextUser) {
+      this.authGeneration++;
+      this.clearRefreshTimer();
+      this.loadingService.reset();
+      this.showLogoutModal.set(false);
+      this.currentUser.set(null);
+
+      if (prevUser !== null && !this.isPublicRoute(this.router.url)) {
+        void this.router.navigateByUrl('/auth/login');
+      }
+      return;
+    }
+
+    this.currentUser.set(nextUser);
+    const expiryTimestamp = Number(this.getStoredItem(this.expiryKey));
+    const remainingSeconds = Math.floor((expiryTimestamp - Date.now()) / 1000);
+    if (Number.isFinite(expiryTimestamp) && remainingSeconds > 0) {
+      this.scheduleTokenRefresh(remainingSeconds);
+    }
+
+    const cleanUrl = (this.router.url || '').split('?')[0].split('#')[0];
+    if (prevUser === null && (cleanUrl === '/auth/login' || cleanUrl === '/auth')) {
+      const target = this.getDefaultRoute();
+      if (target && target !== '/auth/login') {
+        void this.router.navigateByUrl(target);
+      }
+    }
+  };
+
   constructor() {
-    this.clearLegacyLocalSession();
+    this.registerCrossTabSync();
     this.checkAndResumeSession();
+  }
+
+  ngOnDestroy(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', this.handleStorageEvent);
+    }
+    this.clearRefreshTimer();
   }
 
   /**
@@ -113,56 +165,158 @@ export class AuthService {
 
   /**
    * Exchange the current refresh token for a new access token and rotated refresh token.
+   * Coordinates across same-browser tabs via a lock so rotating tokens are never reused.
    * Endpoint: POST /api/v1/auth/refresh
    */
   refreshToken(): Observable<TokenResponse | null> {
-    // If a refresh is already in-flight, return the shared observable
+    // If a refresh is already in-flight in this tab, return the shared observable
     if (this.refreshInProgress$) {
       return this.refreshInProgress$;
     }
 
-    const refreshToken = this.getStoredItem(this.refreshKey);
-    if (!refreshToken || refreshToken === 'demo-hardcoded-session-token') {
+    const initialRefreshToken = this.getStoredItem(this.refreshKey);
+    if (!initialRefreshToken || initialRefreshToken === 'demo-hardcoded-session-token') {
       return of(null);
     }
 
-    this.refreshInProgress$ = this.apiService
-      .post<TokenResponse>(API_ENDPOINTS.auth.refresh, { refresh_token: refreshToken })
-      .pipe(
-        timeout(10000),
-        map((response) => {
-          if (response && response.data) {
-            this.handleAuthSuccess(response.data);
-            return response.data;
-          }
-          return null;
-        }),
-        catchError((err: unknown) => {
-          const msg = err instanceof Error ? err.message : String(err ?? '');
-          const status = err instanceof ApiRequestError ? err.status : 0;
-          console.warn('[AuthService] Refresh token call failed:', status, msg);
-
-          // If refresh token is unauthorized, revoked, invalid, expired, or account is inactive -> log out cleanly
-          if (
-            status === 401 ||
-            status === 403 ||
-            msg.includes('401') ||
-            msg.toLowerCase().includes('invalid refresh token') ||
-            msg.toLowerCase().includes('revoked') ||
-            msg.toLowerCase().includes('expired') ||
-            msg.toLowerCase().includes('inactive')
-          ) {
-            this.logout();
-          }
-          return throwError(() => (err instanceof Error ? err : new Error(msg)));
-        }),
-        shareReplay(1),
-        finalize(() => {
-          this.refreshInProgress$ = null;
-        })
-      );
+    this.refreshInProgress$ = defer(() =>
+      from(this.executeLockedRefresh(initialRefreshToken))
+    ).pipe(
+      shareReplay(1),
+      finalize(() => {
+        this.refreshInProgress$ = null;
+      })
+    );
 
     return this.refreshInProgress$;
+  }
+
+  private async executeLockedRefresh(initialRefreshToken: string): Promise<TokenResponse | null> {
+    return this.runWithRefreshLock(async () => {
+      const currentRefreshToken = this.getStoredItem(this.refreshKey);
+      const currentAccessToken = this.getStoredItem(this.tokenKey);
+
+      if (!currentRefreshToken || currentRefreshToken === 'demo-hardcoded-session-token') {
+        this.currentUser.set(null);
+        return null;
+      }
+
+      const expiryTimestamp = Number(this.getStoredItem(this.expiryKey));
+      const remainingSeconds = Math.floor((expiryTimestamp - Date.now()) / 1000);
+
+      // Another tab already rotated the refresh token while we waited on the lock.
+      if (
+        currentRefreshToken !== initialRefreshToken &&
+        currentAccessToken &&
+        (!Number.isFinite(expiryTimestamp) || remainingSeconds > 30)
+      ) {
+        const restoredUser = this.restore();
+        if (restoredUser) {
+          this.currentUser.set(restoredUser);
+        }
+        if (Number.isFinite(expiryTimestamp) && remainingSeconds > 0) {
+          this.scheduleTokenRefresh(remainingSeconds);
+        }
+        return {
+          access_token: currentAccessToken,
+          refresh_token: currentRefreshToken,
+          token_type: 'bearer',
+          expires_in: Number.isFinite(expiryTimestamp) ? Math.max(remainingSeconds, 1) : 60,
+          user: {
+            id: String(restoredUser?.id ?? ''),
+            email: restoredUser?.email ?? '',
+            first_name: null,
+            last_name: null,
+            roles: restoredUser?.roles ?? [],
+          },
+          menus: restoredUser?.menus ?? [],
+          permissions: restoredUser?.permissionCodes ?? restoredUser?.permissions ?? [],
+        };
+      }
+
+      const generationAtStart = this.authGeneration;
+      try {
+        const response = await firstValueFrom(
+          this.apiService
+            .post<TokenResponse>(API_ENDPOINTS.auth.refresh, {
+              refresh_token: currentRefreshToken,
+            })
+            .pipe(timeout(10000))
+        );
+
+        if (generationAtStart !== this.authGeneration) {
+          return null;
+        }
+
+        if (response && response.data) {
+          this.handleAuthSuccess(response.data);
+          return response.data;
+        }
+        return null;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err ?? '');
+        const status = err instanceof ApiRequestError ? err.status : 0;
+        console.warn('[AuthService] Refresh token call failed:', status, msg);
+
+        // If refresh token is unauthorized, revoked, invalid, expired, or account is inactive -> log out cleanly
+        if (
+          status === 401 ||
+          status === 403 ||
+          msg.includes('401') ||
+          msg.toLowerCase().includes('invalid refresh token') ||
+          msg.toLowerCase().includes('revoked') ||
+          msg.toLowerCase().includes('expired') ||
+          msg.toLowerCase().includes('inactive')
+        ) {
+          this.logout();
+        }
+        throw err instanceof Error ? err : new Error(msg);
+      }
+    });
+  }
+
+  private async runWithRefreshLock<T>(fn: () => Promise<T>): Promise<T> {
+    if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+      return navigator.locks.request('evolvus360_auth_refresh', fn);
+    }
+
+    const lockTimeoutMs = 12_000;
+    const lockTtlMs = 15_000;
+    const startTime = Date.now();
+
+    while (Date.now() - startTime < lockTimeoutMs) {
+      const now = Date.now();
+      const raw = this.safeLocalGet(this.refreshLockKey);
+      let existing: { owner?: string; expiresAt?: number } | null = null;
+      if (raw) {
+        try {
+          existing = JSON.parse(raw) as { owner?: string; expiresAt?: number };
+        } catch {
+          existing = null;
+        }
+      }
+
+      if (!existing || !existing.expiresAt || existing.expiresAt <= now || existing.owner === this.tabId) {
+        this.safeLocalSet(
+          this.refreshLockKey,
+          JSON.stringify({ owner: this.tabId, expiresAt: now + lockTtlMs })
+        );
+        if (this.safeLocalGet(this.refreshLockKey)?.includes(this.tabId)) {
+          break;
+        }
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    try {
+      return await fn();
+    } finally {
+      const raw = this.safeLocalGet(this.refreshLockKey);
+      if (raw && raw.includes(this.tabId)) {
+        this.safeLocalRemove(this.refreshLockKey);
+      }
+    }
   }
 
   refreshCurrentUser(): void {
@@ -277,6 +431,7 @@ export class AuthService {
       .pipe(
         map((response) => {
           if (response && response.data) {
+            this.authGeneration++;
             this.handleAuthSuccess(response.data);
             return { success: true, passwordChangeRequired: response.data.password_change_required === true };
           }
@@ -308,11 +463,9 @@ export class AuthService {
     this.logout();
   }
 
-  logout(): void {
-    if (this.refreshTimer) {
-      clearTimeout(this.refreshTimer);
-      this.refreshTimer = null;
-    }
+  logout(redirect = true): void {
+    this.authGeneration++;
+    this.clearRefreshTimer();
 
     const refreshToken = this.getStoredItem(this.refreshKey);
     if (refreshToken && refreshToken !== 'demo-hardcoded-session-token') {
@@ -326,7 +479,9 @@ export class AuthService {
     this.loadingService.reset();
     this.clearStoredSession();
     this.currentUser.set(null);
-    void this.router.navigateByUrl('/auth/login');
+    if (redirect) {
+      void this.router.navigateByUrl('/auth/login');
+    }
   }
 
   /**
@@ -483,6 +638,7 @@ export class AuthService {
 
   private restore(): User | null {
     try {
+      this.migrateLegacySessionStorage();
       const user = JSON.parse(this.getStoredItem(this.sessionKey) ?? 'null') as User | null;
       const temporaryPasswordChange = this.getStoredItem(this.temporaryPasswordKey) === 'true';
       if (!user || !this.getStoredItem(this.tokenKey) || (!temporaryPasswordChange && !this.getStoredItem(this.refreshKey))) {
@@ -494,26 +650,119 @@ export class AuthService {
     }
   }
 
-  private clearLegacyLocalSession(): void {
-    for (const key of this.sessionStorageKeys) {
-      localStorage.removeItem(key);
+  private migrateLegacySessionStorage(): void {
+    if (typeof sessionStorage === 'undefined' || typeof localStorage === 'undefined') {
+      return;
     }
-    localStorage.removeItem('auth_storage_mode');
+
+    try {
+      const hasLocalSession = Boolean(
+        localStorage.getItem(this.sessionKey) &&
+          localStorage.getItem(this.tokenKey) &&
+          localStorage.getItem(this.refreshKey)
+      );
+
+      if (!hasLocalSession) {
+        const legacySession = sessionStorage.getItem(this.sessionKey);
+        const legacyToken = sessionStorage.getItem(this.tokenKey);
+        const legacyRefresh = sessionStorage.getItem(this.refreshKey);
+        const legacyExpiry = sessionStorage.getItem(this.expiryKey);
+
+        if (legacySession && legacyToken && legacyRefresh) {
+          localStorage.setItem(this.sessionKey, legacySession);
+          localStorage.setItem(this.tokenKey, legacyToken);
+          localStorage.setItem(this.refreshKey, legacyRefresh);
+          if (legacyExpiry) {
+            localStorage.setItem(this.expiryKey, legacyExpiry);
+          }
+        }
+      }
+
+      for (const key of this.sessionStorageKeys) {
+        sessionStorage.removeItem(key);
+      }
+      localStorage.removeItem('auth_storage_mode');
+      sessionStorage.removeItem('auth_storage_mode');
+    } catch {
+      // Ignore storage access errors in restricted browser contexts
+    }
+  }
+
+  private registerCrossTabSync(): void {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', this.handleStorageEvent);
+    }
+  }
+
+  private clearRefreshTimer(): void {
+    if (this.refreshTimer) {
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = null;
+    }
+  }
+
+  private isPublicRoute(url: string): boolean {
+    const cleanUrl = (url || '').split('?')[0].split('#')[0];
+    return (
+      cleanUrl.startsWith('/auth') ||
+      cleanUrl.startsWith('/onboarding') ||
+      cleanUrl.startsWith('/upload-attendance') ||
+      cleanUrl === '/forgot-password' ||
+      cleanUrl === '/reset-password'
+    );
   }
 
   private getStoredItem(key: string): string | null {
-    return sessionStorage.getItem(key);
+    return this.safeLocalGet(key);
   }
 
   private setStoredItem(key: string, value: string): void {
-    localStorage.removeItem(key);
-    sessionStorage.setItem(key, value);
+    this.safeLocalSet(key, value);
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   private clearStoredSession(): void {
     for (const key of this.sessionStorageKeys) {
+      this.safeLocalRemove(key);
+      try {
+        sessionStorage.removeItem(key);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    this.safeLocalRemove('auth_storage_mode');
+    try {
+      sessionStorage.removeItem('auth_storage_mode');
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  private safeLocalGet(key: string): string | null {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  private safeLocalSet(key: string, value: string): void {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Ignore storage quota/access errors
+    }
+  }
+
+  private safeLocalRemove(key: string): void {
+    try {
       localStorage.removeItem(key);
-      sessionStorage.removeItem(key);
+    } catch {
+      // Ignore storage access errors
     }
   }
 }
