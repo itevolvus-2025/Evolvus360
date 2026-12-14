@@ -276,8 +276,9 @@ export class AuthService implements OnDestroy {
     }
 
     const lockTimeoutMs = 12_000;
-    const lockTtlMs = 15_000;
+    const lockTtlMs = 30_000;
     const startTime = Date.now();
+    let acquired = false;
 
     while (Date.now() - startTime < lockTimeoutMs) {
       const now = Date.now();
@@ -296,7 +297,16 @@ export class AuthService implements OnDestroy {
           this.refreshLockKey,
           JSON.stringify({ owner: this.tabId, expiresAt: now + lockTtlMs })
         );
-        if (this.safeLocalGet(this.refreshLockKey)?.includes(this.tabId)) {
+        // Let simultaneous tabs finish their writes, then confirm we still own
+        // the lease before sending a single-use rotating refresh token.
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        const verification = this.safeLocalGet(this.refreshLockKey);
+        try {
+          acquired = JSON.parse(verification ?? 'null')?.owner === this.tabId;
+        } catch {
+          acquired = false;
+        }
+        if (acquired) {
           break;
         }
       }
@@ -304,12 +314,22 @@ export class AuthService implements OnDestroy {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
 
+    // Never refresh without the cross-tab lock: the backend rotates tokens and
+    // treats reuse of the old token as a compromised session.
+    if (!acquired) {
+      throw new Error('Unable to acquire the cross-tab token refresh lock.');
+    }
+
     try {
       return await fn();
     } finally {
       const raw = this.safeLocalGet(this.refreshLockKey);
-      if (raw && raw.includes(this.tabId)) {
-        this.safeLocalRemove(this.refreshLockKey);
+      try {
+        if (JSON.parse(raw ?? 'null')?.owner === this.tabId) {
+          this.safeLocalRemove(this.refreshLockKey);
+        }
+      } catch {
+        // Ignore malformed lock data; the lease expires automatically.
       }
     }
   }
