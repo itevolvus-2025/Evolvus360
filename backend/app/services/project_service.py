@@ -496,7 +496,7 @@ def list_projects_paginated(
     status_filter: str | None = None,
     page: int = 1,
     page_size: int = 20,
-) -> tuple[list[Project], int, dict[str, int]]:
+) -> tuple[list[dict], int, dict[str, int]]:
     filtered_stmt = _filtered_projects_stmt(
         search=search, status_filter=status_filter
     )
@@ -511,6 +511,53 @@ def list_projects_paginated(
             .limit(page_size)
         ).all()
     )
+    project_ids = [project.id for project in rows]
+    manager_rows = db.execute(
+        select(ProjectManager, EmployeeEmploymentDetails)
+        .join(EmployeeEmploymentDetails, EmployeeEmploymentDetails.id == ProjectManager.manager_employee_id)
+        .where(ProjectManager.project_id.in_(project_ids), ProjectManager.is_active.is_(True))
+        .order_by(ProjectManager.assigned_at, ProjectManager.id)
+    ).all() if project_ids else []
+    member_rows = db.execute(
+        select(ProjectMember, EmployeeEmploymentDetails)
+        .join(EmployeeEmploymentDetails, EmployeeEmploymentDetails.id == ProjectMember.employee_id)
+        .where(ProjectMember.project_id.in_(project_ids), ProjectMember.is_active.is_(True))
+        .order_by(ProjectMember.assigned_at, ProjectMember.id)
+    ).all() if project_ids else []
+    managers_by_project: dict[UUID, list[dict]] = {project_id: [] for project_id in project_ids}
+    members_by_project: dict[UUID, list[dict]] = {project_id: [] for project_id in project_ids}
+    for assignment, employee in manager_rows:
+        managers_by_project[assignment.project_id].append({
+            "employee_id": employee.id,
+            "employee_code": employee.employee_code,
+            "name": _employee_name(employee),
+            "assigned_at": assignment.assigned_at,
+            "is_active": assignment.is_active,
+        })
+    for assignment, employee in member_rows:
+        members_by_project[assignment.project_id].append({
+            "employee_id": employee.id,
+            "employee_code": employee.employee_code,
+            "name": _employee_name(employee),
+            "assigned_at": assignment.assigned_at,
+            "is_active": assignment.is_active,
+        })
+    project_items = [
+        {
+            "id": project.id,
+            "project_name": project.project_name,
+            "description": project.description,
+            "start_date": project.start_date,
+            "end_date": project.end_date,
+            "status": project.status,
+            "created_by_user_id": project.created_by_user_id,
+            "created_at": project.created_at,
+            "updated_at": project.updated_at,
+            "managers": managers_by_project[project.id],
+            "members": members_by_project[project.id],
+        }
+        for project in rows
+    ]
     all_total = int(db.scalar(select(func.count(Project.id))) or 0)
     active_total = int(
         db.scalar(
@@ -525,7 +572,7 @@ def list_projects_paginated(
         or 0
     )
     return (
-        rows,
+        project_items,
         total,
         {
             "total": all_total,

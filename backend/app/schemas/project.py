@@ -71,6 +71,14 @@ class ProjectStatus(BaseModel):
     status: Literal["ACTIVE", "INACTIVE", "COMPLETED", "ON_HOLD"]
 
 
+class ProjectListAssignment(BaseModel):
+    employee_id: UUID
+    employee_code: str | None = None
+    name: str
+    assigned_at: datetime
+    is_active: bool = True
+
+
 class ProjectOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
@@ -82,6 +90,8 @@ class ProjectOut(BaseModel):
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
+    managers: list[ProjectListAssignment] = Field(default_factory=list)
+    members: list[ProjectListAssignment] = Field(default_factory=list)
 
 
 class ProjectSummary(BaseModel):

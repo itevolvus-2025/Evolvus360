@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpParams } from '@angular/common/http';
-import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
 import { API_ENDPOINTS } from '../../../core/constants/api-endpoints';
 
@@ -16,6 +16,8 @@ export interface ProjectRecord {
   created_by_user_id: string;
   created_at: string;
   updated_at: string;
+  managers?: ProjectAssignment[];
+  members?: ProjectAssignment[];
 }
 
 export interface ProjectCreateRequest {
@@ -195,7 +197,7 @@ export class ProjectManagementService {
     return this.api
       .get<ProjectRecord[]>(API_ENDPOINTS.projects.list, this.params({ ...query, page, page_size: pageSize }))
       .pipe(
-        switchMap((resp) => {
+        map((resp) => {
           const raw = resp as unknown as RawPaginatedProjectResponse;
           const projects = raw.data ?? [];
           const total = typeof raw.total === 'number' ? raw.total : projects.length;
@@ -204,43 +206,18 @@ export class ProjectManagementService {
             active: projects.filter((p) => p.status === 'ACTIVE').length,
             completed: projects.filter((p) => p.status === 'COMPLETED').length,
           };
-          if (projects.length === 0) {
-            return of({
-              items: [],
-              total,
-              page,
-              size: pageSize,
-              summary,
-            });
-          }
-          return forkJoin(
-            projects.map((proj) =>
-              this.getProjectById(proj.id).pipe(
-                map((details) => ({
-                  project: details.project ?? proj,
-                  managers: (details.managers ?? []).filter((m) => m.is_active !== false),
-                  members: (details.members ?? []).filter((m) => m.is_active !== false),
-                  timelineDisplay: this.formatTimeline(proj.start_date, proj.end_date),
-                })),
-                catchError(() =>
-                  of({
-                    project: proj,
-                    managers: [],
-                    members: [],
-                    timelineDisplay: this.formatTimeline(proj.start_date, proj.end_date),
-                  })
-                )
-              )
-            )
-          ).pipe(
-            map((items) => ({
-              items,
-              total,
-              page,
-              size: pageSize,
-              summary,
-            }))
-          );
+          return {
+            items: projects.map((project) => ({
+              project,
+              managers: (project.managers ?? []).filter((manager) => manager.is_active !== false),
+              members: (project.members ?? []).filter((member) => member.is_active !== false),
+              timelineDisplay: this.formatTimeline(project.start_date, project.end_date),
+            })),
+            total,
+            page,
+            size: pageSize,
+            summary,
+          };
         })
       );
   }
