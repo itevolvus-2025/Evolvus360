@@ -49,6 +49,9 @@
         (input)="onEmployeeSearchInput($any($event.target).value)"
       />
     </div>
+    <div class="assign-list-meta" aria-live="polite">
+      Showing {{ employees().length }} of {{ employeeTotal() }} eligible employees. Scroll the list to load more.
+    </div>
 
     <!-- Selectable Employee Table -->
     <div class="assign-table-wrap" (scroll)="onEmployeeOptionsScroll($event)">
@@ -111,6 +114,11 @@
         </tbody>
       </table>
     </div>
+    @if (employeePage() < employeeTotalPages()) {
+      <button type="button" class="assign-load-more" [disabled]="employeeOptionsLoading()" (click)="loadMoreEmployees()">
+        {{ employeeOptionsLoading() ? 'Loading employees...' : 'Load more employees' }}
+      </button>
+    }
 
     <!-- Footer -->
     <div class="assign-modal-footer">

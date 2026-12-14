@@ -72,6 +72,7 @@ export class ProjectEditComponent implements OnInit {
   readonly managers = signal<EmployeeOption[]>([]);
   readonly managerPage = signal(0);
   readonly managerTotalPages = signal(1);
+  readonly managerTotal = signal(0);
   readonly managerLoading = signal(false);
   private managerSearchTimer: ReturnType<typeof setTimeout> | null = null;
   readonly currentManagers = signal<ProjectAssignment[]>([]);
@@ -312,6 +313,8 @@ export class ProjectEditComponent implements OnInit {
     }
   }
 
+  loadMoreManagers(): void { this.loadManagers(false); }
+
   private loadManagers(reset: boolean): void {
     if (this.managerLoading() && !reset) return;
     const page = reset ? 1 : this.managerPage() + 1;
@@ -339,6 +342,7 @@ export class ProjectEditComponent implements OnInit {
           });
           this.managerPage.set(page);
           this.managerTotalPages.set(result.pagination.total_pages);
+          this.managerTotal.set(result.pagination.total);
           this.managerLoading.set(false);
         },
         error: () => {

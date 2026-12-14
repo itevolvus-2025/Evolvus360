@@ -70,8 +70,8 @@
               <td class="cell-project-name">{{ project.name }}</td>
 
               <!-- Project Manager Pills -->
-              <td>
-                <div class="manager-pills-wrap">
+              <td class="cell-project-managers">
+                <div class="manager-pills-wrap" [class.is-scrollable]="project.managers.length > 2" [attr.aria-label]="project.managers.length + ' project managers'">
                   @for (mgr of project.managers; track mgr) {
                     <span class="manager-pill">{{ mgr }}</span>
                   } @empty {

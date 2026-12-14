@@ -955,7 +955,10 @@ def list_admin_requests(
     status_filter: str | None,
     leave_type: str | None,
 ) -> dict:
-    query = select(LeaveRequestRecord).join(EmployeeEmploymentDetails)
+    query = select(LeaveRequestRecord).join(
+        EmployeeEmploymentDetails,
+        LeaveRequestRecord.employee_id == EmployeeEmploymentDetails.id,
+    )
     if status_filter:
         query = query.where(LeaveRequestRecord.status == status_filter.upper())
     if leave_type:

@@ -44,6 +44,7 @@ export class AssignEmployeeModalComponent implements OnInit {
   readonly employees = signal<EmployeeOption[]>([]);
   readonly employeePage = signal(0);
   readonly employeeTotalPages = signal(1);
+  readonly employeeTotal = signal(0);
   readonly employeeOptionsLoading = signal(false);
 
   readonly employeeSearchQuery = signal('');
@@ -87,6 +88,7 @@ export class AssignEmployeeModalComponent implements OnInit {
           });
           this.employeePage.set(page);
           this.employeeTotalPages.set(result.pagination.total_pages);
+          this.employeeTotal.set(result.pagination.total);
           this.employeeOptionsLoading.set(false);
         },
         error: () => {
@@ -106,6 +108,8 @@ export class AssignEmployeeModalComponent implements OnInit {
       this.loadEmployees(this.employeeSearchQuery());
     }
   }
+
+  loadMoreEmployees(): void { this.loadEmployees(this.employeeSearchQuery()); }
 
   isAlreadyMember(employeeId: string): boolean {
     return this.assignedEmployeeIds().includes(employeeId);

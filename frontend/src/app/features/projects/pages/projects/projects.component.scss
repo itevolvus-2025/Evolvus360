@@ -158,6 +158,19 @@
   flex-wrap: wrap;
 }
 
+.cell-project-managers {
+  min-width: 180px;
+}
+
+.manager-pills-wrap.is-scrollable {
+  max-height: 76px;
+  overflow-y: auto;
+  align-content: flex-start;
+  padding: 3px 6px 3px 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
 .manager-pill {
   display: inline-flex;
   align-items: center;

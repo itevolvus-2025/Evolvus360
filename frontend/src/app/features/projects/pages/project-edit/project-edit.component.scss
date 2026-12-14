@@ -160,6 +160,8 @@
   position: relative;
 }
 
+.manager-multi-field:focus-within { z-index: 40; }
+
 .field-label {
   font-size: 13px;
   font-weight: 500;
@@ -221,7 +223,15 @@
 
 .manager-dropdown {
   max-height: 230px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  z-index: 50;
 }
+
+.manager-list-meta { padding:8px 10px 4px; border-top:1px solid #f1f5f9; color:#64748b; font-size:11px; }
+.manager-load-more { width:100%; padding:8px 10px; border:0; border-radius:6px; background:#f8fafc; color:#2563eb; font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+.manager-load-more:hover { background:#eff6ff; }
 
 .manager-option-row {
   width: 100%;
@@ -377,6 +387,16 @@
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 2px;
+}
+
+.manager-chip-list.is-scrollable {
+  max-height: 96px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 5px;
+  border: 1px solid #eef2f7;
+  border-radius: 9px;
 }
 
 .work-type-chip {

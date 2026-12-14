@@ -111,12 +111,16 @@
             <div class="manager-empty">No matching employees</div>
             }
             @if (managerLoading()) { <div class="manager-empty">Loading managers...</div> }
+            <div class="manager-list-meta" aria-live="polite">Showing {{ managers().length }} of {{ managerTotal() }} managers</div>
+            @if (!managerLoading() && managerPage() < managerTotalPages()) {
+              <button type="button" class="manager-load-more" (click)="$event.stopPropagation(); loadMoreManagers()">Load more managers</button>
+            }
           </div>
           }
         </div>
 
         @if (selectedManagersList().length > 0) {
-        <div class="work-type-chips">
+        <div class="work-type-chips manager-chip-list" [class.is-scrollable]="selectedManagersList().length > 2" aria-label="Selected project managers">
           @for (mgr of selectedManagersList(); track mgr.employee_id) {
           <span class="work-type-chip manager-chip">
             <span>{{ mgr.name }}</span>

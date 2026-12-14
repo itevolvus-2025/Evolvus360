@@ -42,10 +42,12 @@ export class ProjectAddComponent {
   readonly memberMenuOpen = signal(false);
   readonly memberPage = signal(0);
   readonly memberTotalPages = signal(1);
+  readonly memberTotal = signal(0);
   readonly memberLoading = signal(false);
   private memberSearchTimer: ReturnType<typeof setTimeout> | null = null;
   readonly managerPage = signal(0);
   readonly managerTotalPages = signal(1);
+  readonly managerTotal = signal(0);
   readonly managerLoading = signal(false);
   readonly managerSearchTimer = signal<ReturnType<typeof setTimeout> | null>(null);
 
@@ -124,6 +126,8 @@ export class ProjectAddComponent {
     if (element.scrollTop + element.clientHeight >= element.scrollHeight - 40) this.loadManagers(false);
   }
 
+  loadMoreManagers(): void { this.loadManagers(false); }
+
   private loadManagers(reset: boolean): void {
     if (this.managerLoading()) return;
     const page = reset ? 1 : this.managerPage() + 1;
@@ -155,6 +159,7 @@ export class ProjectAddComponent {
           });
           this.managerPage.set(page);
           this.managerTotalPages.set(result.pagination.total_pages);
+          this.managerTotal.set(result.pagination.total);
           this.managerLoading.set(false);
         },
         error: (err: Error) => {
@@ -174,6 +179,8 @@ export class ProjectAddComponent {
     const element = event.target as HTMLElement;
     if (element.scrollTop + element.clientHeight >= element.scrollHeight - 40) this.loadMembers(false);
   }
+
+  loadMoreMembers(): void { this.loadMembers(false); }
 
   private loadMembers(reset: boolean): void {
     if (this.memberLoading()) return;
@@ -203,6 +210,7 @@ export class ProjectAddComponent {
           });
           this.memberPage.set(page);
           this.memberTotalPages.set(result.pagination.total_pages);
+          this.memberTotal.set(result.pagination.total);
           this.memberLoading.set(false);
         },
         error: (error: Error) => { this.memberLoading.set(false); this.errorMessage.set(error.message || 'Unable to load eligible project members.'); },
