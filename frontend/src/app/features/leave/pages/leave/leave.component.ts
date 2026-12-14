@@ -56,10 +56,10 @@ interface LeavePolicyForm {
   active: boolean; leave_types: string[]; cl_annual_entitlement: number;
   pl_eligibility_months: number; pl_working_days_per_credit: number;
   max_continuous_days: number | null; advance_notice_days: number | null;
-  post_facto_deadline_days: number | null; cl_carry_forward: boolean;
+  cl_carry_forward: boolean;
   pl_carry_forward_days: number | null; encashment_allowed: boolean;
   encashment_approval_required: boolean; lop_allowance_days: number | null;
-  employee_categories: string[]; settings: Record<string, unknown>; change_reason: string;
+  employee_categories: string[]; settings: Record<string, unknown>;
 }
 
 const WEEKDAYS = ['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'] as const;
@@ -328,7 +328,7 @@ export class LeaveComponent {
   // Details Modal state
   readonly selectedApplication = signal<LeaveActivityRecord | null>(null);
   readonly showPolicyForm = signal(false);
-  readonly policyForm = signal<LeavePolicyForm>({financial_year_start:'', financial_year_end:'', effective_date:'', active:true, leave_types:['CL','PL'], cl_annual_entitlement:8, pl_eligibility_months:11, pl_working_days_per_credit:20, max_continuous_days:3, advance_notice_days:null, post_facto_deadline_days:3, cl_carry_forward:false, pl_carry_forward_days:null, encashment_allowed:false, encashment_approval_required:true, lop_allowance_days:null, employee_categories:['PERMANENT','TEMPORARY'], settings:{weekly_off_days:['SUNDAY']}, change_reason:''});
+  readonly policyForm = signal<LeavePolicyForm>({financial_year_start:'', financial_year_end:'', effective_date:'', active:true, leave_types:['CL','PL'], cl_annual_entitlement:8, pl_eligibility_months:11, pl_working_days_per_credit:20, max_continuous_days:3, advance_notice_days:null, cl_carry_forward:false, pl_carry_forward_days:null, encashment_allowed:false, encashment_approval_required:true, lop_allowance_days:null, employee_categories:['PERMANENT','TEMPORARY'], settings:{weekly_off_days:['SUNDAY']}});
 
   readonly weekdays = WEEKDAYS;
 
@@ -357,7 +357,7 @@ export class LeaveComponent {
   openPolicyForm(): void {
     const existing = this.leaveService.policies().find(policy => policy.active) ?? this.leaveService.policies()[0];
     if (existing) {
-      this.policyForm.update(form => ({ ...form, ...existing, change_reason: '' }));
+      this.policyForm.update(form => ({ ...form, ...existing }));
     } else {
       const year = new Date().getFullYear();
       this.policyForm.update(form => ({ ...form, financial_year_start: `${year}-04-01`, financial_year_end: `${year + 1}-03-31`, effective_date: `${year}-04-01` }));

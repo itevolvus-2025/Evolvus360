@@ -142,7 +142,28 @@ export class LeaveService {
   }
 
   savePolicy(policy: unknown, done: (ok:boolean)=>void): void {
-    this.api.post(API_ENDPOINTS.leave.policies, policy).subscribe({next:()=>{this.loadAdmin();done(true);},error:()=>done(false)});
+    this.api.post<LeavePolicyDto>(API_ENDPOINTS.leave.policies, policy).subscribe({
+      next: response => {
+        const savedPolicy = response.data;
+        if (savedPolicy) {
+          this.policies.update(policies => [
+            ...policies
+              .filter(policy => policy.id !== savedPolicy.id)
+              .map(policy => policy.active
+                && policy.financial_year_start === savedPolicy.financial_year_start
+                && policy.effective_date <= savedPolicy.effective_date
+                ? { ...policy, active: false }
+                : policy),
+            savedPolicy,
+          ].sort((left, right) =>
+            right.financial_year_start.localeCompare(left.financial_year_start)
+            || right.version - left.version,
+          ));
+        }
+        done(true);
+      },
+      error: () => done(false),
+    });
   }
 
   submit(payload: {leave_type:string;from_date:string;to_date:string;days:number;half_day:boolean;half_day_shift?:'MORNING'|'EVENING';reason:string}, done: (ok:boolean,message?:string)=>void): void {

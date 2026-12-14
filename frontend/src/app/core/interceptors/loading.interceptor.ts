@@ -8,10 +8,13 @@ const SILENT_LOADING_PATHS = ['/auth/refresh', '/auth/logout', '/auth/me'];
 export const loadingInterceptor: HttpInterceptorFn = (request, next) => {
   const loadingService = inject(LoadingService);
   const url = request.url.toLowerCase();
+  const isPaginatedRead = request.method === 'GET'
+    && (request.params.has('page') || request.params.has('page_size'));
 
   // Allow bypassing the loader with a custom header or silent background auth calls
   if (
     request.headers.has('X-Skip-Loading') ||
+    isPaginatedRead ||
     (request.method === 'GET' && (request.params.has('search') || request.url.includes('/projects/eligible-'))) ||
     SILENT_LOADING_PATHS.some((path) => url.includes(path))
   ) {

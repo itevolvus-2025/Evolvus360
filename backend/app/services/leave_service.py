@@ -1220,5 +1220,28 @@ def create_policy(db: Session, actor: User, values: dict) -> dict:
         "financial_year_end": row.financial_year_end.isoformat(),
         "effective_date": row.effective_date.isoformat(),
         "active": row.active,
+        "leave_types": row.leave_types,
+        "cl_annual_entitlement": float(row.cl_annual_entitlement),
+        "pl_eligibility_months": row.pl_eligibility_months,
+        "pl_working_days_per_credit": row.pl_working_days_per_credit,
+        "max_continuous_days": float(row.max_continuous_days)
+        if row.max_continuous_days is not None
+        else None,
+        "advance_notice_days": row.advance_notice_days,
+        "post_facto_deadline_days": row.post_facto_deadline_days,
+        "cl_carry_forward": row.cl_carry_forward,
+        "pl_carry_forward_days": float(row.pl_carry_forward_days)
+        if row.pl_carry_forward_days is not None
+        else None,
+        "encashment_allowed": row.encashment_allowed,
+        "encashment_approval_required": row.encashment_approval_required,
+        "lop_allowance_days": float(row.lop_allowance_days)
+        if row.lop_allowance_days is not None
+        else None,
+        "employee_categories": row.employee_categories,
+        "change_reason": row.change_reason,
         "settings": row.settings,
+        "weekly_off_days": [
+            WEEKDAY_NAMES[index] for index in sorted(weekly_off_weekdays(row))
+        ],
     }
