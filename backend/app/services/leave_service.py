@@ -783,7 +783,8 @@ def submit(
     # calculations tied to the server-derived number of scheduled workdays.
     days = calculated_days
     today = date.today()
-    if from_date <= today:
+    is_unpaid_sick_leave = leave_type == "SL"
+    if from_date < today or (from_date == today and not is_unpaid_sick_leave):
         raise HTTPException(422, "Leave dates must be after today. Select a future date.")
     if employee.employment_status == "TERMINATED" or employee.employment_status == "INACTIVE":
         raise HTTPException(409, "Leave is restricted for inactive or terminated employees")
@@ -801,7 +802,7 @@ def submit(
         if working_days_between(resumption_date, today, off_days) > policy.post_facto_deadline_days:
             raise HTTPException(422, "Post-facto leave submission deadline has passed")
     notice_days = required_advance_notice_days(leave_type, days)
-    if notice_days and from_date < today + timedelta(days=notice_days):
+    if notice_days and from_date < today + timedelta(days=notice_days) and not is_unpaid_sick_leave:
         if days >= Decimal("2"):
             message = "Leave requests for 2 or more days must be submitted at least 6 days in advance."
         else:
@@ -825,7 +826,6 @@ def submit(
             raise HTTPException(422, "Unauthorized absence tracking is not configured by the active policy")
         if threshold <= int(policy_settings.get("unauthorized_absence_occurrences", 0)) and not written_approval_reference:
             raise HTTPException(409, "Disciplinary warning threshold reached; authorized written approval is required")
-    is_unpaid_sick_leave = leave_type == "SL"
     if leave_type not in policy.leave_types and not is_unpaid_sick_leave:
         raise HTTPException(422, "Leave type is not enabled by the active policy")
     if leave_type == "LOP":

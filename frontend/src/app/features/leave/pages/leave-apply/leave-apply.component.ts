@@ -319,7 +319,7 @@ export class LeaveApplyComponent implements OnInit {
 
   private leaveDateError(from: string, to: string, days: number, type: LeaveTypeCode): string {
     if (!from || !to) return '';
-    if (from <= this.minimumLeaveDate || to <= this.minimumLeaveDate) {
+    if (from < this.minimumLeaveDate || to < this.minimumLeaveDate || (from === this.minimumLeaveDate && type !== 'SL')) {
       return 'Leave dates must be after today. Select a future date.';
     }
     if (to < from) return 'End date cannot be earlier than start date.';

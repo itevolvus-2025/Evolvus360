@@ -445,6 +445,10 @@ export class ApprovalHubService {
     });
   }
 
+  refreshApprovals(): void {
+    this.loadApprovals(this.activeApprovalFilter, this.activeApprovalSearch);
+  }
+
   sendInvitation(id: string | number): void {
     this.apiService.post<{ email_dispatch_status: string }>(API_ENDPOINTS.users.invite(id), {}).subscribe({
       next: (res) => {

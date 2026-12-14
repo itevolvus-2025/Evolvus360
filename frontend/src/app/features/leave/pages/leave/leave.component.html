@@ -21,7 +21,7 @@
   </section>
 } @else {
 <div class="leave-management-page">
-  <div class="leave-admin-toolbar"><button type="button" class="schedule-tab-btn" (click)="openPolicyForm()">Manage Leave Policy</button></div>
+  <header class="leave-management-heading"><h1>Leave Management</h1><button type="button" class="schedule-tab-btn" (click)="openPolicyForm()">Manage Leave Policy</button></header>
   <!-- 1. Top 4 KPI Cards Row -->
   <section class="leave-kpi-row" aria-label="Leave summary metrics">
     @for (card of kpiCards(); track card.key) {
@@ -39,7 +39,7 @@
   </section>
 
   <section class="leave-activity-section" aria-label="Employee leave balance overview">
-    <app-data-table title="Employee Leave Overview" subtitle="Current financial year balances" [searchable]="false" [showToolbar]="false" [showPagination]="false">
+    <app-data-table title="Employee Leave Overview" subtitle="Current financial year balances" [searchable]="false" [showToolbar]="false" [showPagination]="true" [data]="employeeBalances()" [totalItems]="leaveService.employeeBalancesTotal()" [pageSize]="balancePageSize()" [currentPage]="balancePage()" (pageChange)="changeBalancePage($event)" (pageSizeChange)="onBalancePageSizeChange($event)">
       <div table-actions class="filter-dropdown-wrapper">
         <input aria-label="Search by name or employee ID" placeholder="Search by name or employee ID" maxlength="300" [value]="employeeSearch()" (input)="employeeSearch.set($any($event.target).value); filterEmployees()" />
 
@@ -47,8 +47,6 @@
       <div class="balance-table-scroll"><table class="balance-table"><thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>PL ENTITLEMENT</th><th>PL USED</th><th>PL AVAILABLE</th><th>CL ENTITLEMENT</th><th>CL USED</th><th>CL AVAILABLE</th><th>ACTIONS</th></tr></thead>
       <tbody>@for (employee of employeeBalances(); track employee.employee_id) {@let pl = employee.balances.find(b => b.leave_type === 'PL'); @let cl = employee.balances.find(b => b.leave_type === 'CL');<tr><td><button type="button" class="employee-balance-link" (click)="selectEmployee(employee.employee_id)"><span>{{employee.employee_name}}</span><small>{{employee.employee_code}}</small></button></td><td>{{employee.department || '—'}}</td><td>{{pl?.entitlement ?? 0}}</td><td>{{pl?.consumed ?? 0}}</td><td class="balance-available">{{pl?.available ?? 0}}</td><td>{{cl?.entitlement ?? 0}}</td><td>{{cl?.consumed ?? 0}}</td><td class="balance-available">{{cl?.available ?? 0}}</td><td><button type="button" class="action-link" (click)="openAdjustment(employee)">Adjust</button></td></tr>} @empty {<tr><td colspan="9" class="balance-empty">No employee balances found.</td></tr>}</tbody></table></div>
     </app-data-table>
-    <app-pagination [page]="balancePage()" [pageSize]="balancePageSize()" [total]="leaveService.employeeBalancesTotal()"
-      (pageChange)="changeBalancePage($event)" (pageSizeChange)="changeBalancePageSize($event)" />
   </section>
 
   @if (showAdjustmentForm() && adjustmentEmployee(); as employee) {

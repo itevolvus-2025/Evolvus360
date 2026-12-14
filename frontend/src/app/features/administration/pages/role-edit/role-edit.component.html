@@ -76,6 +76,7 @@
       <div class="section-card-body">
         <div class="permissions-group">
           <label class="form-label">Permissions <span class="required">*</span></label>
+          <label class="custom-checkbox-row select-all-permissions"><input type="checkbox" class="checkbox-input" [checked]="allPermissionsSelected()" [indeterminate]="selectedPermissions().length > 0 && !allPermissionsSelected()" (change)="toggleAllPermissions()" /><span class="checkbox-label">Select all permissions</span></label>
           <div class="checkbox-list">
             @for (perm of availablePermissions(); track perm.id) {
               <label class="custom-checkbox-row">

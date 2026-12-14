@@ -50,6 +50,8 @@ export class RoleEditComponent implements OnInit {
   readonly availableMenus = signal<AuthMenuDto[]>([]);
   readonly selectedPermissions = signal<string[]>([]);
   readonly selectedMenus = signal<string[]>([]);
+  readonly allPermissionsSelected = () => this.availablePermissions().length > 0
+    && this.availablePermissions().every((permission) => this.selectedPermissions().includes(permission.id));
 
   // Delete modal state
   readonly showDeleteModal = signal(false);
@@ -129,6 +131,10 @@ export class RoleEditComponent implements OnInit {
       }
       return [...list, perm];
     });
+  }
+
+  toggleAllPermissions(): void {
+    this.selectedPermissions.set(this.allPermissionsSelected() ? [] : this.availablePermissions().map(({ id }) => id));
   }
 
   isMenuChecked(id: string): boolean { return this.selectedMenus().includes(id); }

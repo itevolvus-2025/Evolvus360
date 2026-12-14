@@ -186,6 +186,9 @@ export class UserEditComponent implements OnInit {
   readonly isDeactivating = signal(false);
 
   ngOnInit(): void {
+    // Start the edit form at its first section even when browser history restores
+    // a previous scroll position from the user list.
+    window.scrollTo(0, 0);
     this.userService.loadMasterData();
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {

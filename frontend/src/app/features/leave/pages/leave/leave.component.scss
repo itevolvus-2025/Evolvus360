@@ -716,8 +716,9 @@
   border-top: 1px solid #f1f5f9;
 }
 
-.leave-admin-toolbar { display: flex; justify-content: flex-end; }
-.leave-admin-toolbar .schedule-tab-btn, .primary-action { border: 1px solid #2563eb; border-radius: 9px; background: #2563eb; color: #fff; padding: 9px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.leave-management-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:42px; }
+.leave-management-heading h1 { margin:0; color:#0f172a; font-size:22px; font-weight:700; }
+.leave-management-heading .schedule-tab-btn, .primary-action { border: 1px solid #2563eb; border-radius: 9px; background: #2563eb; color: #fff; padding: 9px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .primary-action:disabled { opacity: .55; cursor: not-allowed; }
 .filter-dropdown-wrapper { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .filter-dropdown-wrapper input, .filter-dropdown-wrapper select, .leave-request-filters input, .leave-request-filters select { min-height: 38px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; font: inherit; font-size: 13px; }

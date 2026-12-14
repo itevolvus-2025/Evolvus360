@@ -119,7 +119,7 @@
                       class="table-action-icon-btn"
                       title="Edit Project"
                     >
-                      <app-icon name="edit" [size]="17" color="#2563EB" />
+                      <app-icon name="edit" [size]="20" color="#2563EB" />
                     </a>
                   }
 
@@ -130,7 +130,7 @@
                     (click)="openAssignModal(project)"
                     [disabled]="!auth.hasPermission('projects.manage')"
                   >
-                    <app-icon name="user-plus" [size]="17" color="#2563EB" />
+                    <app-icon name="user-plus" [size]="20" color="#2563EB" />
                   </button>
 
                   <button
@@ -141,7 +141,7 @@
                     [disabled]="deletingProjectId() === project.id || !auth.hasPermission('projects.manage')"
                     (click)="openDeleteConfirmation(project)"
                   >
-                    <app-icon name="trash" [size]="17" />
+                    <app-icon name="trash" [size]="20" />
                   </button>
                 </div>
               </td>

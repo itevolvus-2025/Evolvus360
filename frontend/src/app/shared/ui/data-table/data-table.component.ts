@@ -66,6 +66,7 @@ export class DataTableComponent<T = any> {
   readonly actionClick = output<TableActionClick<T>>();
   readonly filterChange = output<string>();
   readonly pageChange = output<number>();
+  readonly pageSizeChange = output<number>();
 
   /**
    * Filtered dataset based on internal search query and filter selection.
@@ -213,6 +214,7 @@ export class DataTableComponent<T = any> {
     if (!Number.isInteger(size) || size < 1 || size === this.pageSize()) return;
     this.pageSize.set(size);
     this.currentPage.set(1);
+    this.pageSizeChange.emit(size);
   }
 
   // Trigger row action button click

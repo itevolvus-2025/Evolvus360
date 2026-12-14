@@ -12,13 +12,16 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         </select>
       </label>
       <div class="pagination-navigation">
+        <button type="button" (click)="go(1)" [disabled]="page() <= 1" aria-label="First page">«</button>
         <label class="pagination-jump"><span>Page</span>
           <input #pageInput type="number" min="1" [max]="totalPages()" [value]="page()"
             (change)="jump(pageInput.value)" aria-label="Go to page" />
           <span>of {{ totalPages() }}</span>
         </label>
-        <button type="button" (click)="go(1)" [disabled]="page() <= 1" aria-label="First page">«</button>
         <button type="button" (click)="go(page() - 1)" [disabled]="page() <= 1" aria-label="Previous page">‹</button>
+        @for (pageNumber of visiblePages(); track pageNumber) {
+          <button type="button" class="page-number" [class.active]="pageNumber === page()" [attr.aria-current]="pageNumber === page() ? 'page' : null" (click)="go(pageNumber)" [attr.aria-label]="'Page ' + pageNumber">{{ pageNumber }}</button>
+        }
         <button type="button" (click)="go(page() + 1)" [disabled]="page() >= totalPages()" aria-label="Next page">›</button>
         <button type="button" (click)="go(totalPages())" [disabled]="page() >= totalPages()" aria-label="Last page">»</button>
       </div>
@@ -39,6 +42,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
     .pagination-navigation button { width:30px; height:30px; padding:0; border:1px solid transparent; border-radius:4px; background:#fff; color:#475467; font:18px/1 'Poppins',sans-serif; cursor:pointer; }
     .pagination-navigation button:hover:not(:disabled) { background:#f2f4f7; }
     .pagination-navigation button:disabled { color:#c0c5ce; cursor:not-allowed; }
+    .pagination-navigation .page-number { font:600 12px 'Poppins',sans-serif; }
+    .pagination-navigation .page-number.active { border-color:#d0d5dd; background:#f8fafc; color:#1d4ed8; }
     @media(max-width:700px) { .pagination-bar { justify-content:flex-start; flex-wrap:wrap; gap:10px 16px; padding:12px 16px; } .pagination-summary { width:100%; } .pagination-navigation { margin-left:auto; } }
   `],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,6 +57,12 @@ export class PaginationComponent {
   readonly pageChange = output<number>();
   readonly pageSizeChange = output<number>();
   readonly totalPages = computed(() => this.totalPagesOverride() ?? Math.max(1, Math.ceil(this.total() / this.pageSize())));
+  readonly visiblePages = computed(() => {
+    const count = this.totalPages();
+    const current = Math.max(1, Math.min(this.page(), count));
+    const start = Math.max(1, Math.min(current - 2, count - 4));
+    return Array.from({ length: Math.min(count, 5) }, (_, index) => start + index);
+  });
   readonly startItem = computed(() => this.total() ? (this.page() - 1) * this.pageSize() + 1 : 0);
   readonly endItem = computed(() => Math.min(this.page() * this.pageSize(), this.total()));
   go(page: number): void { this.pageChange.emit(Math.max(1, Math.min(page, this.totalPages()))); }

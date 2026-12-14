@@ -96,6 +96,7 @@ export class LeaveComponent {
   filterEmployees(): void { this.balancePage.set(1); this.leaveService.loadEmployeeBalances(this.employeeSearch(), "", 1, this.balancePageSize()); }
   changeBalancePage(page: number): void { if(page < 1) return; this.balancePage.set(page); this.leaveService.loadEmployeeBalances(this.employeeSearch(), "", page, this.balancePageSize()); }
   changeBalancePageSize(size: number): void { this.balancePageSize.set(size); this.changeBalancePage(1); }
+  onBalancePageSizeChange(size: number): void { this.balancePageSize.set(size); this.changeBalancePage(1); }
   changeTeamLeavePage(page: number): void { this.teamLeavePage.set(page); this.leaveService.loadTeamLeaves(page, this.teamLeavePageSize()); }
   changeTeamLeavePageSize(size: number): void { this.teamLeavePageSize.set(size); this.changeTeamLeavePage(1); }
 

@@ -18,6 +18,7 @@ import {
   DUMMY_ONBOARDING_CANDIDATE,
 } from '../../data-access/onboarding.service';
 import { isValidAadhaar, isValidIndianMobile, isValidPan } from '../../../../shared/utils/employee-validation';
+import { ApprovalHubService } from '../../../approval-hub/data-access/approval-hub.service';
 
 @Component({
   selector: 'app-onboarding',
@@ -32,6 +33,7 @@ export class OnboardingComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly onboardingService = inject(OnboardingService);
   private readonly notification = inject(NotificationService);
+  private readonly approvalHub = inject(ApprovalHubService);
 
   readonly token = signal<string>('');
   readonly isSubmitting = signal(false);
@@ -458,6 +460,7 @@ export class OnboardingComponent implements OnInit {
     this.onboardingService.submitOnboarding(formData).subscribe({
       next: () => {
         this.isSubmitting.set(false);
+        this.approvalHub.refreshApprovals();
         this.notification.show('Onboarding details submitted successfully!', 'success');
         void this.router.navigate(['/onboarding/success'], { replaceUrl: true });
       },

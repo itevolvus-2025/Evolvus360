@@ -46,6 +46,8 @@ export class RoleAddComponent {
   readonly selectedMenus = signal<string[]>([]);
 
   readonly selectedPermissions = signal<string[]>([]);
+  readonly allPermissionsSelected = () => this.availablePermissions().length > 0
+    && this.availablePermissions().every((permission) => this.selectedPermissions().includes(permission.id));
 
   readonly isSaving = signal(false);
 
@@ -67,6 +69,10 @@ export class RoleAddComponent {
       }
       return [...list, perm];
     });
+  }
+
+  toggleAllPermissions(): void {
+    this.selectedPermissions.set(this.allPermissionsSelected() ? [] : this.availablePermissions().map(({ id }) => id));
   }
 
   isMenuChecked(id: string): boolean { return this.selectedMenus().includes(id); }
