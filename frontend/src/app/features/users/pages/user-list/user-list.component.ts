@@ -15,11 +15,12 @@ import { DropdownComponent, DropdownOption } from '../../../../shared/ui/dropdow
 import { UserService, UserRow } from '../../data-access/user.service';
 import { RoleService } from '../../../administration/data-access/role.service';
 import { NotificationService } from '../../../../core/services/notification.service';
+import { PaginationComponent } from '../../../../shared/components/pagination/pagination.component';
 
 @Component({
   selector: 'app-user-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, IconComponent, DropdownComponent],
+  imports: [CommonModule, FormsModule, RouterLink, IconComponent, DropdownComponent, PaginationComponent],
   templateUrl: './user-list.component.html',
   styleUrl: './user-list.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -92,7 +93,7 @@ export class UserListComponent implements OnInit, OnDestroy {
 
   // Pagination State
   readonly currentPage = signal(1);
-  readonly pageSize = signal(10);
+  readonly pageSize = signal(25);
 
   private isUuid(val: string): boolean {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
@@ -232,6 +233,12 @@ export class UserListComponent implements OnInit, OnDestroy {
     const maxPage = Math.max(1, this.totalPages());
     const target = Math.max(1, Math.min(page, maxPage));
     this.currentPage.set(target);
+    this.loadUsersData();
+  }
+
+  onPageSizeChange(size: number): void {
+    this.pageSize.set(size);
+    this.currentPage.set(1);
     this.loadUsersData();
   }
 

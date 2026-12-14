@@ -77,7 +77,7 @@ export class UserService {
   /**
    * Load users from backend API (GET /api/v1/users)
    */
-  loadUsers(page = 1, pageSize = 10, roleId?: string, search?: string): void {
+  loadUsers(page = 1, pageSize = 25, roleId?: string, search?: string): void {
     this.isLoading.set(true);
     this.loadError.set(null);
     const params: Record<string, any> = { page, page_size: pageSize };

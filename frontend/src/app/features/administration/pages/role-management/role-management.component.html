@@ -86,41 +86,8 @@
     </div>
 
     <!-- Table Footer / Pagination Matching User Screenshot -->
-    <div class="role-footer">
-      <p class="footer-count-text">
-        Showing <strong>{{ roles().length }}</strong> of <strong>{{ totalRoleCount() }}</strong> users
-      </p>
-
-      <div class="pagination-controls">
-        <button
-          type="button"
-          class="btn-page-nav"
-          [disabled]="currentPage() === 1"
-          (click)="goToPage(currentPage() - 1)"
-        >
-          Previous
-        </button>
-
-        @for (page of pages(); track page) {
-          <button
-            type="button"
-            class="btn-page-num"
-            [class.active]="currentPage() === page"
-            (click)="goToPage(page)"
-          >
-            {{ page }}
-          </button>
-        }
-
-        <button
-          type="button"
-          class="btn-page-nav"
-          [disabled]="currentPage() >= totalRolePages()"
-          (click)="goToPage(currentPage() + 1)"
-        >
-          Next
-        </button>
-      </div>
-    </div>
+    <app-pagination [page]="currentPage()" [pageSize]="pageSize()" [total]="totalRoleCount()"
+      [totalPagesOverride]="totalRolePages()" (pageChange)="goToPage($event)"
+      (pageSizeChange)="onPageSizeChange($event)" />
   </div>
 </div>

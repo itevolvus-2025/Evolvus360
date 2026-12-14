@@ -63,7 +63,7 @@ export class SessionManagementComponent implements OnInit, OnDestroy {
 
   readonly historySearch = signal('');
   readonly historyPage = signal(1);
-  readonly historyPageSize = 10;
+  readonly historyPageSize = signal(25);
 
   private otpTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -87,7 +87,7 @@ export class SessionManagementComponent implements OnInit, OnDestroy {
     this.sessionService.loadHistory({
       search: this.historySearch(),
       page: this.historyPage(),
-      pageSize: this.historyPageSize,
+      pageSize: this.historyPageSize(),
     });
   }
 
@@ -101,6 +101,7 @@ export class SessionManagementComponent implements OnInit, OnDestroy {
     this.historyPage.set(page);
     this.loadSessionHistory();
   }
+  onHistoryPageSizeChange(size: number): void { this.historyPageSize.set(size); this.historyPage.set(1); this.loadSessionHistory(); }
 
   ngOnDestroy(): void {
     this.clearOtpTimer();

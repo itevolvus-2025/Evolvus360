@@ -85,7 +85,7 @@ export class ProjectsComponent {
   readonly statusFilter = signal<ProjectFilterOption>('All');
   readonly showFilterMenu = signal(false);
   readonly currentPage = signal(1);
-  readonly pageSize = signal(10);
+  readonly pageSize = signal(25);
 
   readonly statusOptions: ProjectFilterOption[] = [
     'All',
@@ -191,9 +191,8 @@ export class ProjectsComponent {
     this.currentPage.set(page);
     this.loadProjects();
   }
-
   onPageSizeChange(size: string | number | null): void {
-    const parsed = Number(size) || 10;
+    const parsed = Number(size) || 25;
     this.pageSize.set(parsed);
     this.currentPage.set(1);
     this.loadProjects();

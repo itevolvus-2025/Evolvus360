@@ -73,11 +73,12 @@
       (searchQueryChange)="onHistorySearchChange($event)"
       [showToolbar]="true"
       [showPagination]="true"
-      [pageSize]="historyPageSize"
+      [pageSize]="historyPageSize()"
       [currentPage]="historyPage()"
       [totalItems]="sessionService.historyTotal()"
       itemLabel="sessions"
       (pageChange)="onHistoryPageChange($event)"
+      (pageSizeChange)="onHistoryPageSizeChange($event)"
     >
       <div table-actions>
         <span class="sessions-count-pill">

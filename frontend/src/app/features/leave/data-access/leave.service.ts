@@ -21,6 +21,7 @@ export interface LeaveBalanceRecord { leave_type: string; entitlement: number; c
 export type WeekdayName = 'MONDAY'|'TUESDAY'|'WEDNESDAY'|'THURSDAY'|'FRIDAY'|'SATURDAY'|'SUNDAY';
 export interface LeaveRequestDto { id: string; employee_id: string; employee_name: string; employee_code: string; department: string; leave_type: string; from_date: string; to_date: string; days: number; half_day: boolean; reason: string; status: string; applied_at: string; policy_id: string; pay_status?: 'PAID' | 'UNPAID'; pending_approval?: { approver_name: string; approver_role: string; level: number } | null; approval_history?: Array<{ approver_user_id: string; approver_name: string; approver_role: string; level: number; decision: string; comments?: string; timestamp: string }>; }
 export interface TeamLeaveDto { id: string; employee_name: string; employee_code: string; leave_type: string; from_date: string; to_date: string; days: number; project_name: string; }
+export interface PageMetadata { page: number; page_size: number; total: number; total_pages: number; }
 export interface LeaveEmployeeBalanceDto {employee_id:string;employee_code:string;employee_name:string;department:string;designation:string;balances:LeaveBalanceRecord[];}
 export interface LeaveAdjustmentDto {id:string;balance_id:string;leave_type?:string;previous_balance:number;adjustment_amount:number;new_balance:number;adjustment_type:string;reason:string;admin_user_id:string;created_at:string;}
 export interface LeaveTransactionDto {id:string;leave_type:string;transaction_type:string;days:number;date:string;remarks:string|null;}
@@ -44,6 +45,9 @@ export class LeaveService {
   readonly adminRequests = signal<LeaveRequestDto[]>([]);
   readonly teamLeaves = signal<TeamLeaveDto[]>([]);
   readonly employeeBalances = signal<LeaveEmployeeBalanceDto[]>([]);
+  readonly employeeBalancesTotal = signal(0);
+  readonly myRequestsPagination = signal<PageMetadata>({ page: 1, page_size: 25, total: 0, total_pages: 0 });
+  readonly teamLeavesTotal = signal(0);
   readonly selectedEmployeeAdjustments = signal<LeaveAdjustmentDto[]>([]);
   readonly statistics = signal({ total: 0, pending: 0, approved: 0, rejected: 0, full_day: 0, half_day: 0 });
   readonly policies = signal<LeavePolicyDto[]>([]);
@@ -51,7 +55,7 @@ export class LeaveService {
   readonly loading = signal(false);
   readonly error = signal('');
 
-  loadMine(): void {
+  loadMine(page = 1, pageSize = 25): void {
     this.loading.set(true); this.error.set('');
     let pendingRequests = 2;
     const finishRequest = (): void => {
@@ -60,10 +64,11 @@ export class LeaveService {
     };
     this.api.get<LeaveBalanceRecord[]>(API_ENDPOINTS.leave.myBalances).subscribe({next: r => this.balances.set(r.data ?? []), error: err => { this.error.set(this.leaveLoadError(err, 'Unable to load leave balances.')); finishRequest(); }, complete: finishRequest});
     this.api.get<{weekly_off_days: WeekdayName[]}>(API_ENDPOINTS.leave.myPolicy).subscribe({next: r => this.weeklyOffDays.set(r.data?.weekly_off_days ?? ['SUNDAY']), error: () => this.weeklyOffDays.set(['SUNDAY'])});
-    this.api.get<{requests:LeaveRequestDto[];transactions:LeaveTransactionDto[]}>(API_ENDPOINTS.leave.myRequests).subscribe({
+    this.api.get<{requests:LeaveRequestDto[];transactions:LeaveTransactionDto[];pagination?:PageMetadata}>(API_ENDPOINTS.leave.myRequests,{page,page_size:pageSize}).subscribe({
       next: r => {
         const history = r.data;
         this.leaveApplications.set((history?.requests ?? []).map(x => this.toRecord(x)));
+        this.myRequestsPagination.set(history?.pagination ?? {page,page_size:pageSize,total:history?.requests?.length ?? 0,total_pages:1});
         this.transactions.set(history?.transactions ?? []);
       },
       error: err => { this.error.set(this.leaveLoadError(err, 'Unable to load leave history.')); finishRequest(); },
@@ -90,11 +95,11 @@ export class LeaveService {
     this.loadEmployeeBalances();
   }
 
-  loadTeamLeaves(): void {
+  loadTeamLeaves(page = 1, pageSize = 25): void {
     this.loading.set(true);
     this.error.set('');
-    this.api.get<TeamLeaveDto[]>(API_ENDPOINTS.leave.teamApproved).subscribe({
-      next: response => this.teamLeaves.set(response.data ?? []),
+    this.api.get<{items:TeamLeaveDto[];page:number;page_size:number;total:number;total_pages:number}>(API_ENDPOINTS.leave.teamApproved,{page,page_size:pageSize}).subscribe({
+      next: response => { this.teamLeaves.set(response.data?.items ?? []); this.teamLeavesTotal.set(response.data?.total ?? 0); },
       error: () => {
         this.teamLeaves.set([]);
         this.error.set('Unable to load your project employees’ approved leaves.');
@@ -104,8 +109,8 @@ export class LeaveService {
     });
   }
 
-  loadEmployeeBalances(search = '', department = '', page = 1): void {
-    this.api.get<{items:LeaveEmployeeBalanceDto[]}>(API_ENDPOINTS.leave.balances,{page,page_size:25,...(search?{search}:{}),...(department?{department}:{})}).subscribe({next:r=>this.employeeBalances.set(r.data?.items ?? []),error:()=>this.error.set('Unable to load employee leave balances.')});
+  loadEmployeeBalances(search = '', department = '', page = 1, pageSize = 25): void {
+    this.api.get<{items:LeaveEmployeeBalanceDto[];total?:number}>(API_ENDPOINTS.leave.balances,{page,page_size:pageSize,...(search?{search}:{}),...(department?{department}:{})}).subscribe({next:r=>{this.employeeBalances.set(r.data?.items ?? []);this.employeeBalancesTotal.set(r.data?.total ?? r.data?.items?.length ?? 0);},error:()=>this.error.set('Unable to load employee leave balances.')});
   }
 
   loadAdjustmentHistory(employeeId: string): void {

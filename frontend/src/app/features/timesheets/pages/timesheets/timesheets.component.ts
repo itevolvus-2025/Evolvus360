@@ -33,7 +33,7 @@ export class TimesheetsComponent implements OnInit {
   readonly searchQuery = signal('');
   readonly weekStart = signal<Date>(this.currentMonday());
   readonly currentPage = signal(1);
-  readonly pageSize = 10;
+  readonly pageSize = signal(25);
 
   readonly isLoading = signal(false);
   readonly loadError = signal('');
@@ -77,7 +77,7 @@ export class TimesheetsComponent implements OnInit {
         notifyShortfalls: true,
         search: this.searchQuery(),
         page: this.activeTab() === 'weekly' ? this.currentPage() : 1,
-        pageSize: this.pageSize,
+        pageSize: this.pageSize(),
       })
       .subscribe({
         next: (res) => {
@@ -110,7 +110,7 @@ export class TimesheetsComponent implements OnInit {
       .loadCorrectionRequests({
         search: this.searchQuery(),
         page: this.activeTab() === 'corrections' ? this.currentPage() : 1,
-        pageSize: this.pageSize,
+        pageSize: this.pageSize(),
       })
       .subscribe({
         next: (res) => {
@@ -192,6 +192,7 @@ export class TimesheetsComponent implements OnInit {
       this.loadCorrections();
     }
   }
+  onPageSizeChange(size: number): void { this.pageSize.set(size); this.currentPage.set(1); if (this.activeTab() === 'weekly') this.loadWeekly(); else this.loadCorrections(); }
 
   isSelected(id: string): boolean {
     return this.selectedRequestIds().includes(id);

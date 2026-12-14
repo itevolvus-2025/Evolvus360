@@ -12,11 +12,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IconComponent } from '../icon/icon.component';
 import { TableColumn, TableActionClick } from './data-table.models';
+import { PaginationComponent } from '../../components/pagination/pagination.component';
 
 @Component({
   selector: 'app-data-table',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, IconComponent, PaginationComponent],
   templateUrl: './data-table.component.html',
   styleUrl: './data-table.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -46,7 +47,8 @@ export class DataTableComponent<T = any> {
 
   // Pagination configurations
   readonly showPagination = input<boolean>(true);
-  readonly pageSize = input<number>(10);
+  readonly pageSize = model<number>(25);
+  readonly pageSizeOptions = input<number[]>([25, 50, 75, 100]);
   readonly currentPage = model<number>(1);
   readonly itemLabel = input<string>('users');
   readonly totalItems = input<number | null>(null);
@@ -71,6 +73,7 @@ export class DataTableComponent<T = any> {
   readonly filteredData = computed(() => {
     let dataset = [...(this.data() || [])];
     const query = this.searchQuery().trim().toLowerCase();
+    if (this.totalItems() !== null && this.totalItems() !== undefined) return dataset;
 
     // 1. Search filter across all visible column keys or row string fields
     if (query) {
@@ -123,7 +126,7 @@ export class DataTableComponent<T = any> {
   readonly paginatedData = computed(() => {
     const all = this.filteredData();
     const size = this.pageSize();
-    if (!this.showPagination() || size <= 0) {
+    if (!this.showPagination() || size <= 0 || (this.totalItems() !== null && this.totalItems() !== undefined)) {
       return all;
     }
     const start = (this.currentPage() - 1) * size;
@@ -204,6 +207,12 @@ export class DataTableComponent<T = any> {
       this.currentPage.set(target);
       this.pageChange.emit(target);
     }
+  }
+
+  onPageSizeChangeValue(size: number): void {
+    if (!Number.isInteger(size) || size < 1 || size === this.pageSize()) return;
+    this.pageSize.set(size);
+    this.currentPage.set(1);
   }
 
   // Trigger row action button click

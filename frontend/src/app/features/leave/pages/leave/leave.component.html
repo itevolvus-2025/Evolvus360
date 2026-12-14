@@ -5,7 +5,7 @@
         <table class="balance-table">
           <thead><tr><th>EMPLOYEE</th><th>PROJECT</th><th>LEAVE TYPE</th><th>FROM DATE</th><th>TO DATE</th><th>DAYS</th></tr></thead>
           <tbody>
-            @for (leave of leaveService.teamLeaves(); track leave.id) {
+            @for (leave of teamLeaveRows(); track leave.id) {
               <tr><td><span>{{leave.employee_name}}</span><small class="team-leave-employee-code">{{leave.employee_code}}</small></td><td>{{leave.project_name}}</td><td>{{leave.leave_type}}</td><td>{{leave.from_date | date:'mediumDate'}}</td><td>{{leave.to_date | date:'mediumDate'}}</td><td>{{leave.days}}</td></tr>
             } @empty {
               <tr><td colspan="6" class="balance-empty">{{leaveService.loading() ? 'Loading approved leaves…' : 'No approved project employee leaves found.'}}</td></tr>
@@ -14,6 +14,10 @@
         </table>
       </div>
     </app-data-table>
+    @if (leaveService.teamLeavesTotal() > 0) {
+      <app-pagination [page]="teamLeavePage()" [pageSize]="teamLeavePageSize()" [total]="leaveService.teamLeavesTotal()"
+        (pageChange)="changeTeamLeavePage($event)" (pageSizeChange)="changeTeamLeavePageSize($event)" />
+    }
   </section>
 } @else {
 <div class="leave-management-page">
@@ -43,7 +47,8 @@
       <div class="balance-table-scroll"><table class="balance-table"><thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>PL ENTITLEMENT</th><th>PL USED</th><th>PL AVAILABLE</th><th>CL ENTITLEMENT</th><th>CL USED</th><th>CL AVAILABLE</th><th>ACTIONS</th></tr></thead>
       <tbody>@for (employee of employeeBalances(); track employee.employee_id) {@let pl = employee.balances.find(b => b.leave_type === 'PL'); @let cl = employee.balances.find(b => b.leave_type === 'CL');<tr><td><button type="button" class="employee-balance-link" (click)="selectEmployee(employee.employee_id)"><span>{{employee.employee_name}}</span><small>{{employee.employee_code}}</small></button></td><td>{{employee.department || '—'}}</td><td>{{pl?.entitlement ?? 0}}</td><td>{{pl?.consumed ?? 0}}</td><td class="balance-available">{{pl?.available ?? 0}}</td><td>{{cl?.entitlement ?? 0}}</td><td>{{cl?.consumed ?? 0}}</td><td class="balance-available">{{cl?.available ?? 0}}</td><td><button type="button" class="action-link" (click)="openAdjustment(employee)">Adjust</button></td></tr>} @empty {<tr><td colspan="9" class="balance-empty">No employee balances found.</td></tr>}</tbody></table></div>
     </app-data-table>
-    <div class="balance-pagination"><button type="button" (click)="changeBalancePage(balancePage()-1)">Previous</button><span>Page {{balancePage()}}</span><button type="button" (click)="changeBalancePage(balancePage()+1)">Next</button></div>
+    <app-pagination [page]="balancePage()" [pageSize]="balancePageSize()" [total]="leaveService.employeeBalancesTotal()"
+      (pageChange)="changeBalancePage($event)" (pageSizeChange)="changeBalancePageSize($event)" />
   </section>
 
   @if (showAdjustmentForm() && adjustmentEmployee(); as employee) {
@@ -162,11 +167,12 @@
       (searchQueryChange)="onSearchChange($event)"
       [showToolbar]="true"
       [showPagination]="true"
-      [pageSize]="pageSize"
+      [pageSize]="pageSize()"
       [currentPage]="currentPage()"
       [totalItems]="filteredRecords().length"
       itemLabel="users"
       (pageChange)="currentPage.set($event)"
+      (pageSizeChange)="pageSize.set($event); currentPage.set(1)"
     >
       <!-- Toolbar Right Filter Action using Common Button -->
       <div table-actions class="filter-dropdown-wrapper">

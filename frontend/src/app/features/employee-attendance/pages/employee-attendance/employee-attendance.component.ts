@@ -32,7 +32,7 @@ export class EmployeeAttendanceComponent implements OnInit {
 
   readonly searchQuery = signal('');
   readonly currentPage = signal(1);
-  readonly pageSize = 10;
+  readonly pageSize = signal(25);
   readonly totalItems = signal(0);
   readonly isLoading = signal(false);
   readonly loadError = signal('');
@@ -69,7 +69,7 @@ export class EmployeeAttendanceComponent implements OnInit {
       .loadWeek(date, {
         search: this.searchQuery(),
         page: this.currentPage(),
-        pageSize: this.pageSize,
+        pageSize: this.pageSize(),
       })
       .subscribe({
         next: (response) => {
@@ -145,6 +145,7 @@ export class EmployeeAttendanceComponent implements OnInit {
     this.currentPage.set(page);
     this.loadWeek();
   }
+  onPageSizeChange(size: number): void { this.pageSize.set(size); this.currentPage.set(1); this.loadWeek(); }
 
   triggerExcelUpload(): void {
     this.excelInput?.nativeElement?.click();

@@ -185,7 +185,7 @@ export class EmployeeAttendanceService {
   getUploadHistory(params?: { search?: string; page?: number; pageSize?: number }) {
     const query: Record<string, string | number> = {
       page: params?.page ?? 1,
-      page_size: params?.pageSize ?? 10,
+      page_size: params?.pageSize ?? 25,
     };
     if (params?.search?.trim()) query['search'] = params.search.trim();
     return this.api.get<PaginatedUploadHistoryResponse>(this.uploadHistoryUrl, query);

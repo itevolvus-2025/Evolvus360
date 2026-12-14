@@ -228,9 +228,9 @@
   </section>
   } @else {
   <!-- Employee Allocation Tab -->
-  <app-data-table [showToolbar]="false" [showPagination]="allocations().length > 0" [pageSize]="pageSize"
+  <app-data-table [showToolbar]="false" [showPagination]="allocations().length > 0" [pageSize]="pageSize()"
     [currentPage]="currentPage()" [totalItems]="allocations().length" itemLabel="users"
-    (pageChange)="onPageChange($event)">
+    (pageChange)="onPageChange($event)" (pageSizeChange)="pageSize.set($event); currentPage.set(1)">
     <thead>
       <tr>
         <th>EMPLOYEE NAME</th>

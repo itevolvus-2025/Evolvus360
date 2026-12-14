@@ -42,7 +42,7 @@ export class CorrectionRequestsComponent implements OnInit {
   ];
   readonly showFilterMenu = signal(false);
   readonly currentPage = signal(1);
-  readonly pageSize = 10;
+  readonly pageSize = signal(25);
 
   // Modal state
   readonly showCorrectionModal = signal(false);
@@ -63,7 +63,7 @@ export class CorrectionRequestsComponent implements OnInit {
         search: this.searchQuery(),
         status: this.statusFilter(),
         page: this.currentPage(),
-        pageSize: this.pageSize,
+        pageSize: this.pageSize(),
       })
       .subscribe();
   }
@@ -108,6 +108,7 @@ export class CorrectionRequestsComponent implements OnInit {
     this.currentPage.set(page);
     this.loadRequests();
   }
+  onPageSizeChange(size: number): void { this.pageSize.set(size); this.currentPage.set(1); this.loadRequests(); }
 
   openCorrectionModal(): void {
     this.correctDate.set(this.todayIso());

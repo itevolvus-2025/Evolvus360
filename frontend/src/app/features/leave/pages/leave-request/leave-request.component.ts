@@ -59,7 +59,7 @@ export class LeaveRequestComponent {
   readonly leaveService = inject(LeaveService);
   private readonly notification = inject(NotificationService);
   readonly auth = inject(AuthService);
-  constructor() { this.leaveService.loadMine(); }
+  constructor() { this.leaveService.loadMine(1, 25); }
 
   readonly summaryCardConfig = [
     {key:'casual', icon:'umbrella', iconColor:'#3B82F6', iconBg:'#EFF6FF'},
@@ -153,7 +153,7 @@ export class LeaveRequestComponent {
   readonly selectedStatusFilter = signal<string>('All');
   readonly showFilterMenu = signal(false);
   readonly currentPage = signal(1);
-  readonly pageSize = 5;
+  readonly pageSize = signal(25);
 
   readonly filteredRequests = computed(() => {
     const filter = this.selectedStatusFilter();
@@ -169,8 +169,8 @@ export class LeaveRequestComponent {
   });
 
   readonly paginatedRequests = computed(() => {
-    const start = (this.currentPage() - 1) * this.pageSize;
-    return this.filteredRequests().slice(start, start + this.pageSize);
+    const start = (this.currentPage() - 1) * this.pageSize();
+    return this.filteredRequests().slice(start, start + this.pageSize());
   });
 
   // View Details Modal state
@@ -187,6 +187,9 @@ export class LeaveRequestComponent {
     event.stopPropagation();
     this.showFilterMenu.update((open) => !open);
   }
+
+  onPageSizeChange(size: number): void { this.pageSize.set(size); this.currentPage.set(1); this.leaveService.loadMine(1, size); }
+  onPageChange(page: number): void { this.currentPage.set(page); this.leaveService.loadMine(page, this.pageSize()); }
 
   applyStatusFilter(status: string): void {
     this.selectedStatusFilter.set(status);

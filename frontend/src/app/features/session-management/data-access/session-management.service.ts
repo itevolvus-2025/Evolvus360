@@ -98,7 +98,7 @@ export class SessionManagementService implements OnDestroy {
   loadHistory(params?: { search?: string; page?: number; pageSize?: number }): void {
     const query: Record<string, string | number> = {
       page: params?.page ?? 1,
-      page_size: params?.pageSize ?? 10,
+      page_size: params?.pageSize ?? 25,
     };
     if (params?.search?.trim()) query['search'] = params.search.trim();
     this.api.get<PaginatedWorkSessionsResponse>(`${this.rootUrl}/history`, query).subscribe({

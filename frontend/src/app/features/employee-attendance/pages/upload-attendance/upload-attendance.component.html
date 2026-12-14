@@ -307,11 +307,12 @@
       (searchQueryChange)="onHistorySearchChange($event)"
       [showToolbar]="true"
       [showPagination]="true"
-      [pageSize]="historyPageSize"
+      [pageSize]="historyPageSize()"
       [currentPage]="historyPage()"
       [totalItems]="historyTotal()"
       itemLabel="uploads"
       (pageChange)="onHistoryPageChange($event)"
+      (pageSizeChange)="onHistoryPageSizeChange($event)"
     >
       <thead>
         <tr>

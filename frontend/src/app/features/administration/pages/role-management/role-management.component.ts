@@ -12,12 +12,13 @@ import { Router, RouterLink } from '@angular/router';
 import { IconComponent } from '../../../../shared/ui/icon/icon.component';
 import { DropdownOption } from '../../../../shared/ui/dropdown';
 import { NotificationService } from '../../../../core/services/notification.service';
+import { PaginationComponent } from '../../../../shared/components/pagination/pagination.component';
 import { RoleService, RoleRow } from '../../data-access/role.service';
 
 @Component({
   selector: 'app-role-management',
   standalone: true,
-  imports: [CommonModule, RouterLink, IconComponent],
+  imports: [CommonModule, RouterLink, IconComponent, PaginationComponent],
   templateUrl: './role-management.component.html',
   styleUrl: './role-management.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,7 +44,7 @@ export class RoleManagementComponent implements OnInit, OnDestroy {
 
   /** Active pagination state */
   readonly currentPage = signal(1);
-  readonly pageSize = 10;
+  readonly pageSize = signal(25);
 
   /** Live dataset directly populated by backend API */
   readonly roles = this.roleService.roles;
@@ -74,7 +75,7 @@ export class RoleManagementComponent implements OnInit, OnDestroy {
   fetchRoles(): void {
     this.roleService.loadRoles(
       this.currentPage(),
-      this.pageSize,
+      this.pageSize(),
       this.searchQuery()
     );
   }
@@ -84,6 +85,8 @@ export class RoleManagementComponent implements OnInit, OnDestroy {
     this.currentPage.set(page);
     this.fetchRoles();
   }
+
+  onPageSizeChange(size: number): void { this.pageSize.set(size); this.currentPage.set(1); this.fetchRoles(); }
 
   onSearchInput(event: Event): void {
     const value = (event.target as HTMLInputElement).value;

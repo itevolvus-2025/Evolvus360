@@ -149,30 +149,8 @@
     </div>
 
     <!-- Table Footer / Pagination Bar -->
-    <div class="table-footer">
-      <div class="table-counts">
-        Showing <b>{{ (currentPage() - 1) * pageSize() + (paginatedUsers().length ? 1 : 0) }}-{{ (currentPage() - 1) *
-          pageSize() + paginatedUsers().length }}</b> of <b>{{ totalUsers() }}</b> users
-      </div>
-
-      <div class="table-pagination">
-        <button type="button" class="pagination-btn" [disabled]="currentPage() <= 1"
-          (click)="goToPage(currentPage() - 1)">
-          Previous
-        </button>
-
-        @for (p of pageNumbers(); track p) {
-        <button type="button" class="pagination-page-num" [class.active]="currentPage() === p" (click)="goToPage(p)">
-          {{ p }}
-        </button>
-        }
-
-        <button type="button" class="pagination-btn" [disabled]="currentPage() >= totalPages()"
-          (click)="goToPage(currentPage() + 1)">
-          Next
-        </button>
-      </div>
-    </div>
+    <app-pagination [page]="currentPage()" [pageSize]="pageSize()" [total]="totalUsers()"
+      (pageChange)="goToPage($event)" (pageSizeChange)="onPageSizeChange($event)" />
   </div>
 
 </div>

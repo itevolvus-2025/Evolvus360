@@ -137,7 +137,7 @@ export class MyAttendanceService {
     this.correctionsLoading.set(true);
     const query: Record<string, string | number> = {
       page: params?.page ?? 1,
-      page_size: params?.pageSize ?? 10,
+      page_size: params?.pageSize ?? 25,
     };
     if (params?.search?.trim()) query['search'] = params.search.trim();
     if (params?.status && params.status !== 'All') query['status'] = params.status;

@@ -115,9 +115,21 @@ def my_policy(db: Db, _user: SelfReader):
 
 
 @router.get("/me/requests", response_model=ApiResponse[dict])
-def my_history(db: Db, user: SelfReader):
+def my_history(
+    db: Db,
+    user: SelfReader,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+):
     employee = leave_service._employee_for_user(db, user.id)
-    return success_response("Leave history fetched", {"requests": leave_service.my_requests(db, user), "transactions": leave_service.transaction_history(db, employee.id)})
+    requests = leave_service.my_requests(db, user)
+    total = len(requests)
+    start = (page - 1) * page_size
+    return success_response("Leave history fetched", {
+        "requests": requests[start : start + page_size],
+        "transactions": leave_service.transaction_history(db, employee.id),
+        "pagination": {"page": page, "page_size": page_size, "total": total, "total_pages": (total + page_size - 1) // page_size},
+    })
 
 
 @router.post("/requests", response_model=ApiResponse[dict])
@@ -195,8 +207,13 @@ def admin_requests(
     )
 
 
-@router.get("/team/approved", response_model=ApiResponse[list[dict]])
-def team_approved_leaves(db: Db, user: TeamLeaveReader):
+@router.get("/team/approved", response_model=ApiResponse[dict])
+def team_approved_leaves(
+    db: Db,
+    user: TeamLeaveReader,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+):
     """List approved leaves for employees assigned to projects managed by the caller."""
     manager = db.scalar(
         select(EmployeeEmploymentDetails).where(
@@ -205,7 +222,7 @@ def team_approved_leaves(db: Db, user: TeamLeaveReader):
         )
     )
     if manager is None:
-        return success_response("Team leaves fetched", [])
+        return success_response("Team leaves fetched", {"items": [], "page": page, "page_size": page_size, "total": 0, "total_pages": 0})
 
     rows = db.execute(
         select(LeaveRequestRecord, EmployeeEmploymentDetails, Project)
@@ -240,7 +257,9 @@ def team_approved_leaves(db: Db, user: TeamLeaveReader):
             "days": float(request.days),
             "project_name": project.project_name,
         })
-    return success_response("Team leaves fetched", result)
+    total = len(result)
+    start = (page - 1) * page_size
+    return success_response("Team leaves fetched", {"items": result[start : start + page_size], "page": page, "page_size": page_size, "total": total, "total_pages": (total + page_size - 1) // page_size})
 
 
 @router.get("/admin/statistics", response_model=ApiResponse[dict])

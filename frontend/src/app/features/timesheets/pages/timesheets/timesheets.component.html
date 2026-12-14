@@ -48,11 +48,12 @@
       (searchQueryChange)="onSearchChange($event)"
       [showToolbar]="true"
       [showPagination]="true"
-      [pageSize]="pageSize"
+      [pageSize]="pageSize()"
       [currentPage]="currentPage()"
       [totalItems]="totalActiveTableItems()"
       [itemLabel]="activeTab() === 'weekly' ? 'users' : 'requests'"
       (pageChange)="onPageChange($event)"
+      (pageSizeChange)="onPageSizeChange($event)"
     >
       <div table-actions class="toolbar-right-controls">
         <div class="tab-switcher" role="tablist">

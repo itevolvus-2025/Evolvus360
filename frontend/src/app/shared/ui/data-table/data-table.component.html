@@ -139,41 +139,8 @@
 
   <!-- Bottom Pagination Bar -->
   @if (showPagination() && totalCalculated() > 0) {
-    <div class="table-footer">
-      <div class="table-counts">
-        Showing <b>{{ showingCountDisplay() }}</b> of <b>{{ totalCalculated() }}</b> {{ itemLabel() }}
-      </div>
-
-      <div class="table-pagination">
-        <button
-          type="button"
-          class="pagination-btn"
-          [disabled]="currentPage() <= 1"
-          (click)="goToPage(currentPage() - 1)"
-        >
-          Previous
-        </button>
-
-        @for (p of pageNumbers(); track p) {
-          <button
-            type="button"
-            class="pagination-page-num"
-            [class.active]="currentPage() === p"
-            (click)="goToPage(p)"
-          >
-            {{ p }}
-          </button>
-        }
-
-        <button
-          type="button"
-          class="pagination-btn"
-          [disabled]="currentPage() >= totalPages()"
-          (click)="goToPage(currentPage() + 1)"
-        >
-          Next
-        </button>
-      </div>
-    </div>
+    <app-pagination [page]="currentPage()" [pageSize]="pageSize()" [total]="totalCalculated()"
+      [totalPagesOverride]="totalPagesOverride()" (pageChange)="goToPage($event)"
+      (pageSizeChange)="onPageSizeChangeValue($event)" />
   }
 </div>

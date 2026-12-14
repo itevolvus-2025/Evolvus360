@@ -87,11 +87,12 @@
       (searchQueryChange)="onSearchChange($event)"
       [showToolbar]="true"
       [showPagination]="true"
-      [pageSize]="pageSize"
+      [pageSize]="pageSize()"
       [currentPage]="currentPage()"
       [totalItems]="totalItems()"
       itemLabel="users"
       (pageChange)="onPageChange($event)"
+      (pageSizeChange)="onPageSizeChange($event)"
     >
       <!-- Toolbar Right: Week Range Navigator -->
       <div table-actions class="week-navigator">

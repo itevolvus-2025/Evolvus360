@@ -70,7 +70,7 @@ export class RoleService {
   /**
    * Fetch roles from backend API (GET /api/v1/roles).
    */
-  loadRoles(page = 1, pageSize = 10, search = ''): void {
+  loadRoles(page = 1, pageSize = 25, search = ''): void {
     this.isLoading.set(true);
     this.loadError.set(null);
     const params: Record<string, any> = { page, page_size: pageSize };

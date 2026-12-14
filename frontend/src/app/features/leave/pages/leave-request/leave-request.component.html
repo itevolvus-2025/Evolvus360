@@ -100,11 +100,12 @@
       [searchable]="false"
       [showToolbar]="true"
       [showPagination]="true"
-      [pageSize]="pageSize"
+      [pageSize]="pageSize()"
       [currentPage]="currentPage()"
-      [totalItems]="filteredRequests().length"
+      [totalItems]="leaveService.myRequestsPagination().total"
       itemLabel="leave requests"
-      (pageChange)="currentPage.set($event)"
+      (pageChange)="onPageChange($event)"
+      (pageSizeChange)="onPageSizeChange($event)"
     >
       <!-- Toolbar Right Filter Action using Common Button -->
       <div table-actions class="filter-menu-wrapper">

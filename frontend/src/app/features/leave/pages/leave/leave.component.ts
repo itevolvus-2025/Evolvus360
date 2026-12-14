@@ -14,6 +14,7 @@ import { DataTableComponent } from '../../../../shared/ui/data-table';
 import { NotificationService } from '../../../../core/services/notification.service';
 import { LeaveEmployeeBalanceDto, LeaveService } from '../../data-access/leave.service';
 import { AuthService } from '../../../../core/services/auth.service';
+import { PaginationComponent } from '../../../../shared/components/pagination/pagination.component';
 
 export type LeaveScheduleTab = 'All' | 'Full Day' | 'Half Day' | 'Work From Home';
 export type LeaveMgmtStatus = 'Approved' | 'Pending' | 'Rejected';
@@ -66,7 +67,7 @@ const WEEKDAYS = ['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY',
 @Component({
   selector: 'app-leave',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, ButtonComponent, DataTableComponent],
+  imports: [CommonModule, FormsModule, IconComponent, ButtonComponent, DataTableComponent, PaginationComponent],
   templateUrl: './leave.component.html',
   styleUrl: './leave.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -77,19 +78,26 @@ export class LeaveComponent {
   readonly leaveService = inject(LeaveService);
   readonly isProjectManager = computed(() => this.auth.user()?.roles?.some(role => role.code.toUpperCase() === 'MANAGER') ?? false);
   constructor() {
-    if (this.isProjectManager()) this.leaveService.loadTeamLeaves();
+    if (this.isProjectManager()) this.leaveService.loadTeamLeaves(1, this.teamLeavePageSize());
     else this.leaveService.loadAdmin();
   }
   readonly employeeBalances = this.leaveService.employeeBalances;
+  readonly teamLeavePage = signal(1);
+  readonly teamLeavePageSize = signal(25);
+  readonly teamLeaveRows = this.leaveService.teamLeaves;
   readonly employeeSearch = signal('');
   readonly balancePage = signal(1);
+  readonly balancePageSize = signal(25);
   readonly selectedEmployee = signal('');
   readonly leaveTypeFilter = signal('');
   readonly dateFromFilter = signal('');
   readonly dateToFilter = signal('');
   selectEmployee(id: string): void { this.selectedEmployee.set(id); this.setTab('All'); }
-  filterEmployees(): void { this.balancePage.set(1); this.leaveService.loadEmployeeBalances(this.employeeSearch(), "", 1); }
-  changeBalancePage(page: number): void { if(page < 1) return; this.balancePage.set(page); this.leaveService.loadEmployeeBalances(this.employeeSearch(), "", page); }
+  filterEmployees(): void { this.balancePage.set(1); this.leaveService.loadEmployeeBalances(this.employeeSearch(), "", 1, this.balancePageSize()); }
+  changeBalancePage(page: number): void { if(page < 1) return; this.balancePage.set(page); this.leaveService.loadEmployeeBalances(this.employeeSearch(), "", page, this.balancePageSize()); }
+  changeBalancePageSize(size: number): void { this.balancePageSize.set(size); this.changeBalancePage(1); }
+  changeTeamLeavePage(page: number): void { this.teamLeavePage.set(page); this.leaveService.loadTeamLeaves(page, this.teamLeavePageSize()); }
+  changeTeamLeavePageSize(size: number): void { this.teamLeavePageSize.set(size); this.changeTeamLeavePage(1); }
 
   readonly showAdjustmentForm = signal(false);
   readonly adjustmentEmployee = signal<LeaveEmployeeBalanceDto | null>(null);
@@ -314,7 +322,7 @@ export class LeaveComponent {
   ];
   readonly showFilterMenu = signal(false);
   readonly currentPage = signal(1);
-  readonly pageSize = 10;
+  readonly pageSize = signal(25);
 
   // Details Modal state
   readonly selectedApplication = signal<LeaveActivityRecord | null>(null);
@@ -412,8 +420,8 @@ export class LeaveComponent {
   });
 
   readonly paginatedRecords = computed(() => {
-    const start = (this.currentPage() - 1) * this.pageSize;
-    return this.filteredRecords().slice(start, start + this.pageSize);
+    const start = (this.currentPage() - 1) * this.pageSize();
+    return this.filteredRecords().slice(start, start + this.pageSize());
   });
 
   @HostListener('document:click')

@@ -97,7 +97,7 @@ export class ProjectEditComponent implements OnInit {
 
   // Employee Allocation table state
   readonly currentPage = signal(1);
-  readonly pageSize = 5;
+  readonly pageSize = signal(25);
 
   // Assign Employee Modal state (opened by "+ Add Allocation" topbar button)
   readonly assignModalOpen = signal(false);
@@ -187,8 +187,8 @@ export class ProjectEditComponent implements OnInit {
   });
 
   readonly paginatedAllocations = computed(() => {
-    const start = (this.currentPage() - 1) * this.pageSize;
-    return this.allocations().slice(start, start + this.pageSize);
+    const start = (this.currentPage() - 1) * this.pageSize();
+    return this.allocations().slice(start, start + this.pageSize());
   });
 
   ngOnInit(): void {
@@ -260,7 +260,7 @@ export class ProjectEditComponent implements OnInit {
     this.currentManagers.set(activeManagers);
     this.currentMembers.set(activeMembers);
 
-    const maxPage = Math.max(1, Math.ceil(activeMembers.length / this.pageSize));
+    const maxPage = Math.max(1, Math.ceil(activeMembers.length / this.pageSize()));
     if (this.currentPage() > maxPage) {
       this.currentPage.set(maxPage);
     }
@@ -568,7 +568,7 @@ export class ProjectEditComponent implements OnInit {
             list.filter((m) => m.employee_id !== target.employeeId)
           );
           const remaining = this.currentMembers().length;
-          const maxPage = Math.max(1, Math.ceil(remaining / this.pageSize));
+          const maxPage = Math.max(1, Math.ceil(remaining / this.pageSize()));
           if (this.currentPage() > maxPage) {
             this.currentPage.set(maxPage);
           }

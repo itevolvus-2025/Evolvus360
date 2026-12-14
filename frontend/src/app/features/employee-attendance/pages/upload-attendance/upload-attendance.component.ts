@@ -55,7 +55,7 @@ export class UploadAttendanceComponent implements OnInit {
   readonly historyLoading = signal(false);
   readonly historySearch = signal('');
   readonly historyPage = signal(1);
-  readonly historyPageSize = 10;
+  readonly historyPageSize = signal(25);
   readonly historyTotal = signal(0);
 
   ngOnInit(): void {
@@ -96,7 +96,7 @@ export class UploadAttendanceComponent implements OnInit {
       .getUploadHistory({
         search: this.historySearch(),
         page: this.historyPage(),
-        pageSize: this.historyPageSize,
+        pageSize: this.historyPageSize(),
       })
       .subscribe({
         next: (res) => {
@@ -120,6 +120,7 @@ export class UploadAttendanceComponent implements OnInit {
     this.historyPage.set(page);
     this.loadUploadHistory();
   }
+  onHistoryPageSizeChange(size: number): void { this.historyPageSize.set(size); this.historyPage.set(1); this.loadUploadHistory(); }
 
   triggerFileBrowse(): void {
     this.excelInput?.nativeElement?.click();

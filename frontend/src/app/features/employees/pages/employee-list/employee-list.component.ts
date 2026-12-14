@@ -1,15 +1,16 @@
 import { debouncedSearch } from '../../../../shared/utils/debounced-search';
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { EmployeeStore } from '../../data-access/employee.store';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { StatusBadgeComponent } from '../../../../shared/components/status-badge/status-badge.component';
+import { PaginationComponent } from '../../../../shared/components/pagination/pagination.component';
 
 @Component({
   selector: 'app-employee-list',
   standalone: true,
-  imports: [RouterLink, PageHeaderComponent, StatusBadgeComponent],
+  imports: [RouterLink, PageHeaderComponent, StatusBadgeComponent, PaginationComponent],
   template: `
     <app-page-header
       eyebrow="People"
@@ -34,7 +35,7 @@ import { StatusBadgeComponent } from '../../../../shared/components/status-badge
           >
         </div>
 
-        <select #status class="form-select compact-control" (change)="store.status.set(status.value)">
+        <select #status class="form-select compact-control" (change)="store.status.set(status.value); currentPage.set(1)">
           <option>All</option>
           <option>Active</option>
           <option>Inactive</option>
@@ -56,7 +57,7 @@ import { StatusBadgeComponent } from '../../../../shared/components/status-badge
             </tr>
           </thead>
           <tbody>
-            @for (employee of store.filteredEmployees(); track employee.id) {
+            @for (employee of pageEmployees(); track employee.id) {
               <tr>
                 <td>
                   <a class="identity-cell" [routerLink]="['/employees', employee.id]">
@@ -86,13 +87,22 @@ import { StatusBadgeComponent } from '../../../../shared/components/status-badge
           </tbody>
         </table>
       </div>
+      <app-pagination [page]="currentPage()" [pageSize]="pageSize()" [total]="store.filteredEmployees().length"
+        (pageChange)="currentPage.set($event)" (pageSizeChange)="changePageSize($event)" />
     </section>
   `
 })
 export class EmployeeListComponent {
-  readonly applySearch = debouncedSearch((value) => this.store.query.set(value));
-
   readonly store = inject(EmployeeStore);
+  readonly currentPage = signal(1);
+  readonly pageSize = signal(25);
+  readonly applySearch = debouncedSearch((value) => { this.store.query.set(value); this.currentPage.set(1); });
+  readonly pageEmployees = computed(() => {
+    const start = (this.currentPage() - 1) * this.pageSize();
+    return this.store.filteredEmployees().slice(start, start + this.pageSize());
+  });
+
+  changePageSize(size: number): void { this.pageSize.set(size); this.currentPage.set(1); }
 
   initials(firstName: string, lastName: string): string {
     return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
