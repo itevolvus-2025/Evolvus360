@@ -1,4 +1,4 @@
-"""Daily, multi-worker-safe scheduler for privilege leave accrual."""
+"""Daily, multi-worker-safe scheduler for leave accrual."""
 
 import asyncio
 import logging
@@ -20,7 +20,7 @@ def _run_accrual_once() -> dict | None:
     with SessionLocal() as db:
         bind = db.get_bind()
         if bind.dialect.name != "postgresql":
-            logger.warning("PL accrual scheduler requires PostgreSQL advisory locks; run skipped")
+            logger.warning("Leave accrual scheduler requires PostgreSQL advisory locks; run skipped")
             return None
 
         # Hold this dedicated connection until the job completes so commits in
@@ -31,7 +31,7 @@ def _run_accrual_once() -> dict | None:
                 {"lock_key": _ADVISORY_LOCK_KEY},
             ).scalar()
             if not acquired:
-                logger.info("PL accrual run skipped; another backend worker owns the scheduler lock")
+                logger.info("Leave accrual run skipped; another backend worker owns the scheduler lock")
                 return None
             try:
                 return accrue_privilege_leave(db)
@@ -64,9 +64,9 @@ async def leave_accrual_scheduler_loop() -> None:
 
             result = await asyncio.to_thread(_run_accrual_once)
             if result is not None:
-                logger.info("Daily PL accrual completed: %s", result)
+                logger.info("Daily leave accrual completed: %s", result)
         except asyncio.CancelledError:
             raise
         except Exception:
-            logger.exception("Daily PL accrual scheduler failed")
+            logger.exception("Daily leave accrual scheduler failed")
             await asyncio.sleep(60.0)

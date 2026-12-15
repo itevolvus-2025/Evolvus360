@@ -76,8 +76,10 @@
           <h3 class="policy-form-section-title">Leave entitlements and accrual</h3>
           <div class="policy-leave-types"><span>Enabled leave types</span>@for (type of ['CL', 'PL']; track type) {<label><input type="checkbox" [checked]="policyForm().leave_types.includes(type)" (change)="togglePolicyLeaveType(type, $any($event.target).checked)">{{type === 'CL' ? 'Casual Leave (CL)' : 'Privilege Leave (PL)'}}</label>}</div>
           <label>Annual CL entitlement<input type="number" min="0" step="0.5" [value]="policyForm().cl_annual_entitlement" (input)="updatePolicyField('cl_annual_entitlement', +$any($event.target).value)"></label>
+          <label>CL eligibility months<input type="number" min="0" [value]="policyForm().cl_eligibility_months" (input)="updatePolicyField('cl_eligibility_months', +$any($event.target).value)"></label>
           <label>PL eligibility months<input type="number" min="0" [value]="policyForm().pl_eligibility_months" (input)="updatePolicyField('pl_eligibility_months', +$any($event.target).value)"></label>
           <label>PL workdays per credit<input type="number" min="1" [value]="policyForm().pl_working_days_per_credit" (input)="updatePolicyField('pl_working_days_per_credit', +$any($event.target).value)"></label>
+          <p class="policy-accrual-note">CL earns one day per completed service month after eligibility, up to the annual entitlement. PL earns one day per consecutive finalized working-day period. Approved leave or a missed scheduled workday resets the PL chain; weekly offs and policy holidays are skipped.</p>
           <h3 class="policy-form-section-title">Request rules</h3>
           <fieldset class="policy-leave-types"><legend>Weekly off days</legend><p>Selected days are excluded from leave balance deductions and leave attendance marks.</p>@for (day of weekdays; track day) {<label><input type="checkbox" [checked]="weeklyOffDays().includes(day)" (change)="toggleWeeklyOffDay(day, $any($event.target).checked)">{{day}}</label>}</fieldset>
           <section class="policy-holiday-editor" aria-label="Financial year holiday calendar">

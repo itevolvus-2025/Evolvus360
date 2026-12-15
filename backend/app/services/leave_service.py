@@ -3,7 +3,7 @@
 from calendar import monthrange
 from datetime import date, timedelta
 import logging
-from decimal import Decimal, ROUND_FLOOR
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -244,18 +244,9 @@ def entitlement(
     leave_type: str,
 ) -> Decimal:
     if leave_type == "CL":
-        start = max(employee.joining_date, policy.financial_year_start)
-        end = policy.financial_year_end
-        eligible_days = Decimal(max(0, (end - start).days + 1))
-        year_days = Decimal(
-            (policy.financial_year_end - policy.financial_year_start).days + 1
-        )
-        prorated = (
-            policy.cl_annual_entitlement * eligible_days / max(Decimal(1), year_days)
-        )
-        # Leave can only be taken in full-day or half-day units. Round the
-        # prorated grant down so the stored entitlement is actually usable.
-        return (prorated * 2).to_integral_value(rounding=ROUND_FLOOR) / 2
+        # CL is earned monthly after its service eligibility date; the daily
+        # accrual job adds credits to the balance ledger.
+        return Decimal("0")
     if leave_type == "PL":
         eligible = _months_later(
             employee.employment_start_date, policy.pl_eligibility_months
@@ -331,11 +322,23 @@ def balance_payload(
         consumed, adjustments, pending, available = _balance_totals(
             db, employee_id, b, policy, same_year_policy_ids
         )
+        earned = float(b.entitlement)
+        if (
+            b.leave_type == "CL"
+            and employee is not None
+            and date.today()
+            < _months_later(
+                employee.employment_start_date,
+                getattr(policy, "cl_eligibility_months", 3),
+            )
+        ):
+            earned = 0.0
+            available = Decimal("0")
         result.append(
             {
                 "leave_type": b.leave_type,
-                "entitlement": float(b.entitlement),
-                "earned": float(b.entitlement),
+                "entitlement": earned,
+                "earned": earned,
                 "consumed": float(consumed),
                 "pending": float(pending),
                 "adjustments": float(adjustments),
@@ -582,8 +585,29 @@ def _sync_approved_leave_to_attendance(
         current += timedelta(days=1)
 
 
+def _cl_credit_dates(
+    employment_start: date, policy: LeavePolicy, as_of: date
+) -> list[date]:
+    """Return eligible monthly CL anniversaries inside this policy period."""
+    eligibility_month = getattr(policy, "cl_eligibility_months", 3)
+    policy_start = max(policy.financial_year_start, policy.effective_date)
+    latest_credit_date = min(as_of, policy.financial_year_end)
+    offset = 0
+    while _months_later(employment_start, eligibility_month + offset) < policy_start:
+        offset += 1
+
+    dates: list[date] = []
+    while True:
+        credit_date = _months_later(employment_start, eligibility_month + offset)
+        if credit_date > latest_credit_date:
+            break
+        dates.append(credit_date)
+        offset += 1
+    return dates
+
+
 def accrue_privilege_leave(db: Session, *, as_of: date | None = None) -> dict:
-    """Idempotently credit PL from approved, finalized daily attendance records."""
+    """Idempotently accrue monthly CL and chain-based PL from approved records."""
     as_of = as_of or date.today()
     try:
         policy = active_policy(db)
@@ -594,12 +618,107 @@ def accrue_privilege_leave(db: Session, *, as_of: date | None = None) -> dict:
             )
         ).all()
         credited = 0
+        weekly_offs = weekly_off_weekdays(policy)
+        holidays = policy_holiday_dates(policy)
+        cl_cap = Decimal(str(policy.cl_annual_entitlement or 0))
+        pl_threshold = max(1, int(policy.pl_working_days_per_credit))
         for employee in employees:
-            eligible_date = _months_later(employee.employment_start_date, policy.pl_eligibility_months)
-            if eligible_date > as_of:
-                continue
             initialize_employee_balances(db, employee)
-            balance = db.scalar(
+
+            if "CL" in policy.leave_types and cl_cap >= 1:
+                cl_balance = db.scalar(
+                    select(EmployeeLeaveBalance)
+                    .where(
+                        EmployeeLeaveBalance.employee_id == employee.id,
+                        EmployeeLeaveBalance.policy_id == policy.id,
+                        EmployeeLeaveBalance.leave_type == "CL",
+                    )
+                    .with_for_update()
+                )
+                if cl_balance is not None:
+                    all_credit_dates = _cl_credit_dates(
+                        employee.employment_start_date, policy, as_of
+                    )
+                    credit_dates = all_credit_dates[: int(cl_cap)]
+                    credit_prefix = f"CL:{employee.id}:{policy.id}:"
+                    existing_cl_keys = db.scalars(
+                        select(LeaveTransaction.idempotency_key).where(
+                            LeaveTransaction.employee_id == employee.id,
+                            LeaveTransaction.balance_id == cl_balance.id,
+                            LeaveTransaction.transaction_type == "CREDIT",
+                            LeaveTransaction.idempotency_key.like(f"{credit_prefix}%"),
+                        )
+                    ).all()
+                    opening_key = f"CL-OPENING:{employee.id}:{policy.id}"
+                    if not existing_cl_keys and not db.scalar(
+                        select(LeaveTransaction.id).where(
+                            LeaveTransaction.idempotency_key == opening_key
+                        )
+                    ):
+                        # Rebase legacy up-front CL grants to the monthly
+                        # schedule while preserving already consumed leave.
+                        prior_consumed, _ = _prior_policy_balance_effects(
+                            db, employee.id, policy, "CL"
+                        )
+                        earned_to_date = Decimal(len(credit_dates))
+                        opening_entitlement = max(
+                            Decimal(str(cl_balance.consumed)) + prior_consumed,
+                            earned_to_date,
+                        )
+                        preserved_consumption = opening_entitlement - earned_to_date
+                        cl_balance.entitlement = opening_entitlement
+                        for credit_date in credit_dates:
+                            key = f"{credit_prefix}{credit_date.isoformat()}"
+                            db.add(
+                                LeaveTransaction(
+                                    employee_id=employee.id,
+                                    balance_id=cl_balance.id,
+                                    transaction_type="CREDIT",
+                                    days=Decimal("1.00"),
+                                    transaction_date=credit_date,
+                                    idempotency_key=key,
+                                    remarks=f"Monthly CL credit after {getattr(policy, 'cl_eligibility_months', 3)} months of service",
+                                )
+                            )
+                        if preserved_consumption > 0:
+                            db.add(
+                                LeaveTransaction(
+                                    employee_id=employee.id,
+                                    balance_id=cl_balance.id,
+                                    transaction_type="CREDIT",
+                                    days=preserved_consumption,
+                                    transaction_date=policy.effective_date,
+                                    idempotency_key=opening_key,
+                                    remarks="Preserved prior CL consumption during monthly accrual transition",
+                                )
+                            )
+                        credited += len(credit_dates)
+                    else:
+                        existing_cl_keys = set(existing_cl_keys)
+                        for credit_date in credit_dates:
+                            key = f"{credit_prefix}{credit_date.isoformat()}"
+                            if key in existing_cl_keys:
+                                continue
+                            if cl_balance.entitlement + Decimal("1") > cl_cap:
+                                break
+                            cl_balance.entitlement += Decimal("1.00")
+                            db.add(
+                                LeaveTransaction(
+                                    employee_id=employee.id,
+                                    balance_id=cl_balance.id,
+                                    transaction_type="CREDIT",
+                                    days=Decimal("1.00"),
+                                    transaction_date=credit_date,
+                                    idempotency_key=key,
+                                    remarks=f"Monthly CL credit after {getattr(policy, 'cl_eligibility_months', 3)} months of service",
+                                )
+                            )
+                            credited += 1
+
+            eligible_date = _months_later(
+                employee.employment_start_date, policy.pl_eligibility_months
+            )
+            pl_balance = db.scalar(
                 select(EmployeeLeaveBalance)
                 .where(
                     EmployeeLeaveBalance.employee_id == employee.id,
@@ -607,53 +726,104 @@ def accrue_privilege_leave(db: Session, *, as_of: date | None = None) -> dict:
                     EmployeeLeaveBalance.leave_type == "PL",
                 )
                 .with_for_update()
-            )
-            if balance is None:
+            ) if "PL" in policy.leave_types else None
+            if pl_balance is None or eligible_date > as_of:
                 continue
-            historical_credited_workdays = (
-                db.scalar(
-                    select(func.count(func.distinct(DailyAttendance.work_date))).where(
-                        DailyAttendance.employee_id == employee.id,
-                        DailyAttendance.work_date >= eligible_date,
-                        DailyAttendance.status.in_(["present", "late", "half_day"]),
-                        DailyAttendance.worked_minutes > 0,
-                        DailyAttendance.approved_by_user_id.is_not(None),
-                        DailyAttendance.approved_at.is_not(None),
-                        DailyAttendance.finalized_by_user_id.is_not(None),
-                        DailyAttendance.finalized_at.is_not(None),
-                        DailyAttendance.work_date <= as_of,
-                    )
-                ) or 0
-            )
-            workdays = int(historical_credited_workdays)
-            target_credits = int(workdays) // policy.pl_working_days_per_credit
-            existing_keys = set(db.scalars(select(LeaveTransaction.idempotency_key).where(
-                LeaveTransaction.employee_id == employee.id,
-                LeaveTransaction.balance_id == balance.id,
-                LeaveTransaction.transaction_type == "CREDIT",
-                LeaveTransaction.idempotency_key.like(f"PL:{employee.id}:{policy.id}:%"),
-            )).all())
-            for credit_no in range(1, target_credits + 1):
-                key = f"PL:{employee.id}:{policy.id}:{credit_no}"
-                if key in existing_keys:
-                    continue
-                if db.scalar(select(LeaveTransaction.id).where(LeaveTransaction.idempotency_key == key)):
-                    continue
-                balance.entitlement += Decimal("1.00")
-                db.add(
-                    LeaveTransaction(
-                        employee_id=employee.id,
-                        balance_id=balance.id,
-                        transaction_type="CREDIT",
-                        days=Decimal("1.00"),
-                        transaction_date=as_of,
-                        idempotency_key=key,
-                        remarks=f"Accrued period {credit_no}; {policy.pl_working_days_per_credit} finalized working days through {as_of.isoformat()}",
-                    )
+
+            # The job runs early daily, before today's work can be finalized.
+            attendance_through = min(as_of - timedelta(days=1), policy.financial_year_end)
+            if attendance_through < eligible_date:
+                continue
+            attendance_rows = db.scalars(
+                select(DailyAttendance).where(
+                    DailyAttendance.employee_id == employee.id,
+                    DailyAttendance.work_date >= eligible_date,
+                    DailyAttendance.work_date <= attendance_through,
+                ).order_by(DailyAttendance.work_date)
+            ).all()
+            attendance_by_date = {row.work_date: row for row in attendance_rows}
+            approved_leaves = db.scalars(
+                select(LeaveRequestRecord).where(
+                    LeaveRequestRecord.employee_id == employee.id,
+                    LeaveRequestRecord.status == "APPROVED",
+                    LeaveRequestRecord.to_date >= eligible_date,
+                    LeaveRequestRecord.from_date <= attendance_through,
                 )
-                credited += 1
+            ).all()
+            leave_dates: set[date] = set()
+            for request in approved_leaves:
+                start = max(request.from_date, eligible_date)
+                end = min(request.to_date, attendance_through)
+                leave_dates.update(
+                    start + timedelta(days=offset)
+                    for offset in range((end - start).days + 1)
+                )
+
+            legacy_prefix = f"PL:{employee.id}:{policy.id}:"
+            prior_pl_keys = db.scalars(
+                select(LeaveTransaction.idempotency_key).where(
+                    LeaveTransaction.employee_id == employee.id,
+                    LeaveTransaction.balance_id == pl_balance.id,
+                    LeaveTransaction.transaction_type == "CREDIT",
+                    LeaveTransaction.idempotency_key.like(f"{legacy_prefix}%"),
+                )
+            ).all()
+            legacy_credit_count = sum(
+                1
+                for key in prior_pl_keys
+                if key and key.removeprefix(legacy_prefix).isdigit()
+            )
+
+            streak = 0
+            chain_credit_event = 0
+            chain_start: date | None = None
+            current = eligible_date
+            credit_window_start = max(policy.financial_year_start, policy.effective_date)
+            while current <= attendance_through:
+                if current.weekday() in weekly_offs or current in holidays:
+                    current += timedelta(days=1)
+                    continue
+                row = attendance_by_date.get(current)
+                if current in leave_dates or (row is not None and row.status == "on_leave"):
+                    streak = 0
+                    chain_start = None
+                elif row is not None and row.status in {"present", "late", "half_day"} and row.worked_minutes > 0 and row.approved_at is not None and row.finalized_at is not None:
+                    if streak == 0:
+                        chain_start = current
+                    streak += 1
+                    if streak % pl_threshold == 0 and current >= credit_window_start:
+                        credit_no = streak // pl_threshold
+                        chain_credit_event += 1
+                        if chain_credit_event <= legacy_credit_count:
+                            current += timedelta(days=1)
+                            continue
+                        key = f"PL:{employee.id}:{policy.id}:{chain_start.isoformat()}:{credit_no}"
+                        if not db.scalar(
+                            select(LeaveTransaction.id).where(
+                                LeaveTransaction.idempotency_key == key
+                            )
+                        ):
+                            pl_balance.entitlement += Decimal("1.00")
+                            db.add(
+                                LeaveTransaction(
+                                    employee_id=employee.id,
+                                    balance_id=pl_balance.id,
+                                    transaction_type="CREDIT",
+                                    days=Decimal("1.00"),
+                                    transaction_date=current,
+                                    idempotency_key=key,
+                                    remarks=f"Accrued {credit_no * pl_threshold} consecutive scheduled workdays through {current.isoformat()}",
+                                )
+                            )
+                            credited += 1
+                else:
+                    # A missed or unfinalized scheduled workday breaks the
+                    # chain. Weekly offs and holidays above are skipped.
+                    streak = 0
+                    chain_start = None
+                current += timedelta(days=1)
         db.commit()
-        logger.info("PL accrual completed", extra={"event": "pl_accrual_completed", "credited_days": credited, "employee_count": len(employees), "as_of": as_of.isoformat()})
+        logger.info("Leave accrual completed", extra={"event": "leave_accrual_completed", "credited_days": credited, "employee_count": len(employees), "as_of": as_of.isoformat()})
     except BaseException:
         db.rollback()
         raise
@@ -818,6 +988,15 @@ def submit(
     days = calculated_days
     today = date.today()
     is_unpaid_sick_leave = leave_type == "SL"
+    if (
+        leave_type == "CL"
+        and today
+        < _months_later(
+            employee.employment_start_date,
+            getattr(policy, "cl_eligibility_months", 3),
+        )
+    ):
+        raise HTTPException(409, "Casual Leave is available after the service eligibility period")
     if from_date < today or (from_date == today and not is_unpaid_sick_leave):
         raise HTTPException(422, "Leave dates must be after today. Select a future date.")
     if employee.employment_status == "TERMINATED" or employee.employment_status == "INACTIVE":
@@ -1246,6 +1425,7 @@ def create_policy(db: Session, actor: User, values: dict) -> dict:
         "active": row.active,
         "leave_types": row.leave_types,
         "cl_annual_entitlement": float(row.cl_annual_entitlement),
+        "cl_eligibility_months": row.cl_eligibility_months,
         "pl_eligibility_months": row.pl_eligibility_months,
         "pl_working_days_per_credit": row.pl_working_days_per_credit,
         "max_continuous_days": float(row.max_continuous_days)

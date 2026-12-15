@@ -54,6 +54,7 @@ export interface LeaveMgmtKpiCard {
 interface LeavePolicyForm {
   financial_year_start: string; financial_year_end: string; effective_date: string;
   active: boolean; leave_types: string[]; cl_annual_entitlement: number;
+  cl_eligibility_months: number;
   pl_eligibility_months: number; pl_working_days_per_credit: number;
   max_continuous_days: number | null; advance_notice_days: number | null;
   cl_carry_forward: boolean;
@@ -337,7 +338,7 @@ export class LeaveComponent {
   // Details Modal state
   readonly selectedApplication = signal<LeaveActivityRecord | null>(null);
   readonly showPolicyForm = signal(false);
-  readonly policyForm = signal<LeavePolicyForm>({financial_year_start:'', financial_year_end:'', effective_date:'', active:true, leave_types:['CL','PL'], cl_annual_entitlement:8, pl_eligibility_months:11, pl_working_days_per_credit:20, max_continuous_days:3, advance_notice_days:null, cl_carry_forward:false, pl_carry_forward_days:null, encashment_allowed:false, encashment_approval_required:true, lop_allowance_days:null, employee_categories:['PERMANENT','TEMPORARY'], settings:{weekly_off_days:['SUNDAY']}});
+  readonly policyForm = signal<LeavePolicyForm>({financial_year_start:'', financial_year_end:'', effective_date:'', active:true, leave_types:['CL','PL'], cl_annual_entitlement:8, cl_eligibility_months:3, pl_eligibility_months:11, pl_working_days_per_credit:20, max_continuous_days:3, advance_notice_days:null, cl_carry_forward:false, pl_carry_forward_days:null, encashment_allowed:false, encashment_approval_required:true, lop_allowance_days:null, employee_categories:['PERMANENT','TEMPORARY'], settings:{weekly_off_days:['SUNDAY']}});
   readonly holidayDateDraft = signal('');
   readonly holidayEndDateDraft = signal('');
   readonly holidayNameDraft = signal('');

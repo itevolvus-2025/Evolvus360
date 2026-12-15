@@ -29,6 +29,7 @@ export interface LeaveTransactionDto {id:string;leave_type:string;transaction_ty
 export interface LeavePolicyDto {
   id:string; financial_year_start:string; financial_year_end:string; effective_date:string;
   version:number; active:boolean; leave_types:string[]; cl_annual_entitlement:number;
+  cl_eligibility_months:number;
   pl_eligibility_months:number; pl_working_days_per_credit:number;
   max_continuous_days:number|null; advance_notice_days:number|null;
   post_facto_deadline_days:number|null; cl_carry_forward:boolean;

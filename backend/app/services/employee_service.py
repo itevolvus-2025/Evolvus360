@@ -2049,11 +2049,14 @@ def update_employee(db: Session, actor: User, user_id: UUID, payload: object) ->
         for name, model_name in field_map.items():
             if name in values:
                 value = values[name]
+                normalized_value = value.strip() if isinstance(value, str) else value
                 setattr(
                     employee,
                     model_name,
-                    value.strip() if isinstance(value, str) else value,
+                    normalized_value,
                 )
+                if user is not None and name in {"first_name", "last_name"}:
+                    setattr(user, name, normalized_value)
         if "reason_for_change" in values:
             employee.last_change_reason = (
                 values["reason_for_change"].strip()

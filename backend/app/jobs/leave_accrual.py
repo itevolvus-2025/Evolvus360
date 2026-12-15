@@ -1,4 +1,4 @@
-"""Manually run the idempotent PL accrual job.
+"""Manually run the idempotent CL and PL accrual job.
 
 The API lifespan schedules it daily by default. This command is for manual
 execution or use with an external scheduler when the built-in job is disabled.
@@ -16,9 +16,9 @@ def main() -> None:
     try:
         with SessionLocal() as db:
             result = accrue_privilege_leave(db)
-            logger.info("PL accrual completed", extra={**result, "event": "pl_accrual_completed"})
+            logger.info("Leave accrual completed", extra={**result, "event": "leave_accrual_completed"})
     except Exception:
-        logger.exception("PL accrual failed", extra={"event": "pl_accrual_failed"})
+        logger.exception("Leave accrual failed", extra={"event": "leave_accrual_failed"})
         raise
 
 

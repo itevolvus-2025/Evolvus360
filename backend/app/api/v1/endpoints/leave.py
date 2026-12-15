@@ -77,6 +77,7 @@ class PolicyInput(BaseModel):
     active: bool = False
     leave_types: list[str] = Field(default_factory=lambda: ["CL", "PL"], min_length=1)
     cl_annual_entitlement: Decimal = Field(default=Decimal("8"), ge=0)
+    cl_eligibility_months: int = Field(default=3, ge=0)
     pl_eligibility_months: int = Field(default=11, ge=0)
     pl_working_days_per_credit: int = Field(default=20, ge=1)
     max_continuous_days: Decimal | None = Field(default=Decimal("3"), ge=0)
@@ -367,6 +368,7 @@ def policies(db: Db, _user: PolicyAdmin):
                 "active": r.active,
                 "leave_types": r.leave_types,
                 "cl_annual_entitlement": float(r.cl_annual_entitlement),
+                "cl_eligibility_months": r.cl_eligibility_months,
                 "pl_eligibility_months": r.pl_eligibility_months,
                 "pl_working_days_per_credit": r.pl_working_days_per_credit,
                 "max_continuous_days": float(r.max_continuous_days)

@@ -45,6 +45,9 @@ class LeavePolicy(Base):
     cl_annual_entitlement: Mapped[Decimal] = mapped_column(
         Numeric(7, 2), nullable=False, default=8
     )
+    cl_eligibility_months: Mapped[int] = mapped_column(
+        nullable=False, default=3, server_default=text("3")
+    )
     sl_annual_entitlement: Mapped[Decimal] = mapped_column(
         Numeric(7, 2), nullable=False, default=0, server_default="0"
     )
