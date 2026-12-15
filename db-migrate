@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SERVICES = (
-    ("HRMS", ROOT / "backend", "alembic_version", "d9e0f1a2b3c4"),
+    ("HRMS", ROOT / "backend", "alembic_version", "d3e4f5a6b7c8"),
     ("Email Service", ROOT / "email-service", "email_service_alembic_version", None),
 )
 
@@ -58,20 +58,24 @@ ALEMBIC_WORKER = r'''
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from alembic.runtime.migration import MigrationContext
 from pathlib import Path
+from sqlalchemy import create_engine
+from app.core.config import get_settings
 
 config = Config(str(Path.cwd() / "alembic.ini"))
 required_revision = __REQUIRED_REVISION__
+version_table = __VERSION_TABLE__
+script = ScriptDirectory.from_config(config)
+heads = script.get_heads()
+if len(heads) != 1:
+    raise RuntimeError(
+        f"Alembic migrations have {len(heads)} heads; merge them before deployment"
+    )
 if required_revision:
-    script = ScriptDirectory.from_config(config)
     if script.get_revision(required_revision) is None:
         raise RuntimeError(
-            f"Required leave/attendance migration {required_revision} is missing from this deployment"
-        )
-    heads = script.get_heads()
-    if len(heads) != 1:
-        raise RuntimeError(
-            f"HRMS migrations have {len(heads)} heads; merge them before deployment"
+            f"Required schema migration {required_revision} is missing from this deployment"
         )
     # Walk both sides of merge revisions to confirm the required revision is
     # reachable from the single deployment head.
@@ -90,13 +94,28 @@ if required_revision:
             pending.extend(parents if isinstance(parents, tuple) else (parents,))
     if required_revision not in visited:
         raise RuntimeError(
-            f"Required leave/attendance migration {required_revision} is not included in Alembic head"
+            f"Required schema migration {required_revision} is not included in Alembic head"
         )
-    print(f"Required leave/attendance migration verified: {required_revision}")
+    print(f"Required schema migration verified: {required_revision}")
 command.current(config, verbose=True)
 command.upgrade(config, "head")
+engine = create_engine(get_settings().database_url, pool_pre_ping=True)
+try:
+    with engine.connect() as connection:
+        current_heads = set(
+            MigrationContext.configure(
+                connection, opts={"version_table": version_table}
+            ).get_current_heads()
+        )
+finally:
+    engine.dispose()
+if current_heads != set(heads):
+    raise RuntimeError(
+        f"Database migration incomplete: expected head(s) {heads}, got {sorted(current_heads)}"
+    )
 print("Migration command completed; final revision:")
 command.current(config, verbose=True)
+print(f"Verified final Alembic head: {heads[0]}")
 '''
 
 SEED_WORKER = r'''
@@ -118,12 +137,19 @@ def run(
     *,
     capture: bool = False,
     required_revision: str | None = None,
+    version_table: str = "alembic_version",
 ) -> subprocess.CompletedProcess[str]:
     executable = python_for(directory)
     if not executable.is_file():
         raise RuntimeError(f"Missing service virtual environment: {executable}")
     return subprocess.run(
-        [str(executable), "-c", code.replace("__REQUIRED_REVISION__", repr(required_revision))],
+        [
+            str(executable),
+            "-c",
+            code.replace("__REQUIRED_REVISION__", repr(required_revision)).replace(
+                "__VERSION_TABLE__", repr(version_table)
+            ),
+        ],
         cwd=directory,
         text=True,
         check=True,
@@ -137,8 +163,8 @@ def main() -> int:
     active_service = "database connection verification"
     try:
         identities: list[tuple[str, str]] = []
-        for name, directory, _version_table, _required_revision in SERVICES:
-            result = run(directory, WORKER, capture=True)
+        for name, directory, version_table, _required_revision in SERVICES:
+            result = run(directory, WORKER, capture=True, version_table=version_table)
             info = json.loads(result.stdout.strip().splitlines()[-1])
             identities.append((info["database"], info["url"]))
         if identities[0] != identities[1]:
@@ -151,7 +177,12 @@ def main() -> int:
             active_service = name
             target_note = f", requiring {required_revision}" if required_revision else ""
             print(f"[{index}/{len(SERVICES)}] Running {name} migrations ({version_table}{target_note})...", flush=True)
-            run(directory, ALEMBIC_WORKER, required_revision=required_revision)
+            run(
+                directory,
+                ALEMBIC_WORKER,
+                required_revision=required_revision,
+                version_table=version_table,
+            )
             if name == "HRMS":
                 print("Seeding missing HRMS master data...", flush=True)
                 run(directory, SEED_WORKER)

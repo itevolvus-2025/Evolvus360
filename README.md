@@ -42,6 +42,9 @@ python db-migrate
 The script verifies both service configurations connect to the same database,
 then upgrades HRMS to head followed by Email Service to head. It prints the
 current and final revision for each service and stops on the first failure.
+The HRMS deployment guard requires the leave-policy accrual-column repair
+revision, and the script verifies that each database reaches its service's
+current Alembic head before reporting success.
 It never drops or resets the database and never changes a version table
 directly.
 

@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pytest
 from alembic.config import Config
+from alembic.operations import Operations
+from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import (
     ForeignKey,
@@ -9,6 +11,9 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     String,
     UniqueConstraint,
+    create_engine,
+    inspect,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -115,6 +120,8 @@ def test_alembic_offline_upgrade_uses_environment_database_url(
     assert "INSERT INTO public.permissions" in sql_output
     assert "Cannot normalize designations with case/whitespace collisions" in sql_output
     assert "employees.manage.global" in sql_output
+    assert "ADD COLUMN IF NOT EXISTS cl_eligibility_months" in sql_output
+    assert "ADD COLUMN IF NOT EXISTS sl_annual_entitlement" in sql_output
 
 
 def test_migration_discovery_finds_hrms_head_and_preserves_baseline() -> None:
@@ -124,20 +131,84 @@ def test_migration_discovery_finds_hrms_head_and_preserves_baseline() -> None:
     revision = scripts.get_revision(scripts.get_heads()[0])
     assert revision is not None
     assert revision.revision == scripts.get_heads()[0]
-    assert revision.revision == "f6a7b8c9d0e1"
-    assert revision.down_revision == "e4f5a6b7c8d9"
+    assert revision.revision == "d3e4f5a6b7c8"
+    assert revision.down_revision == "c2d3e4f5a6b7"
     assert scripts.get_revision("7b3f04ce89a1").down_revision == "5d24a1e09c13"
     assert scripts.get_revision("5d24a1e09c13").down_revision == "9a6c2f81d4b0"
     assert scripts.get_revision("9a6c2f81d4b0").down_revision == "fbc93a10e662"
     assert scripts.get_revision("0001_initial_baseline").down_revision is None
     assert scripts.get_revision("b8f3c14e6a29").down_revision == "a7d9c2e84b16"
     assert scripts.get_revision("a1b2c3d4e5f6").down_revision == "fbc93a10e662"
+    deployment_script = (BACKEND_DIR.parent / "db-migrate").read_text(
+        encoding="utf-8"
+    )
+    assert '"d3e4f5a6b7c8"' in deployment_script
+    assert "current_heads != set(heads)" in deployment_script
+
+
+def test_leave_policy_accrual_columns_repair_existing_rows_idempotently() -> None:
+    scripts = ScriptDirectory.from_config(alembic_config())
+    revisions = [
+        scripts.get_revision(revision).module
+        for revision in (
+            "b7c2e4f6a810",
+            "c2d3e4f5a6b7",
+            "d3e4f5a6b7c8",
+        )
+    ]
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "CREATE TABLE leave_policies ("
+                    "id INTEGER PRIMARY KEY, "
+                    "cl_annual_entitlement NUMERIC(7, 2) NOT NULL)"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO leave_policies (id, cl_annual_entitlement) "
+                    "VALUES (1, 8)"
+                )
+            )
+            with Operations.context(MigrationContext.configure(connection)):
+                for migration in revisions:
+                    migration.upgrade()
+                # A pre-existing column or a repeated deploy must not trigger
+                # duplicate-column errors.
+                for migration in revisions:
+                    migration.upgrade()
+
+            columns = {
+                column["name"]
+                for column in inspect(connection).get_columns("leave_policies")
+            }
+            assert {
+                "cl_annual_entitlement",
+                "cl_eligibility_months",
+                "sl_annual_entitlement",
+            } <= columns
+            row = connection.execute(
+                text(
+                    "SELECT cl_annual_entitlement, cl_eligibility_months, "
+                    "sl_annual_entitlement FROM leave_policies WHERE id = 1"
+                )
+            ).one()
+            assert tuple(row) == (8, 3, 0)
+    finally:
+        engine.dispose()
 
 
 def test_leave_migration_follows_attendance_log_and_has_reversible_changes() -> None:
     scripts = ScriptDirectory.from_config(alembic_config())
     leave = scripts.get_revision("d8e9f0a1b2c3")
     assert leave is not None and leave.down_revision == "d1e2f3a4b5c6"
+    accrual_columns = scripts.get_revision("d3e4f5a6b7c8")
+    assert accrual_columns is not None
+    assert accrual_columns.down_revision == "c2d3e4f5a6b7"
+    assert callable(accrual_columns.module.upgrade)
+    assert callable(accrual_columns.module.downgrade)
     final = scripts.get_revision("e1f2a3b4c5d6")
     assert final is not None and callable(final.module.upgrade) and callable(final.module.downgrade)
     source = Path(final.module.__file__).read_text(encoding="utf-8")
