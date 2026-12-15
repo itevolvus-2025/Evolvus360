@@ -25,12 +25,12 @@
     }
   </section>
 
-  <!-- Policy and calendar details appear when configured by HR. -->
+  <!-- Leave calendar download and policy information. -->
   <section class="info-panels-grid">
     <!-- Left Card: Upcoming Holidays -->
     <article class="info-card">
       <div class="info-card-header">
-        <h2 class="info-card-title">Upcoming Holidays</h2>
+        <h2 class="info-card-title">Holiday Calendar</h2>
         <button
           type="button"
           class="pdf-download-btn"
@@ -41,27 +41,6 @@
         </button>
       </div>
 
-      <div class="info-card-list">
-        @for (holiday of upcomingHolidays; track holiday.id) {
-          <div class="holiday-item-row">
-            <div class="holiday-left">
-              <div class="holiday-date-box" [attr.data-theme]="holiday.theme">
-                <span class="holiday-month">{{ holiday.month }}</span>
-                <span class="holiday-day">{{ holiday.day }}</span>
-              </div>
-
-              <div class="holiday-text">
-                <h3 class="holiday-name">{{ holiday.title }}</h3>
-                <p class="holiday-meta">{{ holiday.subtitle }}</p>
-              </div>
-            </div>
-
-            <span class="holiday-badge" [attr.data-theme]="holiday.theme">
-              {{ holiday.badge }}
-            </span>
-          </div>
-        }
-      </div>
     </article>
 
     <!-- Right Card: Leave Policy Rules -->

@@ -84,8 +84,6 @@ export class LeaveRequestComponent {
     ];
   });
 
-  // Dummy Upcoming Holidays
-  readonly upcomingHolidays: UpcomingHolidayItem[] = [];
   /* readonly upcomingHolidays: UpcomingHolidayItem[] = [
     {
       id: 'hol-1',
@@ -212,6 +210,52 @@ export class LeaveRequestComponent {
   }
 
   downloadPdf(section: string): void {
-    this.notification.show(`${section} PDF download prepared.`, 'info');
+    if (section !== 'Upcoming Holidays') {
+      this.notification.show(`${section} PDF download is not available yet.`, 'info');
+      return;
+    }
+
+    const holidays = this.leaveService.holidays()
+      .map((holiday) => ({
+        name: holiday.name || 'Public holiday',
+        start: new Date(`${holiday.date}T00:00:00`),
+        end: new Date(`${holiday.end_date || holiday.date}T00:00:00`),
+      }))
+      .filter((holiday) => !Number.isNaN(holiday.start.getTime()) && !Number.isNaN(holiday.end.getTime()))
+      .sort((a, b) => a.start.getTime() - b.start.getTime());
+
+    if (!holidays.length) {
+      this.notification.show('No holidays are configured for the current leave policy.', 'info');
+      return;
+    }
+
+    const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[char]!);
+    const dateLabel = (date: Date) => date.toLocaleDateString('en-IN', {
+      day: '2-digit', month: 'short', year: 'numeric',
+    });
+    const rows = holidays.map((holiday, index) => {
+      const range = holiday.start.toDateString() === holiday.end.toDateString()
+        ? dateLabel(holiday.start)
+        : `${dateLabel(holiday.start)} – ${dateLabel(holiday.end)}`;
+      const dayCount = Math.max(1, Math.round((holiday.end.getTime() - holiday.start.getTime()) / 86400000) + 1);
+      return `<tr><td class="number">${String(index + 1).padStart(2, '0')}</td><td class="holiday-name">${escapeHtml(holiday.name)}</td><td>${range}</td><td class="days">${dayCount} ${dayCount === 1 ? 'day' : 'days'}</td></tr>`;
+    }).join('');
+    const yearLabel = holidays.map((holiday) => holiday.start.getFullYear()).filter((year, index, all) => all.indexOf(year) === index).join(' / ');
+    const logoUrl = new URL('assets/images/EvolvusLogo.png', document.baseURI).href;
+    const printWindow = window.open('', '_blank', 'width=900,height=700');
+    if (!printWindow) {
+      this.notification.show('Allow pop-ups to download the holiday calendar PDF.', 'error');
+      return;
+    }
+    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Holiday Calendar ${escapeHtml(yearLabel)}</title><style>
+      @page{size:A4;margin:16mm}*{box-sizing:border-box}html,body{margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;color:#1f2937;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .document{width:100%;max-width:100%;padding:8px 0}.header{display:flex;align-items:center;justify-content:space-between;gap:28px;padding:12px 0 22px;border-bottom:3px solid #1769aa}.brand{display:block;width:190px;height:auto;max-height:68px;object-fit:contain;object-position:left center}.heading{text-align:right}.eyebrow{font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:#64748b;font-weight:700}
+      h1{margin:7px 0 5px;font-size:26px;line-height:1.2;color:#153b5b}.subtitle{font-size:11px;color:#64748b}.meta{display:flex;justify-content:space-between;align-items:center;margin:22px 0 13px;padding:12px 15px;background:#f1f7fc;border:1px solid #dceaf5;border-radius:6px;color:#43566a;font-size:11px}.meta strong{color:#153b5b}
+      table{width:100%;border-collapse:collapse;font-size:12px}thead{background:#e8f1f8;color:#244b6b;text-transform:uppercase;font-size:9px;letter-spacing:.7px}th,td{text-align:left;padding:14px 15px;border-bottom:1px solid #dce5ed}th{font-weight:700}tbody tr:nth-child(even){background:#f8fafc}.number{color:#718096;width:52px}.holiday-name{font-weight:700;color:#1e3a50}.days{white-space:nowrap;color:#43566a}
+      .footer{margin-top:28px;padding-top:13px;border-top:1px solid #dce5ed;color:#718096;font-size:9px;line-height:1.5}.print{margin-top:18px;padding:10px 18px;background:#1769aa;color:#fff;border:0;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer}@media print{.print{display:none}.meta,thead{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+    </style></head><body><main class="document"><header class="header"><img class="brand" src="${logoUrl}" alt="Evolvus 360"><div class="heading"><div class="eyebrow">Leave &amp; holiday calendar</div><h1>Holiday Calendar</h1><div class="subtitle">${escapeHtml(yearLabel)} · Company holidays and scheduled closures</div></div></header><div class="meta"><span><strong>${holidays.length}</strong> ${holidays.length === 1 ? 'holiday' : 'holidays'} in this calendar</span><span>Prepared ${escapeHtml(new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' }))}</span></div><table><thead><tr><th>#</th><th>Holiday</th><th>Date</th><th>Duration</th></tr></thead><tbody>${rows}</tbody></table><div class="footer">Holiday dates are based on the active leave policy. Please refer to company announcements for any updates.</div><button class="print" onclick="window.print()">Save as PDF</button></main><script>const logo=document.querySelector('.brand');const startPrint=()=>setTimeout(()=>window.print(),700);if(logo.complete&&logo.naturalWidth>0)startPrint();else{logo.onload=startPrint;logo.onerror=startPrint}</script></body></html>`);
+    printWindow.document.close();
   }
 }
