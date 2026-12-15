@@ -173,14 +173,44 @@ def weekly_off_weekdays(policy: LeavePolicy | None) -> set[int]:
     return {index for index, name in enumerate(WEEKDAY_NAMES) if name in names}
 
 
+def policy_holiday_dates(policy: LeavePolicy | None) -> set[date]:
+    """Resolve named or legacy ISO public-holiday values from policy settings."""
+    values = ((policy.settings or {}).get("public_holidays") if policy else None) or []
+    holidays: set[date] = set()
+    for value in values:
+        raw_date = value.get("date") if isinstance(value, dict) else value
+        if not isinstance(raw_date, str):
+            continue
+        try:
+            start = date.fromisoformat(raw_date)
+            raw_end = value.get("end_date", raw_date) if isinstance(value, dict) else raw_date
+            end = date.fromisoformat(raw_end) if isinstance(raw_end, str) else start
+            if end < start:
+                logger.warning("Ignoring reversed public holiday range in leave policy: %s - %s", raw_date, raw_end)
+                continue
+            holidays.update(start + timedelta(days=offset) for offset in range((end - start).days + 1))
+        except ValueError:
+            logger.warning("Ignoring invalid public holiday date in leave policy: %s", raw_date)
+    return holidays
+
+
 def working_days_between(
-    start: date, end: date, weekly_off_days: set[int] | None = None
+    start: date,
+    end: date,
+    weekly_off_days: set[int] | None = None,
+    holidays: set[date] | None = None,
 ) -> int:
-    """Count dates that are not configured weekly offs (defaults to Sunday)."""
+    """Count scheduled workdays excluding weekly offs and policy holidays."""
     if end < start:
         return 0
     off_days = {6} if weekly_off_days is None else weekly_off_days
-    return sum(1 for offset in range((end - start).days + 1) if (start + timedelta(days=offset)).weekday() not in off_days)
+    holiday_dates = holidays or set()
+    return sum(
+        1
+        for offset in range((end - start).days + 1)
+        if (day := start + timedelta(days=offset)).weekday() not in off_days
+        and day not in holiday_dates
+    )
 
 
 def leave_days_for_range(
@@ -188,16 +218,17 @@ def leave_days_for_range(
     end: date,
     half_day: bool = False,
     weekly_off_days: set[int] | None = None,
+    holidays: set[date] | None = None,
 ) -> Decimal:
     """Return the debitable leave duration for an inclusive date range."""
     if end < start:
         return Decimal("0")
     if half_day:
         off_days = {6} if weekly_off_days is None else weekly_off_days
-        if start != end or start.weekday() in off_days:
+        if start != end or start.weekday() in off_days or start in (holidays or set()):
             return Decimal("0")
         return Decimal("0.5")
-    return Decimal(working_days_between(start, end, weekly_off_days))
+    return Decimal(working_days_between(start, end, weekly_off_days, holidays))
 
 
 def required_advance_notice_days(leave_type: str, days: Decimal) -> int:
@@ -507,10 +538,12 @@ def approval_transition(
 def _sync_approved_leave_to_attendance(
     db: Session, request: LeaveRequestRecord, policy: LeavePolicy | None = None
 ) -> None:
-    """Persist approved leave for scheduled weekdays; weekly offs stay untouched."""
+    """Persist approved leave for workdays; weekly offs and holidays stay untouched."""
+    off_days = weekly_off_weekdays(policy)
+    holidays = policy_holiday_dates(policy)
     current = request.from_date
     while current <= request.to_date:
-        if current.weekday() not in weekly_off_weekdays(policy):
+        if current.weekday() not in off_days and current not in holidays:
             row = db.scalar(
                 select(DailyAttendance)
                 .where(
@@ -765,7 +798,8 @@ def submit(
     employee = _employee_for_user(db, user.id)
     policy = active_policy(db)
     off_days = weekly_off_weekdays(policy)
-    calculated_days = leave_days_for_range(from_date, to_date, half_day, off_days)
+    holidays = policy_holiday_dates(policy)
+    calculated_days = leave_days_for_range(from_date, to_date, half_day, off_days, holidays)
     if (
         to_date < from_date
         or calculated_days <= 0
@@ -799,7 +833,7 @@ def submit(
             raise HTTPException(422, "Post-facto leave requires an illness or unforeseen absence reason")
         if resumption_date is None or resumption_date < to_date:
             raise HTTPException(422, "Post-facto requests require the date duties resumed")
-        if working_days_between(resumption_date, today, off_days) > policy.post_facto_deadline_days:
+        if working_days_between(resumption_date, today, off_days, holidays) > policy.post_facto_deadline_days:
             raise HTTPException(422, "Post-facto leave submission deadline has passed")
     notice_days = required_advance_notice_days(leave_type, days)
     if notice_days and from_date < today + timedelta(days=notice_days) and not is_unpaid_sick_leave:
@@ -810,16 +844,6 @@ def submit(
         raise HTTPException(422, message)
     if to_date < from_date:
         raise HTTPException(422, "Invalid leave dates")
-    if policy_settings.get("public_holidays"):
-        holiday_dates = {date.fromisoformat(v) for v in policy_settings["public_holidays"]}
-        touches_holiday = any(
-            (holiday < from_date and from_date - holiday == timedelta(days=1))
-            or (holiday > to_date and holiday - to_date == timedelta(days=1))
-            or from_date <= holiday <= to_date
-            for holiday in holiday_dates
-        )
-        if touches_holiday and not written_approval_reference:
-            raise HTTPException(422, "Leave combined with a public holiday requires written approval")
     if additional_absence_occurrence:
         threshold = int(policy_settings.get("unauthorized_absence_warning_threshold", 0))
         if threshold <= 0:

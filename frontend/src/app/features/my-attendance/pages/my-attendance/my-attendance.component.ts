@@ -12,6 +12,7 @@ import { MonthlyAttendanceViewComponent } from '../../../../shared/ui/monthly-at
 import { NotificationService } from '../../../../core/services/notification.service';
 import {
   MonthlyOptionApi,
+  AttendanceHolidayApi,
   MyAttendanceDayApi,
   MyAttendanceEmployeeInfo,
   MyAttendanceService,
@@ -39,6 +40,7 @@ export class MyAttendanceComponent implements OnInit {
   readonly employeeProfile = signal<MyAttendanceEmployeeInfo | null>(null);
   readonly monthDaysMap = signal<Record<string, MyAttendanceDayApi>>({});
   readonly weeklyOffDays = signal<Array<'MONDAY'|'TUESDAY'|'WEDNESDAY'|'THURSDAY'|'FRIDAY'|'SATURDAY'|'SUNDAY'>>(['SUNDAY']);
+  readonly holidays = signal<AttendanceHolidayApi[]>([]);
 
   // Request Correction Modal state
   readonly showCorrectionModal = signal(false);
@@ -65,10 +67,12 @@ export class MyAttendanceComponent implements OnInit {
         this.availableMonths.set(data.available_months ?? []);
         this.monthDaysMap.set(data.days ?? {});
         this.weeklyOffDays.set(data.weekly_off_days ?? ['SUNDAY']);
+        this.holidays.set(data.holidays ?? []);
         this.isLoading.set(false);
       },
       error: (err) => {
         this.monthDaysMap.set({});
+        this.holidays.set([]);
         this.loadError.set(err.message || 'Could not load your attendance.');
         this.isLoading.set(false);
       },

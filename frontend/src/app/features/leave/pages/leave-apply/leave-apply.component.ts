@@ -97,8 +97,22 @@ export class LeaveApplyComponent implements OnInit {
   ];
 
   // Live computed summaries
+  readonly holidayDateSet = computed(() => {
+    const dates = new Set<string>();
+    for (const holiday of this.leaveService.holidays()) {
+      const [startYear, startMonth, startDay] = holiday.date.split('-').map(Number);
+      const [endYear, endMonth, endDay] = (holiday.end_date || holiday.date).split('-').map(Number);
+      const cursor = new Date(startYear, startMonth - 1, startDay);
+      const end = new Date(endYear, endMonth - 1, endDay);
+      while (cursor <= end) {
+        dates.add(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`);
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    }
+    return dates;
+  });
   readonly fullDayWorkingDays = computed(() =>
-    this.countWorkingDays(this.fullDayFromDate(), this.fullDayToDate(), this.leaveService.weeklyOffDays())
+    this.countWorkingDays(this.fullDayFromDate(), this.fullDayToDate(), this.leaveService.weeklyOffDays(), this.holidayDateSet())
   );
   readonly fullDayDateError = computed(() => this.leaveDateError(
     this.fullDayFromDate(), this.fullDayToDate(), this.fullDayWorkingDays(), this.fullDayLeaveType(),
@@ -116,6 +130,7 @@ export class LeaveApplyComponent implements OnInit {
     if (this.leaveService.weeklyOffDays().includes(this.weekdayName(dayOfWeek))) {
       return `Weekly off (${dayName})`;
     }
+    if (this.holidayDateSet().has(raw)) return `Public holiday (${dayName})`;
     return `Upcoming Working Day (${dayName})`;
   });
 
@@ -123,11 +138,11 @@ export class LeaveApplyComponent implements OnInit {
     const parsed = this.parseIsoDate(this.halfDayDate());
     if (!parsed) return false;
     const d = parsed.getDay();
-    return this.leaveService.weeklyOffDays().includes(this.weekdayName(d));
+    return this.leaveService.weeklyOffDays().includes(this.weekdayName(d)) || this.holidayDateSet().has(this.halfDayDate());
   });
 
   readonly wfhWorkingDays = computed(() =>
-    this.countWorkingDays(this.wfhFromDate(), this.wfhToDate(), this.leaveService.weeklyOffDays())
+    this.countWorkingDays(this.wfhFromDate(), this.wfhToDate(), this.leaveService.weeklyOffDays(), this.holidayDateSet())
   );
 
   readonly wfhShiftInfoText = computed(() => {
@@ -324,7 +339,7 @@ export class LeaveApplyComponent implements OnInit {
     }
     if (to < from) return 'End date cannot be earlier than start date.';
     if (days <= 0) return 'The selected dates contain no working days.';
-    if (days === 0.5 && this.isWeeklyOff(from)) return 'Half-day leave cannot be requested on a weekly off.';
+    if (days === 0.5 && this.isWeeklyOff(from)) return 'Half-day leave cannot be requested on a weekly off or public holiday.';
     if (type === 'SL' || days === 0.5) return '';
     const notice = days >= 2 ? 6 : 3;
     const start = this.parseIsoDate(from);
@@ -344,7 +359,7 @@ export class LeaveApplyComponent implements OnInit {
     return new Date(parts[0], parts[1] - 1, parts[2]);
   }
 
-  private countWorkingDays(fromIso: string, toIso: string, weeklyOffDays: string[]): number {
+  private countWorkingDays(fromIso: string, toIso: string, weeklyOffDays: string[], holidays: Set<string>): number {
     const start = this.parseIsoDate(fromIso);
     const end = this.parseIsoDate(toIso);
     if (!start || !end || end < start) return 0;
@@ -354,7 +369,8 @@ export class LeaveApplyComponent implements OnInit {
     let safety = 0;
     while (cursor <= end && safety < 366) {
       const day = this.weekdayName(cursor.getDay());
-      if (!weeklyOffDays.includes(day)) {
+      const dateKey = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`;
+      if (!weeklyOffDays.includes(day) && !holidays.has(dateKey)) {
         count++;
       }
       cursor.setDate(cursor.getDate() + 1);
@@ -365,7 +381,7 @@ export class LeaveApplyComponent implements OnInit {
 
   private isWeeklyOff(iso: string): boolean {
     const date = this.parseIsoDate(iso);
-    return !!date && this.leaveService.weeklyOffDays().includes(this.weekdayName(date.getDay()));
+    return !!date && (this.leaveService.weeklyOffDays().includes(this.weekdayName(date.getDay())) || this.holidayDateSet().has(iso));
   }
 
   private weekdayName(jsDay: number): 'MONDAY'|'TUESDAY'|'WEDNESDAY'|'THURSDAY'|'FRIDAY'|'SATURDAY'|'SUNDAY' {

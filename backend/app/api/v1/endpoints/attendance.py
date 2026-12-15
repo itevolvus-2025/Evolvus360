@@ -350,23 +350,49 @@ def _build_monthly_attendance_payload(
             [employee.first_name, employee.middle_name, employee.last_name],
         )
     )
-    today = date.today()
+    month_end = next_month_start - timedelta(days=1)
     active_leave_policy = db.scalar(
         select(LeavePolicy)
         .where(
-            LeavePolicy.active.is_(True),
-            LeavePolicy.effective_date <= today,
-            LeavePolicy.financial_year_start <= today,
-            LeavePolicy.financial_year_end >= today,
+            LeavePolicy.effective_date <= month_end,
+            LeavePolicy.financial_year_start <= month_start,
+            LeavePolicy.financial_year_end >= month_end,
         )
         .order_by(LeavePolicy.effective_date.desc(), LeavePolicy.version.desc())
     )
-    from app.services.leave_service import WEEKDAY_NAMES, weekly_off_weekdays
+    from app.services.leave_service import (
+        WEEKDAY_NAMES,
+        weekly_off_weekdays,
+    )
 
     weekly_off_days = [
         WEEKDAY_NAMES[index]
         for index in sorted(weekly_off_weekdays(active_leave_policy))
     ]
+    holiday_rows = (active_leave_policy.settings or {}).get("public_holidays", []) if active_leave_policy else []
+    holidays = []
+    for holiday in holiday_rows:
+        if isinstance(holiday, dict):
+            start_value = holiday.get("date")
+            end_value = holiday.get("end_date", start_value)
+            name = holiday.get("name") or "Public holiday"
+        else:
+            start_value = end_value = holiday
+            name = "Public holiday"
+        if not isinstance(start_value, str) or not isinstance(end_value, str):
+            continue
+        try:
+            start_date = date.fromisoformat(start_value)
+            end_date = date.fromisoformat(end_value)
+        except ValueError:
+            continue
+        if end_date < start_date or end_date < month_start or start_date >= next_month_start:
+            continue
+        holidays.append({
+            "date": max(start_date, month_start).isoformat(),
+            "end_date": min(end_date, month_end).isoformat(),
+            "name": str(name),
+        })
     return {
         "month": target_month,
         "has_employee_profile": True,
@@ -381,6 +407,7 @@ def _build_monthly_attendance_payload(
             db, employee.id, target_month
         ),
         "weekly_off_days": weekly_off_days,
+        "holidays": holidays,
         "days": days_payload,
     }
 

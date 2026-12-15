@@ -12,7 +12,7 @@ import { IconComponent } from '../../../../shared/ui/icon/icon.component';
 import { ButtonComponent } from '../../../../shared/ui/button/button.component';
 import { DataTableComponent } from '../../../../shared/ui/data-table';
 import { NotificationService } from '../../../../core/services/notification.service';
-import { LeaveEmployeeBalanceDto, LeaveService } from '../../data-access/leave.service';
+import { LeaveCalendarHoliday, LeaveEmployeeBalanceDto, LeaveService } from '../../data-access/leave.service';
 import { AuthService } from '../../../../core/services/auth.service';
 import { PaginationComponent } from '../../../../shared/components/pagination/pagination.component';
 
@@ -338,8 +338,54 @@ export class LeaveComponent {
   readonly selectedApplication = signal<LeaveActivityRecord | null>(null);
   readonly showPolicyForm = signal(false);
   readonly policyForm = signal<LeavePolicyForm>({financial_year_start:'', financial_year_end:'', effective_date:'', active:true, leave_types:['CL','PL'], cl_annual_entitlement:8, pl_eligibility_months:11, pl_working_days_per_credit:20, max_continuous_days:3, advance_notice_days:null, cl_carry_forward:false, pl_carry_forward_days:null, encashment_allowed:false, encashment_approval_required:true, lop_allowance_days:null, employee_categories:['PERMANENT','TEMPORARY'], settings:{weekly_off_days:['SUNDAY']}});
+  readonly holidayDateDraft = signal('');
+  readonly holidayEndDateDraft = signal('');
+  readonly holidayNameDraft = signal('');
 
   readonly weekdays = WEEKDAYS;
+
+  configuredPolicyHolidays(): LeaveCalendarHoliday[] {
+    const values = this.policyForm().settings['public_holidays'];
+    if (!Array.isArray(values)) return [];
+    return values.flatMap((value) => {
+      if (typeof value === 'string') return [{ date: value, end_date: value, name: 'Public holiday' }];
+      if (value && typeof value === 'object' && 'date' in value) {
+        const holiday = value as { date: unknown; end_date?: unknown; name?: unknown };
+        return typeof holiday.date === 'string'
+          ? [{ date: holiday.date, end_date: typeof holiday.end_date === 'string' ? holiday.end_date : holiday.date, name: typeof holiday.name === 'string' ? holiday.name : 'Public holiday' }]
+          : [];
+      }
+      return [];
+    }).sort((left, right) => left.date.localeCompare(right.date));
+  }
+
+  addPolicyHoliday(): void {
+    const date = this.holidayDateDraft();
+    const endDate = this.holidayEndDateDraft() || date;
+    const name = this.holidayNameDraft().trim();
+    const policy = this.policyForm();
+    if (!date || !name) { this.notification.show('Enter a holiday name and start date.', 'error'); return; }
+    if (endDate < date) { this.notification.show('Holiday end date must be on or after its start date.', 'error'); return; }
+    if (date < policy.financial_year_start || endDate > policy.financial_year_end) { this.notification.show('Holiday range must fall within the financial year.', 'error'); return; }
+    const holidays = this.configuredPolicyHolidays();
+    const overlaps = holidays.some((holiday) => date <= holiday.end_date && endDate >= holiday.date);
+    if (overlaps) { this.notification.show('This holiday range overlaps an existing holiday.', 'error'); return; }
+    this.updatePolicyField('settings', {
+      ...policy.settings,
+      public_holidays: [...holidays, { date, end_date: endDate, name }].sort((left, right) => left.date.localeCompare(right.date)),
+    });
+    this.holidayDateDraft.set('');
+    this.holidayEndDateDraft.set('');
+    this.holidayNameDraft.set('');
+  }
+
+  removePolicyHoliday(date: string): void {
+    const settings = this.policyForm().settings;
+    this.updatePolicyField('settings', {
+      ...settings,
+      public_holidays: this.configuredPolicyHolidays().filter((holiday) => holiday.date !== date),
+    });
+  }
 
   weeklyOffDays(): string[] {
     const settings = this.policyForm().settings;
@@ -381,6 +427,12 @@ export class LeaveComponent {
     }
     if (policy.financial_year_end <= policy.financial_year_start || policy.effective_date < policy.financial_year_start || policy.effective_date > policy.financial_year_end) {
       this.notification.show('Check the financial year and effective date.', 'error');
+      return;
+    }
+    const holidays = this.configuredPolicyHolidays();
+    if (holidays.some((holiday) => holiday.date < policy.financial_year_start || holiday.end_date > policy.financial_year_end || holiday.end_date < holiday.date)
+      || holidays.some((holiday, index) => holidays.slice(index + 1).some((next) => holiday.date <= next.end_date && holiday.end_date >= next.date))) {
+      this.notification.show('Ensure every holiday range is valid, within the financial year, and does not overlap another holiday.', 'error');
       return;
     }
     if (this.weeklyOffDays().length === WEEKDAYS.length) {

@@ -72,12 +72,19 @@ export interface MonthlyOptionApi {
   label: string;
 }
 
+export interface AttendanceHolidayApi {
+  date: string;
+  end_date: string;
+  name: string;
+}
+
 export interface MyAttendanceResponse {
   month: string;
   has_employee_profile: boolean;
   employee: MyAttendanceEmployeeInfo | null;
   available_months?: MonthlyOptionApi[];
   weekly_off_days?: Array<'MONDAY'|'TUESDAY'|'WEDNESDAY'|'THURSDAY'|'FRIDAY'|'SATURDAY'|'SUNDAY'>;
+  holidays?: AttendanceHolidayApi[];
   days: Record<string, MyAttendanceDayApi>;
 }
 

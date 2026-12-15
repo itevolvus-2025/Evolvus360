@@ -12,6 +12,7 @@ import {
   MonthlyOptionApi,
   MyAttendanceDayApi,
   MyAttendanceEmployeeInfo,
+  AttendanceHolidayApi,
 } from '../../../my-attendance/data-access/my-attendance.service';
 import { EmployeeAttendanceService } from '../../data-access/employee-attendance.service';
 
@@ -31,6 +32,7 @@ import { EmployeeAttendanceService } from '../../data-access/employee-attendance
         [employeeProfile]="employeeProfile()"
         [monthDaysMap]="monthDaysMap()"
         [weeklyOffDays]="weeklyOffDays()"
+        [holidays]="holidays()"
         [showCorrectionActions]="false"
         (monthChange)="setMonth($event)"
         (retry)="loadMonth()"
@@ -63,6 +65,7 @@ export class EmployeeMonthlyAttendanceComponent implements OnInit {
   readonly employeeProfile = signal<MyAttendanceEmployeeInfo | null>(null);
   readonly monthDaysMap = signal<Record<string, MyAttendanceDayApi>>({});
   readonly weeklyOffDays = signal<Array<'MONDAY'|'TUESDAY'|'WEDNESDAY'|'THURSDAY'|'FRIDAY'|'SATURDAY'|'SUNDAY'>>(['SUNDAY']);
+  readonly holidays = signal<AttendanceHolidayApi[]>([]);
 
   ngOnInit(): void {
     this.route.paramMap.subscribe((params) => {
@@ -86,10 +89,12 @@ export class EmployeeMonthlyAttendanceComponent implements OnInit {
         this.availableMonths.set(data.available_months ?? []);
         this.monthDaysMap.set(data.days ?? {});
         this.weeklyOffDays.set(data.weekly_off_days ?? ['SUNDAY']);
+        this.holidays.set(data.holidays ?? []);
         this.isLoading.set(false);
       },
       error: (err) => {
         this.monthDaysMap.set({});
+        this.holidays.set([]);
         this.loadError.set(err.message || 'Could not load employee monthly attendance.');
         this.isLoading.set(false);
       },

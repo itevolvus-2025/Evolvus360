@@ -160,7 +160,10 @@
           @if (cell.isCurrentMonth) {
             <div class="day-tile-footer">
               <span class="day-badge" [attr.data-variant]="cell.variant">
-                {{ cell.label }}
+                @if (cell.variant === 'holiday') {
+                  <span class="holiday-marker" aria-hidden="true"></span>
+                }
+                {{ cell.variant === 'holiday' && cell.label.length > 20 ? (cell.label | slice: 0 : 19) + '…' : cell.label }}
               </span>
               @if (cell.category === 'Present' || cell.category === 'Half Day') {
                 <span class="day-timing-mini">

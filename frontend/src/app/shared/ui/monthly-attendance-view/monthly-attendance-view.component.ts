@@ -18,6 +18,7 @@ import {
   MonthlyOptionApi,
   MyAttendanceDayApi,
   MyAttendanceEmployeeInfo,
+  AttendanceHolidayApi,
 } from '../../../features/my-attendance/data-access/my-attendance.service';
 
 export type CalendarFilterType = 'All' | AttendanceDayCategory;
@@ -42,6 +43,7 @@ export class MonthlyAttendanceViewComponent {
   readonly employeeProfile = input<MyAttendanceEmployeeInfo | null>(null);
   readonly monthDaysMap = input<Record<string, MyAttendanceDayApi>>({});
   readonly weeklyOffDays = input<Array<'MONDAY'|'TUESDAY'|'WEDNESDAY'|'THURSDAY'|'FRIDAY'|'SATURDAY'|'SUNDAY'>>(['SUNDAY']);
+  readonly holidays = input<AttendanceHolidayApi[]>([]);
   readonly showCorrectionActions = input(false);
   readonly correctionRequestsCount = input(0);
 
@@ -112,7 +114,7 @@ export class MonthlyAttendanceViewComponent {
   readonly weekdayHeaders = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   readonly calendarDays = computed<CalendarAttendanceDay[]>(() =>
-    this.buildMonthGrid(this.selectedMonth(), this.monthDaysMap(), this.weeklyOffDays())
+    this.buildMonthGrid(this.selectedMonth(), this.monthDaysMap(), this.weeklyOffDays(), this.holidays())
   );
 
   readonly monthHeading = computed(() => {
@@ -206,6 +208,7 @@ export class MonthlyAttendanceViewComponent {
     ym: string,
     daysMap: Record<string, MyAttendanceDayApi>,
     weeklyOffDays: string[],
+    holidays: AttendanceHolidayApi[],
   ): CalendarAttendanceDay[] {
     const [year, mon] = ym.split('-').map(Number);
     const firstOfMonth = new Date(year, mon - 1, 1);
@@ -216,6 +219,16 @@ export class MonthlyAttendanceViewComponent {
     const nextMonthShort = new Date(year, mon, 1).toLocaleDateString('en-US', { month: 'short' });
 
     const list: CalendarAttendanceDay[] = [];
+    const holidayByDate = new Map<string, string>();
+    for (const holiday of holidays) {
+      const start = new Date(`${holiday.date}T00:00:00`);
+      const end = new Date(`${holiday.end_date || holiday.date}T00:00:00`);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
+      for (const cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+        const iso = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`;
+        holidayByDate.set(iso, holiday.name || 'Public holiday');
+      }
+    }
 
     for (let i = leadingCount - 1; i >= 0; i--) {
       const prevDay = prevMonthLastDate.getDate() - i;
@@ -250,6 +263,21 @@ export class MonthlyAttendanceViewComponent {
           idleTime: record.idle_time || '00h 00m 00s',
           workedTime: record.worked_time || '00h 00m 00s',
           sourceNote: record.source_note || 'Daily Attendance Record',
+        });
+      } else if (holidayByDate.has(iso)) {
+        const holidayName = holidayByDate.get(iso)!;
+        list.push({
+          day,
+          isoDate: iso,
+          label: holidayName,
+          category: 'Holiday & Offs',
+          variant: 'holiday',
+          isCurrentMonth: true,
+          inTime: '—',
+          outTime: '—',
+          idleTime: '00h 00m 00s',
+          workedTime: '00h 00m 00s',
+          sourceNote: holidayName,
         });
       } else if (isWeeklyOff) {
         list.push({

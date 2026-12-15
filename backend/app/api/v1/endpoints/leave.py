@@ -1,6 +1,6 @@
 """Leave management and self-service API."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -105,11 +105,17 @@ def my_balances(db: Db, user: SelfReader):
 @router.get("/me/policy", response_model=ApiResponse[dict])
 def my_policy(db: Db, _user: SelfReader):
     policy = leave_service.active_policy(db)
+    holiday_rows = (policy.settings or {}).get("public_holidays", [])
     return success_response(
         "Active leave calendar settings fetched",
         {"weekly_off_days": [
             leave_service.WEEKDAY_NAMES[index]
             for index in sorted(leave_service.weekly_off_weekdays(policy))
+        ], "holidays": [
+            {"date": item.get("date"), "end_date": item.get("end_date", item.get("date")), "name": item.get("name", "Public holiday")}
+            if isinstance(item, dict)
+            else {"date": item, "end_date": item, "name": "Public holiday"}
+            for item in holiday_rows
         ]},
     )
 
@@ -396,9 +402,41 @@ def add_policy(payload: PolicyInput, db: Db, user: PolicyAdmin):
         from fastapi import HTTPException
 
         raise HTTPException(422, "Financial year end must follow start")
+    settings = dict(payload.settings)
+    raw_holidays = settings.get("public_holidays", [])
+    if not isinstance(raw_holidays, list):
+        raise HTTPException(422, "Public holidays must be a list of calendar dates")
+    holidays: list[dict[str, str]] = []
+    seen_dates: set[date] = set()
+    for item in raw_holidays:
+        raw_date = item.get("date") if isinstance(item, dict) else item
+        raw_end_date = item.get("end_date", raw_date) if isinstance(item, dict) else raw_date
+        name = str(item.get("name", "Public holiday")).strip() if isinstance(item, dict) else "Public holiday"
+        try:
+            holiday_date = date.fromisoformat(raw_date) if isinstance(raw_date, str) else None
+            holiday_end_date = date.fromisoformat(raw_end_date) if isinstance(raw_end_date, str) else holiday_date
+        except ValueError:
+            holiday_date = holiday_end_date = None
+        if holiday_date is None or holiday_end_date is None:
+            raise HTTPException(422, "Each public holiday requires a valid start and end date")
+        if holiday_end_date < holiday_date:
+            raise HTTPException(422, "Public holiday end date must be on or after its start date")
+        if not payload.financial_year_start <= holiday_date <= payload.financial_year_end or not payload.financial_year_start <= holiday_end_date <= payload.financial_year_end:
+            raise HTTPException(422, "Public holiday dates must fall within the policy financial year")
+        date_range = {holiday_date + timedelta(days=offset) for offset in range((holiday_end_date - holiday_date).days + 1)}
+        if seen_dates.intersection(date_range):
+            raise HTTPException(422, "Public holiday dates and ranges must not overlap")
+        if not name:
+            raise HTTPException(422, "Each public holiday requires a name")
+        seen_dates.update(date_range)
+        holidays.append({"date": holiday_date.isoformat(), "end_date": holiday_end_date.isoformat(), "name": name[:100]})
+    holidays.sort(key=lambda item: item["date"])
+    settings["public_holidays"] = holidays
+    values = payload.model_dump()
+    values["settings"] = settings
     return success_response(
         "Leave policy created",
-        leave_service.create_policy(db, user, payload.model_dump()),
+        leave_service.create_policy(db, user, values),
     )
 
 
