@@ -306,15 +306,16 @@ def admin_balances(
     query = select(EmployeeEmploymentDetails).where(
         EmployeeEmploymentDetails.deleted_at.is_(None)
     )
-    if search:
+    if search and search.strip():
+        # Search the displayed full name, so substrings spanning or inside
+        # either name are matched; employee code is intentionally excluded.
         term = f"%{search.strip()}%"
-        query = query.where(
-            or_(
-                EmployeeEmploymentDetails.first_name.ilike(term),
-                EmployeeEmploymentDetails.last_name.ilike(term),
-                EmployeeEmploymentDetails.employee_code.ilike(term),
-            )
+        full_name = func.concat(
+            EmployeeEmploymentDetails.first_name,
+            " ",
+            EmployeeEmploymentDetails.last_name,
         )
+        query = query.where(full_name.ilike(term))
     if department:
         query = query.where(EmployeeEmploymentDetails.department_name == department)
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0

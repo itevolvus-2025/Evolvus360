@@ -141,6 +141,111 @@
   width: 100%;
 }
 
+.leave-activity-section app-data-table {
+  display: block;
+  --leave-toolbar-height: auto;
+}
+
+/* Match the search row and filter control sizing in both leave tables. */
+:host ::ng-deep .leave-management-page app-data-table .table-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(220px, 280px) 1fr;
+  align-items: center;
+  gap: 14px 20px;
+}
+
+:host ::ng-deep .leave-management-page app-data-table .table-search-wrap {
+  width: 100%;
+  max-width: 280px;
+  justify-self: start;
+}
+
+:host ::ng-deep .leave-management-page app-data-table .table-toolbar-actions {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-left: 0;
+}
+
+:host ::ng-deep .leave-activity-section app-data-table .table-toolbar {
+  grid-template-columns: auto minmax(220px, 280px) auto;
+  justify-content: start;
+}
+
+:host ::ng-deep .leave-activity-section app-data-table .table-toolbar-actions {
+  grid-column: auto;
+  width: auto;
+  justify-self: end;
+}
+
+.leave-activity-section .filter-dropdown-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+}
+
+.leave-activity-section .filter-popover {
+  width: 320px;
+  padding: 12px;
+}
+
+.leave-activity-section .filter-date-range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.leave-activity-section .filter-date-range label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.leave-activity-section .filter-date-range input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  min-height: 38px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0 9px;
+  background: #fff;
+  color: #334155;
+  font: 400 12px 'Poppins', sans-serif;
+}
+
+.leave-activity-section .filter-dropdown-wrapper > app-button {
+  justify-self: end;
+}
+
+:host ::ng-deep .leave-activity-section .filter-dropdown-wrapper app-button button {
+  min-height: 42px;
+  height: 42px;
+  font-size: 14px;
+}
+
+@media (max-width: 1100px) {
+  :host ::ng-deep .leave-management-page app-data-table .table-toolbar {
+    grid-template-columns: auto minmax(220px, 280px);
+  }
+}
+
+@media (max-width: 640px) {
+  :host ::ng-deep .leave-management-page app-data-table .table-toolbar {
+    grid-template-columns: 1fr;
+  }
+  :host ::ng-deep .leave-management-page app-data-table .table-search-wrap {
+    max-width: none;
+    justify-self: stretch;
+  }
+  :host ::ng-deep .leave-activity-section app-data-table .table-toolbar { grid-template-columns: 1fr; }
+  :host ::ng-deep .leave-activity-section app-data-table .table-toolbar-actions { justify-self: start; }
+  .leave-activity-section .filter-popover { right: auto; left: 0; max-width: calc(100vw - 56px); }
+}
+
 .filter-dropdown-wrapper {
   position: relative;
 }
@@ -187,6 +292,9 @@
     font-weight: 600;
   }
 }
+
+.filter-popover-divider { height: 1px; margin: 5px 4px; background: #e2e8f0; }
+.filter-popover-heading { padding: 5px 12px 3px; color: #94a3b8; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 
 .employee-cell {
   display: flex;

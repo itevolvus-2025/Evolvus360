@@ -90,10 +90,19 @@ export class LeaveComponent {
   readonly balancePageSize = signal(25);
   readonly selectedEmployee = signal('');
   readonly leaveTypeFilter = signal('');
+  readonly leaveTypeOptions = [
+    { value: '', label: 'All leave types' },
+    { value: 'CL', label: 'Casual Leave (CL)' },
+    { value: 'PL', label: 'Privilege Leave (PL)' },
+  ];
   readonly dateFromFilter = signal('');
   readonly dateToFilter = signal('');
+  setLeaveTypeFilter(value: string): void { this.leaveTypeFilter.set(value); this.currentPage.set(1); this.showFilterMenu.set(false); }
+  setDateFromFilter(value: string): void { this.dateFromFilter.set(value); this.currentPage.set(1); }
+  setDateToFilter(value: string): void { this.dateToFilter.set(value); this.currentPage.set(1); }
   selectEmployee(id: string): void { this.selectedEmployee.set(id); this.setTab('All'); }
-  filterEmployees(): void { this.balancePage.set(1); this.leaveService.loadEmployeeBalances(this.employeeSearch(), "", 1, this.balancePageSize()); }
+  filterEmployees(search = this.employeeSearch()): void { this.balancePage.set(1); this.leaveService.loadEmployeeBalances(search, '', 1, this.balancePageSize()); }
+  onEmployeeSearchChange(value: string): void { this.employeeSearch.set(value); this.filterEmployees(value); }
   changeBalancePage(page: number): void { if(page < 1) return; this.balancePage.set(page); this.leaveService.loadEmployeeBalances(this.employeeSearch(), "", page, this.balancePageSize()); }
   changeBalancePageSize(size: number): void { this.balancePageSize.set(size); this.changeBalancePage(1); }
   onBalancePageSizeChange(size: number): void { this.balancePageSize.set(size); this.changeBalancePage(1); }
@@ -405,16 +414,15 @@ export class LeaveComponent {
     return this.records().filter((item) => {
       const selectedEmployeeId = this.selectedEmployee();
       if (selectedEmployeeId && this.leaveService.adminRequests().find(r => r.id === item.id)?.employee_id !== selectedEmployeeId) return false;
-      if (this.leaveTypeFilter() && item.leaveType !== this.leaveTypeFilter()) return false;
+      const selectedLeaveType = this.leaveTypeFilter();
+      if (selectedLeaveType && !item.leaveType.toUpperCase().includes(selectedLeaveType)) return false;
       const request = this.leaveService.adminRequests().find(r => r.id === item.id);
       if (this.dateFromFilter() && (request?.from_date ?? '') < this.dateFromFilter()) return false;
       if (this.dateToFilter() && (request?.to_date ?? '') > this.dateToFilter()) return false;
       if (tab !== 'All' && item.schedule !== tab) return false;
       if (status !== 'All' && item.status !== status) return false;
       if (query) {
-        const haystack =
-          `${item.employeeName} ${item.employeeCode} ${item.leaveType} ${item.designation} ${item.department} ${item.status}`.toLowerCase();
-        if (!haystack.includes(query)) return false;
+        if (!item.employeeName.toLowerCase().includes(query)) return false;
       }
       return true;
     });

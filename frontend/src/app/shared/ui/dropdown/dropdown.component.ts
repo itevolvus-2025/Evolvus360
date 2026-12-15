@@ -68,10 +68,10 @@ export interface DropdownOption {
           (click)="toggleOpen($event)"
         >
           <div class="trigger-content-left">
-            @if (icon) {
+            @if (variant === 'filter' || icon) {
               <app-icon
-                [name]="icon"
-                [size]="size === 'sm' ? 12 : 14"
+                [name]="variant === 'filter' ? 'filter-lines' : icon"
+                [size]="variant === 'filter' ? 16 : size === 'sm' ? 12 : 14"
                 [color]="isOpen() || (selectedOption() && selectedOption()!.value !== 'All') ? '#2563EB' : '#64748B'"
                 class="trigger-icon"
               />

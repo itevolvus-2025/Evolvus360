@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     attendance_reminder_hour: int = Field(default=10, ge=0, le=23)
     attendance_reminder_minute: int = Field(default=0, ge=0, le=59)
     attendance_reminder_timezone: str = "Asia/Kolkata"
+    leave_accrual_enabled: bool = True
+    leave_accrual_hour: int = Field(default=2, ge=0, le=23)
+    leave_accrual_minute: int = Field(default=30, ge=0, le=59)
     attendance_pending_reminder_enabled: bool = True
     attendance_pending_reminder_interval_days: int = Field(default=2, ge=1, le=14)
     attendance_pending_reminder_lookback_days: int = Field(default=7, ge=1, le=30)
@@ -150,6 +153,10 @@ class Settings(BaseSettings):
                 raise ValueError("DEBUG must be disabled in production")
             if not self.database_url:
                 raise ValueError("DATABASE_URL is required in production")
+            if self.leave_accrual_enabled and not self.database_url.startswith("postgresql"):
+                raise ValueError(
+                    "LEAVE_ACCRUAL_ENABLED requires PostgreSQL advisory locks in production"
+                )
             jwt_secret = (
                 self.jwt_secret_key.get_secret_value() if self.jwt_secret_key else ""
             )

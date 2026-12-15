@@ -1,12 +1,15 @@
 # PL accrual scheduling
 
-The HRMS has no deployment scheduler configured. Run the leave accrual CLI from
-one deployment scheduler only (for example, the host's Task Scheduler/cron, a
-Kubernetes CronJob if Kubernetes already runs the service, or the organization's
-existing managed scheduler). Do not start it from each API worker.
+The API now starts a daily PL accrual scheduler as part of its lifespan. It runs
+at `LEAVE_ACCRUAL_HOUR:LEAVE_ACCRUAL_MINUTE` in
+`ATTENDANCE_REMINDER_TIMEZONE` (defaults to 02:30 Asia/Kolkata). The scheduler
+uses a PostgreSQL advisory lock, so only one API worker runs the accrual job
+when the deployment has multiple workers or replicas. Keep `LEAVE_ACCRUAL_ENABLED=true`
+in production and use PostgreSQL for this scheduler.
 
-Schedule the following after the attendance finalization period closes, at a
-recurring monthly cadence:
+The standalone command remains available for manual runs or deployments that
+prefer an external scheduler. Do not schedule the standalone command in
+addition to the built-in scheduler unless `LEAVE_ACCRUAL_ENABLED=false`.
 
 ```powershell
 Set-Location D:\EU\Evolvus360\backend
@@ -20,8 +23,8 @@ runs use Python application logging (stdout/stderr); route these through the
 deployment's configured log collector. The current backend logging setup emits
 to stdout and does not define a local file path.
 
-Each run counts distinct finalized employee work dates from the 11-month
+Each daily run counts distinct finalized employee work dates from the 11-month
 eligibility date, credits one day per configured 20-day period, and stores the
 employee, leave balance, policy, credit-period key and cutoff date in the leave
 transaction ledger. Multiple API workers do not affect job count because the
-job runs outside the API process.
+PostgreSQL advisory lock elects one worker for each run.

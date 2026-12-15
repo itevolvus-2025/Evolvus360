@@ -112,13 +112,11 @@ export interface ConflictError {
 }
 
 export interface ProjectAllocationMeta {
-  workType?: string;
   startDate?: string;
   endDate?: string;
 }
 
 export interface ProjectUiMeta {
-  workTypes?: string[];
   allocations?: Record<string, ProjectAllocationMeta>;
 }
 
@@ -168,16 +166,6 @@ const AVATAR_PALETTES = [
 @Injectable({ providedIn: 'root' })
 export class ProjectManagementService {
   private readonly api = inject(ApiService);
-
-  readonly defaultWorkTypes: string[] = [
-    'Full-Stack Dev',
-    'UI/UX Design',
-    'Backend Lead',
-    'QA Engineer',
-    'DevOps & Cloud',
-    'Bio',
-    'Chemistry',
-  ];
 
   createProject(payload: ProjectCreateRequest): Observable<ProjectRecord> {
     return this.api
@@ -324,18 +312,11 @@ export class ProjectManagementService {
   }
 
   /* ==========================================================================
-     UI Presentation & Work-Type Metadata Helpers
+     UI Presentation Metadata Helpers
      ========================================================================== */
   getProjectUiMeta(projectId: string): ProjectUiMeta {
     const store = this.readUiMetaStore();
     return store[projectId] ?? {};
-  }
-
-  saveProjectWorkTypes(projectId: string, workTypes: string[]): void {
-    const store = this.readUiMetaStore();
-    const current = store[projectId] ?? {};
-    store[projectId] = { ...current, workTypes: [...workTypes] };
-    this.writeUiMetaStore(store);
   }
 
   saveAllocationMeta(

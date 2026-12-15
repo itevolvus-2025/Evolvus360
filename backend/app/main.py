@@ -15,6 +15,7 @@ from app.core.logging import configure_logging
 from app.core.routing import ResponseContractRoute
 from app.database.session import get_db
 from app.services.attendance_reminder_service import attendance_reminder_scheduler_loop
+from app.services.leave_accrual_scheduler import leave_accrual_scheduler_loop
 from app.services.work_session_service import work_session_auto_close_loop
 from app.utils.responses import api_json_response, success_response
 
@@ -27,6 +28,8 @@ async def lifespan(_app: EvolvusFastAPI):
     tasks: list[asyncio.Task] = []
     if settings.attendance_reminder_enabled:
         tasks.append(asyncio.create_task(attendance_reminder_scheduler_loop()))
+    if settings.leave_accrual_enabled:
+        tasks.append(asyncio.create_task(leave_accrual_scheduler_loop()))
     if settings.work_session_auto_close_enabled:
         tasks.append(asyncio.create_task(work_session_auto_close_loop()))
     try:

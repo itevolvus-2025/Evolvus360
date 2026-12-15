@@ -57,9 +57,6 @@ export class ProjectAddComponent {
   readonly managerSearchInput = signal('');
   readonly managerMenuOpen = signal(false);
 
-  readonly selectedWorkTypes = signal<string[]>([]);
-  readonly workTypeInput = signal('');
-  readonly workTypeMenuOpen = signal(false);
   readonly startDate = signal('');
   readonly endDate = signal('');
 
@@ -82,16 +79,6 @@ export class ProjectAddComponent {
     const map = new Map(this.employees().map((employee) => [employee.employee_id, employee]));
     this.members().forEach((employee) => map.set(employee.employee_id, employee));
     return this.selectedMemberIds().map((id) => map.get(id)).filter((employee): employee is EmployeeOption => !!employee);
-  });
-
-  readonly filteredWorkTypeSuggestions = computed(() => {
-    const query = this.workTypeInput().trim().toLowerCase();
-    const chosen = new Set(this.selectedWorkTypes().map((w) => w.toLowerCase()));
-    return this.projectService.defaultWorkTypes.filter(
-      (item) =>
-        !chosen.has(item.toLowerCase()) &&
-        (!query || item.toLowerCase().includes(query))
-    );
   });
 
   constructor() {
@@ -243,45 +230,6 @@ export class ProjectAddComponent {
     this.selectedManagerIds.update((list) => list.filter((id) => id !== employeeId));
   }
 
-  toggleWorkTypeMenu(): void {
-    this.workTypeMenuOpen.update((v) => !v);
-  }
-
-  openWorkTypeMenu(): void {
-    this.workTypeMenuOpen.set(true);
-  }
-
-  closeWorkTypeMenuDelayed(): void {
-    setTimeout(() => {
-      this.workTypeMenuOpen.set(false);
-    }, 150);
-  }
-
-  addWorkType(raw?: string): void {
-    const value = (raw ?? this.workTypeInput()).trim();
-    if (!value) return;
-    const exists = this.selectedWorkTypes().some(
-      (w) => w.toLowerCase() === value.toLowerCase()
-    );
-    if (!exists) {
-      this.selectedWorkTypes.update((list) => [...list, value]);
-    }
-    this.workTypeInput.set('');
-  }
-
-  onWorkTypeKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      this.addWorkType();
-    } else if (event.key === 'Escape') {
-      this.workTypeMenuOpen.set(false);
-    }
-  }
-
-  removeWorkType(item: string): void {
-    this.selectedWorkTypes.update((list) => list.filter((w) => w !== item));
-  }
-
   submitProject(): void {
     if (this.saving()) return;
     this.submitted.set(true);
@@ -317,12 +265,6 @@ export class ProjectAddComponent {
       .subscribe({
         next: (created) => {
           this.saving.set(false);
-          if (this.selectedWorkTypes().length > 0) {
-            this.projectService.saveProjectWorkTypes(
-              created.id,
-              this.selectedWorkTypes()
-            );
-          }
           this.toast.success('Project created successfully.');
           void this.router.navigateByUrl('/projects');
         },

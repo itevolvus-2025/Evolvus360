@@ -5,8 +5,9 @@ import { NotificationService } from '../../../core/services/notification.service
 import { API_ENDPOINTS } from '../../../core/constants/api-endpoints';
 import { EmployeeApprovalRecord } from '../../../core/models/api.models';
 import { AuthService } from '../../../core/services/auth.service';
+import { TimesheetService, ManagerCorrectionRequestItem } from '../../timesheets/data-access/timesheet.service';
 
-export type ApprovalType = 'EMPLOYEE ONBOARDING' | 'LEAVES & TIME-OFF' | 'ROLE ESCALATION';
+export type ApprovalType = 'EMPLOYEE ONBOARDING' | 'LEAVES & TIME-OFF' | 'ATTENDANCE CORRECTION' | 'ROLE ESCALATION';
 export type ApprovalStatus = 'Pending' | 'Authorized' | 'Rejected';
 
 export interface ApprovalItem {
@@ -91,6 +92,7 @@ export class ApprovalHubService {
   private readonly apiService = inject(ApiService);
   private readonly notification = inject(NotificationService);
   private readonly auth = inject(AuthService);
+  private readonly timesheets = inject(TimesheetService);
 
   readonly items = signal<ApprovalItem[]>([]);
   readonly leaveApprovalError = signal('');
@@ -111,6 +113,7 @@ export class ApprovalHubService {
   readonly totalPending = computed(() => this.items().filter((item) => item.status === 'Pending').length);
   readonly employeeOnboardingCount = computed(() => this.items().filter((item) => item.type === 'EMPLOYEE ONBOARDING' && item.status === 'Pending' && item.loginState.includes('Active')).length);
   readonly leavesCount = computed(() => this.items().filter((item) => item.type === 'LEAVES & TIME-OFF' && item.status === 'Pending').length);
+  readonly attendanceCorrectionsCount = computed(() => this.items().filter((item) => item.type === 'ATTENDANCE CORRECTION' && item.status === 'Pending').length);
   readonly authorizedCount = computed(() => this.items().filter((item) => item.status === 'Authorized').length);
   readonly totalCount = computed(() => this.totalApprovalCount());
   private readonly approvalPageSize = 25;
@@ -145,6 +148,7 @@ export class ApprovalHubService {
       'Rejected': ['REJECTED'],
       'Employee Onboarding': ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'],
       'Leaves & Time-off': [],
+      'Attendance Corrections': [],
       'All Requests': ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'],
     };
     const statuses = this.auth.hasPermission('employees.approvals.view')
@@ -162,7 +166,7 @@ export class ApprovalHubService {
     const onboardingRequest = statuses.length
       ? forkJoin(statuses.map(loadStatus)).pipe(catchError(() => of([])))
       : of([] as Array<{ data?: { items?: EmployeeApprovalRecord[]; total?: number } }>);
-    const leaveRequest = this.activeApprovalFilter === 'Employee Onboarding'
+    const leaveRequest = this.activeApprovalFilter === 'Employee Onboarding' || this.activeApprovalFilter === 'Attendance Corrections'
       ? of({ data: { items: [], total: 0 } })
       : this.apiService.get<{ items: any[]; total?: number }>(API_ENDPOINTS.leave.pendingApprovals, params).pipe(
       catchError((error: unknown) => {
@@ -171,9 +175,16 @@ export class ApprovalHubService {
         return of({ statusCode: 200, message: '', data: { items: [] as any[], total: 0 } });
       }),
     );
-    const request = forkJoin({ onboarding: onboardingRequest, leaves: leaveRequest });
+    const correctionStatus = this.activeApprovalFilter === 'Authorized' ? 'Approved'
+      : this.activeApprovalFilter === 'Rejected' ? 'Rejected' : 'Pending Approval';
+    const correctionsRequest = this.activeApprovalFilter === 'Employee Onboarding' || this.activeApprovalFilter === 'Leaves & Time-off'
+      ? of({ data: { items: [], total: 0 } })
+      : this.timesheets.loadCorrectionRequests({ search: this.activeApprovalSearch, status: correctionStatus, page, pageSize: this.approvalPageSize }).pipe(
+        catchError(() => of({ data: { items: [], total: 0 } })),
+      );
+    const request = forkJoin({ onboarding: onboardingRequest, leaves: leaveRequest, corrections: correctionsRequest });
     request.subscribe({
-      next: ({onboarding: responses, leaves}) => {
+      next: ({onboarding: responses, leaves, corrections}) => {
         if (generation !== this.approvalLoadGeneration) return;
         const mapped = responses.flatMap((response) => (response.data?.items || []).map((record) => this.toItem(record)));
         const leaveItems: ApprovalItem[] = (leaves.data?.items ?? []).map((r: any) => {
@@ -194,18 +205,32 @@ export class ApprovalHubService {
             loginState: 'Approval required',
           };
         });
-        const batch = [...mapped, ...leaveItems];
+        const correctionItems: ApprovalItem[] = ((corrections.data as any)?.items ?? []).map((r: ManagerCorrectionRequestItem) => ({
+          id: r.id,
+          type: 'ATTENDANCE CORRECTION',
+          title: `Attendance correction request: ${r.employeeName}`,
+          description: `${r.displayDate} - ${r.startTime} to ${r.endTime} (${r.requestedWorkedTime}): ${r.reason}`,
+          status: r.rawStatus === 'APPROVED' ? 'Authorized' : r.rawStatus === 'REJECTED' ? 'Rejected' : 'Pending',
+          submittedDate: r.submittedOn,
+          employeeName: r.employeeName,
+          department: r.designation || '',
+          assignedRole: r.projectName || 'Attendance correction',
+          loginState: r.rawStatus === 'PENDING' ? `Approval required · ${r.approver}` : `Reviewed by ${r.approver}`,
+        }));
+        const batch = [...mapped, ...leaveItems, ...correctionItems];
         this.items.update(existing => {
           const ids = new Set(existing.map(item => `${item.type}:${item.id}`));
           return [...existing, ...batch.filter(item => !ids.has(`${item.type}:${item.id}`))];
         });
         const onboardingTotal = responses.reduce((sum, response) => sum + (response.data?.total ?? response.data?.items?.length ?? 0), 0);
         const leaveTotal = leaves.data?.total ?? leaves.data?.items?.length ?? 0;
-        const total = onboardingTotal + leaveTotal;
+        const correctionsTotal = (corrections.data as any)?.total ?? correctionItems.length;
+        const total = onboardingTotal + leaveTotal + correctionsTotal;
         this.totalApprovalCount.set(total);
         this.hasMoreApprovals.set(
           responses.some(response => page * this.approvalPageSize < (response.data?.total ?? response.data?.items?.length ?? 0))
-          || page * this.approvalPageSize < leaveTotal,
+          || page * this.approvalPageSize < leaveTotal
+          || page * this.approvalPageSize < correctionsTotal,
         );
         this.isLoading.set(false);
         this.isLoadingMore.set(false);
@@ -447,6 +472,19 @@ export class ApprovalHubService {
 
   refreshApprovals(): void {
     this.loadApprovals(this.activeApprovalFilter, this.activeApprovalSearch);
+  }
+
+  reviewAttendanceCorrection(id: string | number, decision: 'APPROVED' | 'REJECTED'): void {
+    const request = decision === 'APPROVED'
+      ? this.timesheets.approveCorrectionRequest(String(id))
+      : this.timesheets.rejectCorrectionRequest(String(id));
+    request.subscribe({
+      next: () => {
+        this.notification.show(decision === 'APPROVED' ? 'Attendance correction approved.' : 'Attendance correction rejected.', decision === 'APPROVED' ? 'success' : 'info');
+        this.refreshApprovals();
+      },
+      error: (error: Error) => this.notification.show(error.message || 'Could not review attendance correction.', 'error'),
+    });
   }
 
   sendInvitation(id: string | number): void {

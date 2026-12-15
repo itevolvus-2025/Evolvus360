@@ -35,7 +35,6 @@ export interface AllocationRowView {
   initials: string;
   avatarBg: string;
   avatarColor: string;
-  workType: string;
   startDate: string;
   endDate: string;
   status: 'Active' | 'Inactive';
@@ -88,9 +87,6 @@ export class ProjectEditComponent implements OnInit {
 
   readonly projectStatus = signal<ProjectStatus>('ACTIVE');
   readonly initialStatus = signal<ProjectStatus>('ACTIVE');
-  readonly selectedWorkTypes = signal<string[]>([]);
-  readonly workTypeInput = signal('');
-  readonly workTypeMenuOpen = signal(false);
   readonly startDate = signal('');
   readonly endDate = signal('');
   readonly submitted = signal(false);
@@ -143,16 +139,6 @@ export class ProjectEditComponent implements OnInit {
     { label: 'Inactive', value: 'INACTIVE' },
   ];
 
-  readonly filteredWorkTypeSuggestions = computed(() => {
-    const query = this.workTypeInput().trim().toLowerCase();
-    const chosen = new Set(this.selectedWorkTypes().map((w) => w.toLowerCase()));
-    return this.projectService.defaultWorkTypes.filter(
-      (item) =>
-        !chosen.has(item.toLowerCase()) &&
-        (!query || item.toLowerCase().includes(query))
-    );
-  });
-
   readonly allocations = computed<AllocationRowView[]>(() => {
     const pid = this.projectId();
     const uiMeta = pid ? this.projectService.getProjectUiMeta(pid) : {};
@@ -175,11 +161,6 @@ export class ProjectEditComponent implements OnInit {
         initials: this.projectService.getInitials(member.name),
         avatarBg: palette.bg,
         avatarColor: palette.color,
-        workType:
-          savedMeta?.workType ||
-          empInfo?.designation ||
-          this.selectedWorkTypes()[0] ||
-          'Project Member',
         startDate: savedMeta?.startDate || assignedDate || '—',
         endDate: savedMeta?.endDate ?? this.endDate() ?? '',
         status: member.is_active === false ? 'Inactive' : 'Active',
@@ -279,7 +260,6 @@ export class ProjectEditComponent implements OnInit {
     this.selectedManagerIds.set([...mgrIds]);
     this.initialManagerIds.set([...mgrIds]);
 
-    this.selectedWorkTypes.set([...(uiMeta.workTypes ?? [])]);
   }
 
   setTab(tab: 'details' | 'allocation'): void {
@@ -410,45 +390,6 @@ export class ProjectEditComponent implements OnInit {
     this.projectStatus.set(nextStatus);
   }
 
-  toggleWorkTypeMenu(): void {
-    this.workTypeMenuOpen.update((v) => !v);
-  }
-
-  openWorkTypeMenu(): void {
-    this.workTypeMenuOpen.set(true);
-  }
-
-  closeWorkTypeMenuDelayed(): void {
-    setTimeout(() => {
-      this.workTypeMenuOpen.set(false);
-    }, 150);
-  }
-
-  addWorkType(raw?: string): void {
-    const value = (raw ?? this.workTypeInput()).trim();
-    if (!value) return;
-    const exists = this.selectedWorkTypes().some(
-      (w) => w.toLowerCase() === value.toLowerCase()
-    );
-    if (!exists) {
-      this.selectedWorkTypes.update((list) => [...list, value]);
-    }
-    this.workTypeInput.set('');
-  }
-
-  onWorkTypeKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      this.addWorkType();
-    } else if (event.key === 'Escape') {
-      this.workTypeMenuOpen.set(false);
-    }
-  }
-
-  removeWorkType(item: string): void {
-    this.selectedWorkTypes.update((list) => list.filter((w) => w !== item));
-  }
-
   updateProject(): void {
     if (this.saving()) return;
     this.submitted.set(true);
@@ -515,7 +456,6 @@ export class ProjectEditComponent implements OnInit {
       .subscribe({
         next: () => {
           this.saving.set(false);
-          this.projectService.saveProjectWorkTypes(id, this.selectedWorkTypes());
           this.toast.success('Project updated successfully.');
           void this.router.navigateByUrl('/projects');
         },

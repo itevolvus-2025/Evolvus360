@@ -1,7 +1,7 @@
-"""Run the idempotent PL accrual job from the deployment scheduler.
+"""Manually run the idempotent PL accrual job.
 
-Schedule with the organization's scheduler after attendance finalization, e.g.
-`python -m app.jobs.leave_accrual`.
+The API lifespan schedules it daily by default. This command is for manual
+execution or use with an external scheduler when the built-in job is disabled.
 """
 
 import logging

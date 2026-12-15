@@ -468,10 +468,13 @@
             @if (item.credentialEmailError) { ({{ item.credentialEmailError }}) }
           </span>
         }
-        @if (item.type === 'LEAVES & TIME-OFF' && item.status === 'Pending') {
+        @if (item.type === 'ATTENDANCE CORRECTION' && item.status === 'Pending') {
+          <button type="button" class="btn-view-request" (click)="approvalService.reviewAttendanceCorrection(item.id, 'APPROVED')">Approve Correction</button>
+          <button type="button" class="btn-resend-mail-hub" (click)="approvalService.reviewAttendanceCorrection(item.id, 'REJECTED')">Reject</button>
+        } @else if (item.type === 'LEAVES & TIME-OFF' && item.status === 'Pending') {
           <button type="button" class="btn-view-request" (click)="approvalService.decideLeaveRequest(item.id, 'APPROVE')">Approve Leave</button>
           <button type="button" class="btn-resend-mail-hub" (click)="approvalService.reject(item.id, 'Rejected by approver')">Reject</button>
-        } @else if (item.type !== 'LEAVES & TIME-OFF') {
+        } @else if (item.type !== 'LEAVES & TIME-OFF' && item.type !== 'ATTENDANCE CORRECTION') {
         @if (item.status === 'Authorized' && approvalService.canManageCredentials() && item.temporaryPasswordUnused && item.credentialEmailStatus === 'FAILED' && item.credentialEmailRecipientMatches) {
           <button type="button" class="btn-resend-mail-hub"
             (click)="retryEmail(item.id, 'approval')"

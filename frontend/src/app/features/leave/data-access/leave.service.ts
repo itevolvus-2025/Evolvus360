@@ -39,6 +39,7 @@ export interface LeavePolicyDto {
 @Injectable({ providedIn: 'root' })
 export class LeaveService {
   private readonly api = inject(ApiService);
+  private employeeBalancesRequestId = 0;
   readonly leaveApplications = signal<LeaveApplicationRecord[]>([]);
   readonly transactions = signal<LeaveTransactionDto[]>([]);
   readonly balances = signal<LeaveBalanceRecord[]>([]);
@@ -110,7 +111,11 @@ export class LeaveService {
   }
 
   loadEmployeeBalances(search = '', department = '', page = 1, pageSize = 25): void {
-    this.api.get<{items:LeaveEmployeeBalanceDto[];total?:number}>(API_ENDPOINTS.leave.balances,{page,page_size:pageSize,...(search?{search}:{}),...(department?{department}:{})}).subscribe({next:r=>{this.employeeBalances.set(r.data?.items ?? []);this.employeeBalancesTotal.set(r.data?.total ?? r.data?.items?.length ?? 0);},error:()=>this.error.set('Unable to load employee leave balances.')});
+    const requestId = ++this.employeeBalancesRequestId;
+    this.api.get<{items:LeaveEmployeeBalanceDto[];total?:number}>(API_ENDPOINTS.leave.balances,{page,page_size:pageSize,...(search.trim()?{search:search.trim()}:{}),...(department?{department}:{})}).subscribe({
+      next:r=>{ if (requestId !== this.employeeBalancesRequestId) return; this.employeeBalances.set(r.data?.items ?? []); this.employeeBalancesTotal.set(r.data?.total ?? r.data?.items?.length ?? 0); },
+      error:()=>{ if (requestId === this.employeeBalancesRequestId) this.error.set('Unable to load employee leave balances.'); },
+    });
   }
 
   loadAdjustmentHistory(employeeId: string): void {

@@ -39,11 +39,7 @@
   </section>
 
   <section class="leave-activity-section" aria-label="Employee leave balance overview">
-    <app-data-table title="Employee Leave Overview" subtitle="Current financial year balances" [searchable]="false" [showToolbar]="false" [showPagination]="true" [data]="employeeBalances()" [totalItems]="leaveService.employeeBalancesTotal()" [pageSize]="balancePageSize()" [currentPage]="balancePage()" (pageChange)="changeBalancePage($event)" (pageSizeChange)="onBalancePageSizeChange($event)">
-      <div table-actions class="filter-dropdown-wrapper">
-        <input aria-label="Search by name or employee ID" placeholder="Search by name or employee ID" maxlength="300" [value]="employeeSearch()" (input)="employeeSearch.set($any($event.target).value); filterEmployees()" />
-
-      </div>
+    <app-data-table title="Employee Leave Overview" subtitle="Current financial year balances" [searchable]="true" [showToolbar]="true" searchPlaceholder="Search employee name..." [searchQuery]="employeeSearch()" (searchQueryChange)="onEmployeeSearchChange($event)" [showPagination]="true" [data]="employeeBalances()" [totalItems]="leaveService.employeeBalancesTotal()" [pageSize]="balancePageSize()" [currentPage]="balancePage()" (pageChange)="changeBalancePage($event)" (pageSizeChange)="onBalancePageSizeChange($event)">
       <div class="balance-table-scroll"><table class="balance-table"><thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>PL ENTITLEMENT</th><th>PL USED</th><th>PL AVAILABLE</th><th>CL ENTITLEMENT</th><th>CL USED</th><th>CL AVAILABLE</th><th>ACTIONS</th></tr></thead>
       <tbody>@for (employee of employeeBalances(); track employee.employee_id) {@let pl = employee.balances.find(b => b.leave_type === 'PL'); @let cl = employee.balances.find(b => b.leave_type === 'CL');<tr><td><button type="button" class="employee-balance-link" (click)="selectEmployee(employee.employee_id)"><span>{{employee.employee_name}}</span><small>{{employee.employee_code}}</small></button></td><td>{{employee.department || '—'}}</td><td>{{pl?.entitlement ?? 0}}</td><td>{{pl?.consumed ?? 0}}</td><td class="balance-available">{{pl?.available ?? 0}}</td><td>{{cl?.entitlement ?? 0}}</td><td>{{cl?.consumed ?? 0}}</td><td class="balance-available">{{cl?.available ?? 0}}</td><td><button type="button" class="action-link" (click)="openAdjustment(employee)">Adjust</button></td></tr>} @empty {<tr><td colspan="9" class="balance-empty">No employee balances found.</td></tr>}</tbody></table></div>
     </app-data-table>
@@ -96,22 +92,6 @@
     </div>
   }
 
-  <section class="request-filters-section" aria-label="Filter leave requests"><h2>Filter leave requests</h2><div class="leave-request-filters">
-
-    <select aria-label="Leave type" [value]="leaveTypeFilter()" (change)="leaveTypeFilter.set($any($event.target).value)"><option value="">All leave types</option><option value="CL">CL</option><option value="PL">PL</option></select>
-    <label>From <input type="date" [value]="dateFromFilter()" (input)="dateFromFilter.set($any($event.target).value)"></label>
-    <label>To <input type="date" [value]="dateToFilter()" (input)="dateToFilter.set($any($event.target).value)"></label>
-  </div></section>
-
-  <section class="leave-activity-section policy-history-section" aria-label="Leave policy history">
-    <div class="policy-history-heading"><div><h2>Policy versions</h2><p>A read only history of saved leave policy versions.</p></div></div>
-    <div class="policy-version-list">
-      @for (policy of leaveService.policies(); track policy.id) {
-        <article class="policy-version-row"><div class="policy-version-main"><strong>FY {{policy.financial_year_start}} – {{policy.financial_year_end}}</strong><small>Effective {{policy.effective_date}}</small></div><span class="policy-version-badge">Version {{policy.version}}</span><span>{{policy.leave_types.join(', ')}}</span><span class="policy-status" [class.active]="policy.active">{{policy.active ? 'Active' : 'Inactive'}}</span></article>
-      } @empty {<p>No leave policy versions have been configured.</p>}
-    </div>
-  </section>
-
   <!-- 2. Schedule Filter Tabs Row -->
   <nav class="schedule-tabs-bar" aria-label="Leave schedule tabs">
     <button
@@ -156,7 +136,7 @@
     <app-data-table
       title="Leave Activity"
       [searchable]="true"
-      searchPlaceholder="Search users by name, role, email..."
+      searchPlaceholder="Search employee name..."
       [searchQuery]="searchQuery()"
       (searchQueryChange)="onSearchChange($event)"
       [showToolbar]="true"
@@ -175,12 +155,17 @@
           size="sm"
           (click)="toggleFilterMenu($event)"
         >
-          <app-icon name="filter-lines" [size]="14" color="#2563EB" />
-          <span>{{ statusFilter() === 'All' ? 'Filter' : statusFilter() }}</span>
+          <app-icon name="filter-lines" [size]="16" color="#2563EB" />
+          <span>{{ statusFilter() !== 'All' ? statusFilter() : leaveTypeFilter() || 'Filter' }}</span>
         </app-button>
 
         @if (showFilterMenu()) {
           <div class="filter-popover" (click)="$event.stopPropagation()" role="menu">
+            <div class="filter-date-range" aria-label="Filter by leave dates">
+              <label>From<input type="date" aria-label="From date" [value]="dateFromFilter()" (input)="setDateFromFilter($any($event.target).value)"></label>
+              <label>To<input type="date" aria-label="To date" [value]="dateToFilter()" (input)="setDateToFilter($any($event.target).value)"></label>
+            </div>
+            <div class="filter-popover-divider"></div>
             @for (opt of statusOptions; track opt) {
               <button
                 type="button"
@@ -192,6 +177,14 @@
                 @if (statusFilter() === opt) {
                   <app-icon name="check" [size]="13" color="#2563EB" />
                 }
+              </button>
+            }
+            <div class="filter-popover-divider"></div>
+            <span class="filter-popover-heading">Leave type</span>
+            @for (opt of leaveTypeOptions; track opt.value) {
+              <button type="button" class="filter-popover-item" [class.selected]="leaveTypeFilter() === opt.value" (click)="setLeaveTypeFilter(opt.value)">
+                <span>{{ opt.label }}</span>
+                @if (leaveTypeFilter() === opt.value) { <app-icon name="check" [size]="13" color="#2563EB" /> }
               </button>
             }
           </div>

@@ -26,6 +26,7 @@ export type FilterOption =
   | 'All Requests'
   | 'Employee Onboarding'
   | 'Leaves & Time-off'
+  | 'Attendance Corrections'
   | 'Authorized'
   | 'Rejected';
 
@@ -60,6 +61,7 @@ export class ApprovalHubComponent implements OnInit, OnDestroy {
     'Pending Only',
     'Employee Onboarding',
     'Leaves & Time-off',
+    'Attendance Corrections',
     'Authorized',
     'Rejected',
     'All Requests',
@@ -207,6 +209,8 @@ export class ApprovalHubComponent implements OnInit, OnDestroy {
       list = list.filter((item) => item.type === 'EMPLOYEE ONBOARDING');
     } else if (filter === 'Leaves & Time-off') {
       list = list.filter((item) => item.type === 'LEAVES & TIME-OFF');
+    } else if (filter === 'Attendance Corrections') {
+      list = list.filter((item) => item.type === 'ATTENDANCE CORRECTION');
     }
 
     // 2. Search Query (instant client-side filtering)
