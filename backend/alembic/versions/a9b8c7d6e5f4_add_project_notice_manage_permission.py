@@ -34,11 +34,24 @@ def upgrade() -> None:
         INSERT INTO public.role_permissions (id, role_id, permission_id)
         SELECT gen_random_uuid(), r.id, p.id
         FROM public.roles r
-        JOIN public.permissions p ON p.permission_code = 'notices.project.manage'
+        JOIN public.permissions p ON p.permission_code IN ('notices.project.manage', 'notices.view')
         WHERE r.is_deleted = false
           AND r.is_active = true
           AND upper(trim(r.role_code)) IN ('MANAGER', 'PROJECT_MANAGER', 'PROJECT MANAGER')
         ON CONFLICT (role_id, permission_id) DO NOTHING
+        """
+    )
+
+    op.execute(
+        """
+        INSERT INTO public.role_menus (id, role_id, menu_id)
+        SELECT gen_random_uuid(), r.id, m.id
+        FROM public.roles r
+        JOIN public.menus m ON lower(trim(m.menu_name)) = 'notice board'
+        WHERE r.is_deleted = false
+          AND r.is_active = true
+          AND upper(trim(r.role_code)) IN ('MANAGER', 'PROJECT_MANAGER', 'PROJECT MANAGER')
+        ON CONFLICT (role_id, menu_id) DO NOTHING
         """
     )
 
@@ -49,7 +62,9 @@ def upgrade() -> None:
             SELECT COALESCE(jsonb_agg(to_jsonb(permission_code) ORDER BY permission_code), '[]'::jsonb)
             FROM (
                 SELECT DISTINCT permission_code
-                FROM jsonb_array_elements_text(COALESCE(r.permissions, '[]'::jsonb)) AS current(permission_code)
+                FROM jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(r.permissions) = 'array' THEN r.permissions ELSE '[]'::jsonb END
+                ) AS current(permission_code)
                 UNION SELECT 'notices.project.manage'
             ) AS merged
         )
@@ -64,7 +79,9 @@ def downgrade() -> None:
     op.execute(
         """
         UPDATE public.roles
-        SET permissions = COALESCE(permissions, '[]'::jsonb) - 'notices.project.manage'
+        SET permissions = (
+            CASE WHEN jsonb_typeof(permissions) = 'array' THEN permissions ELSE '[]'::jsonb END
+        ) - 'notices.project.manage'
         """
     )
     op.execute(

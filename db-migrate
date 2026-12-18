@@ -128,7 +128,18 @@ print("Master-data seed summary:", inserted)
 
 
 def python_for(directory: Path) -> Path:
-    return directory / ".venv" / "Scripts" / "python.exe"
+    candidates = (
+        directory / ".venv" / "Scripts" / "python.exe",
+        directory / ".venv" / "bin" / "python",
+        directory / "venv" / "Scripts" / "python.exe",
+        directory / "venv" / "bin" / "python",
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    if sys.executable:
+        return Path(sys.executable)
+    raise RuntimeError(f"Missing service virtual environment in {directory}")
 
 
 def run(

@@ -122,6 +122,15 @@ def test_alembic_offline_upgrade_uses_environment_database_url(
     assert "employees.manage.global" in sql_output
     assert "ADD COLUMN IF NOT EXISTS cl_eligibility_months" in sql_output
     assert "ADD COLUMN IF NOT EXISTS sl_annual_entitlement" in sql_output
+    assert "CREATE TABLE notices" in sql_output
+    assert "CREATE TABLE notice_recipients" in sql_output
+    assert "CREATE TABLE notice_attachments" in sql_output
+    assert "CREATE TABLE notice_email_logs" in sql_output
+    assert "'notices.view'" in sql_output
+    assert "'notices.manage'" in sql_output
+    assert "'notices.project.manage'" in sql_output
+    assert "'Notice Board'" in sql_output
+    assert "jsonb_typeof(r.permissions) = 'array'" in sql_output
 
 
 def test_migration_discovery_finds_hrms_head_and_preserves_baseline() -> None:
@@ -146,6 +155,12 @@ def test_migration_discovery_finds_hrms_head_and_preserves_baseline() -> None:
     )
     assert '"a9b8c7d6e5f4"' in deployment_script
     assert "current_heads != set(heads)" in deployment_script
+    assert '".venv" / "bin" / "python"' in deployment_script
+    notice_rev = Path(scripts.get_revision("f7a8b9c0d1e2").module.__file__).read_text(encoding="utf-8")
+    assert "_missing_table" in notice_rev
+    assert "jsonb_typeof(r.permissions) = 'array'" in notice_rev
+    pm_rev = Path(scripts.get_revision("a9b8c7d6e5f4").module.__file__).read_text(encoding="utf-8")
+    assert "jsonb_typeof(r.permissions) = 'array'" in pm_rev
 
 
 def test_leave_policy_accrual_columns_repair_existing_rows_idempotently() -> None:

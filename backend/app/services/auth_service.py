@@ -249,6 +249,17 @@ def _user_payload(user: User, db: Session) -> dict:
                 "menu_name": leave_menu.menu_name,
                 "seq_no": leave_menu.seq_no,
             }
+    if any(
+        code in permission_codes
+        for code in ("notices.view", "notices.manage", "notices.project.manage")
+    ):
+        notice_menu = db.scalar(select(Menu).where(func.lower(Menu.menu_name) == "notice board"))
+        if notice_menu is not None:
+            menu_items[notice_menu.menu_name] = {
+                "id": str(notice_menu.id),
+                "menu_name": notice_menu.menu_name,
+                "seq_no": notice_menu.seq_no,
+            }
     return {
         "user": {
             "id": str(user.id),
