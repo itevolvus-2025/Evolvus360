@@ -46,6 +46,12 @@ from app.models.leave import (
     LeaveRequestRecord,
     LeaveTransaction,
 )
+from app.models.notice import (
+    Notice,
+    NoticeAttachment,
+    NoticeEmailLog,
+    NoticeRecipient,
+)
 
 __all__ = [
     "AttendanceCorrectionRequest",
@@ -56,6 +62,10 @@ __all__ = [
     "WorkSessionOtp",
     "EmployeeApprovalDecision",
     "EmailDispatchOutbox",
+    "Notice",
+    "NoticeAttachment",
+    "NoticeEmailLog",
+    "NoticeRecipient",
     "User",
     "UserType",
     "Role",

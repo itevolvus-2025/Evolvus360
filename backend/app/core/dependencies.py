@@ -204,6 +204,24 @@ def require_permissions(*codes: str) -> Callable:
     return require_permission_codes(*codes)
 
 
+def require_any_permission_codes(*codes: str) -> Callable:
+    """Require at least one stable permission code granted through normalized RBAC."""
+
+    required = {code.strip().lower() for code in codes if code.strip()}
+
+    def dependency(
+        user: Annotated[User, Depends(get_current_user)],
+        db: Annotated[Session, Depends(get_db)],
+    ) -> User:
+        if has_super_admin_role(db, user.id):
+            return user
+        if not required.intersection(effective_permission_codes(db, user.id)):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient permission")
+        return user
+
+    return dependency
+
+
 def require_super_admin_permission(*codes: str) -> Callable:
     """Require both Super Admin role membership and explicit permission grants."""
 

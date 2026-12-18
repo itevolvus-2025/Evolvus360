@@ -79,7 +79,6 @@ export class ApprovalHubComponent implements OnInit, OnDestroy {
   readonly selectedFilter = signal<FilterOption>('Pending Only');
   readonly isFilterOpen = signal(false);
   private searchDebounceTimer: any = null;
-  private approvalRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
   // Rejection Reason Modal
   readonly isRejectModalOpen = signal(false);
@@ -148,7 +147,6 @@ export class ApprovalHubComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.approvalService.loadApprovals(this.selectedFilter(), this.searchQuery());
-    this.approvalRefreshTimer = setInterval(() => this.approvalService.refreshApprovals(), 15000);
     this.route.paramMap.subscribe((params) => {
       const idParam = params.get('id');
       if (idParam) {
@@ -163,7 +161,6 @@ export class ApprovalHubComponent implements OnInit, OnDestroy {
     if (this.searchDebounceTimer) {
       clearTimeout(this.searchDebounceTimer);
     }
-    if (this.approvalRefreshTimer) clearInterval(this.approvalRefreshTimer);
   }
 
   onRequestsScroll(event: Event): void {

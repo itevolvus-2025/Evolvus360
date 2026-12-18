@@ -14,7 +14,6 @@ import { DataTableComponent } from '../../../../shared/ui/data-table';
 import { NotificationService } from '../../../../core/services/notification.service';
 import { LeaveCalendarHoliday, LeaveEmployeeBalanceDto, LeaveService } from '../../data-access/leave.service';
 import { AuthService } from '../../../../core/services/auth.service';
-import { PaginationComponent } from '../../../../shared/components/pagination/pagination.component';
 
 export type LeaveScheduleTab = 'All' | 'Full Day' | 'Half Day' | 'Work From Home';
 export type LeaveMgmtStatus = 'Approved' | 'Pending' | 'Rejected';
@@ -68,7 +67,7 @@ const WEEKDAYS = ['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY',
 @Component({
   selector: 'app-leave',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, ButtonComponent, DataTableComponent, PaginationComponent],
+  imports: [CommonModule, FormsModule, IconComponent, ButtonComponent, DataTableComponent],
   templateUrl: './leave.component.html',
   styleUrl: './leave.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -165,7 +164,7 @@ export class LeaveComponent {
         this.notification.show('Leave balance updated.', 'success');
         this.adjustmentAmount.set(null);
         this.adjustmentReason.set('');
-        this.leaveService.loadEmployeeBalances(this.employeeSearch(), '', this.balancePage());
+        this.leaveService.loadEmployeeBalances(this.employeeSearch(), '', this.balancePage(), this.balancePageSize());
       });
     } catch (error) {
       this.adjustmentSaving.set(false);

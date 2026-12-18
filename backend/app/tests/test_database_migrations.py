@@ -131,8 +131,10 @@ def test_migration_discovery_finds_hrms_head_and_preserves_baseline() -> None:
     revision = scripts.get_revision(scripts.get_heads()[0])
     assert revision is not None
     assert revision.revision == scripts.get_heads()[0]
-    assert revision.revision == "d3e4f5a6b7c8"
-    assert revision.down_revision == "c2d3e4f5a6b7"
+    assert revision.revision == "a9b8c7d6e5f4"
+    assert revision.down_revision == "f7a8b9c0d1e2"
+    assert scripts.get_revision("f7a8b9c0d1e2").down_revision == "d3e4f5a6b7c8"
+    assert scripts.get_revision("d3e4f5a6b7c8").down_revision == "c2d3e4f5a6b7"
     assert scripts.get_revision("7b3f04ce89a1").down_revision == "5d24a1e09c13"
     assert scripts.get_revision("5d24a1e09c13").down_revision == "9a6c2f81d4b0"
     assert scripts.get_revision("9a6c2f81d4b0").down_revision == "fbc93a10e662"
@@ -142,7 +144,7 @@ def test_migration_discovery_finds_hrms_head_and_preserves_baseline() -> None:
     deployment_script = (BACKEND_DIR.parent / "db-migrate").read_text(
         encoding="utf-8"
     )
-    assert '"d3e4f5a6b7c8"' in deployment_script
+    assert '"a9b8c7d6e5f4"' in deployment_script
     assert "current_heads != set(heads)" in deployment_script
 
 

@@ -1,0 +1,357 @@
+<div class="notice-form-page">
+  @if (loadingDraft()) {
+    <section class="panel p-5 text-center text-muted">
+      <div class="spinner-border text-primary spinner-border-sm me-2" role="status"></div>
+      Loading notice draft...
+    </section>
+  } @else {
+    @if (!isEditMode()) {
+      <section class="panel batch-bar">
+        <div>
+          <div class="batch-title">
+            Composing {{ entries().length }} Notice{{ entries().length === 1 ? '' : 's' }}
+          </div>
+          <div class="batch-sub">
+            Add multiple notices at once to save all as drafts or publish together in one batch.
+          </div>
+        </div>
+
+        <div class="batch-actions">
+          @if (entries().length > 1) {
+            <button
+              type="button"
+              class="btn btn-sm btn-light"
+              [disabled]="saving()"
+              (click)="applyFirstRecipientsToAll()"
+            >
+              <i class="fa-solid fa-users-rectangle me-1"></i>Apply #1 Recipients to All
+            </button>
+          }
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-primary"
+            [disabled]="saving() || entries().length >= maxBatchNotices"
+            (click)="addNoticeEntry()"
+          >
+            <i class="fa-solid fa-plus me-1"></i>Add Another Notice
+          </button>
+        </div>
+      </section>
+    }
+
+    <form class="form-layout" (ngSubmit)="saveAsDraft()">
+      @for (entry of entries(); track entry.localId; let idx = $index) {
+        <article class="notice-entry-card">
+          @if (!isEditMode() && entries().length > 1) {
+            <div class="entry-card-bar">
+              <div class="entry-badge-title">
+                <span class="entry-index-pill">Notice #{{ idx + 1 }}</span>
+                <span class="entry-preview-title">
+                  {{ entry.title.trim() || 'Untitled Notice' }}
+                </span>
+              </div>
+              <div class="entry-card-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-light"
+                  [disabled]="saving() || entries().length >= maxBatchNotices"
+                  (click)="duplicateNoticeEntry(entry.localId)"
+                >
+                  <i class="fa-regular fa-copy me-1"></i>Duplicate
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-danger"
+                  [disabled]="saving()"
+                  (click)="removeNoticeEntry(entry.localId)"
+                >
+                  <i class="fa-regular fa-trash-can me-1"></i>Remove
+                </button>
+              </div>
+            </div>
+          }
+
+          <!-- Notice Title & Message -->
+          <section class="panel form-section">
+            <div class="section-header">
+              <h2>Notice Details</h2>
+              <p>Provide a clear subject line and formatted notice body.</p>
+            </div>
+
+            <div class="field-group">
+              <div class="label-row">
+                <label class="form-label mb-0" [for]="'notice-title-' + idx">
+                  Notice Title <span class="text-danger">*</span>
+                </label>
+                <span class="char-counter">{{ entry.title.length }} / {{ maxTitleLength }}</span>
+              </div>
+              <input
+                [id]="'notice-title-' + idx"
+                [name]="'title-' + entry.localId"
+                type="text"
+                class="form-control"
+                [maxlength]="maxTitleLength"
+                placeholder="e.g., Q4 Company Townhall & Holiday Schedule"
+                [ngModel]="entry.title"
+                (ngModelChange)="updateTitle(entry.localId, $event)"
+                [class.is-invalid]="submitted() && getTitleError(entry) !== null"
+              />
+              @if (submitted() && getTitleError(entry); as err) {
+                <div class="invalid-feedback d-block">{{ err }}</div>
+              }
+            </div>
+
+            <div class="field-group">
+              <label class="form-label">
+                Notice Message <span class="text-danger">*</span>
+              </label>
+              <app-rich-text-editor
+                [value]="entry.message"
+                [invalid]="submitted() && getMessageError(entry) !== null"
+                (valueChange)="updateMessage(entry.localId, $event)"
+              />
+              @if (submitted() && getMessageError(entry); as err) {
+                <div class="invalid-feedback d-block">{{ err }}</div>
+              }
+            </div>
+          </section>
+
+          <!-- Recipients -->
+          <section class="panel form-section">
+            <div class="section-header">
+              <h2>Target Recipients <span class="text-danger">*</span></h2>
+              <p>
+                @if (isGlobalManager()) {
+                  Select all active users or combine specific users, projects, departments, user types, and application roles. Duplicates and inactive users are automatically excluded.
+                } @else {
+                  Select your assigned projects or individual project members. Duplicates and inactive users are automatically excluded.
+                }
+              </p>
+            </div>
+
+            <app-recipient-selector
+              [value]="entry.recipients"
+              (valueChange)="updateRecipients(entry.localId, $event)"
+              (resolvedCountChange)="updateRecipientCount(entry.localId, $event)"
+            />
+            @if (submitted() && getRecipientError(entry); as err) {
+              <div class="invalid-feedback d-block">{{ err }}</div>
+            }
+          </section>
+
+          <!-- Attachments -->
+          <section class="panel form-section">
+            <div class="section-header">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                  <h2>Attachments</h2>
+                  <p>
+                    Optional. Up to {{ maxAttachments }} files, maximum 10 MB each (PNG, JPG, JPEG, DOC, DOCX, XLS, XLSX, PPT, PPTX, PDF, TXT, CSV).
+                  </p>
+                </div>
+                <span class="badge bg-light text-dark border">
+                  {{ totalAttachmentsFor(entry) }} / {{ maxAttachments }} files
+                </span>
+              </div>
+            </div>
+
+            <div
+              class="dropzone"
+              [class.dropzone--active]="entry.isDragOver"
+              (dragover)="onDragOver(entry.localId, $event)"
+              (dragleave)="onDragLeave(entry.localId, $event)"
+              (drop)="onDrop(entry.localId, $event)"
+            >
+              <i class="fa-solid fa-cloud-arrow-up dropzone-icon"></i>
+              <div class="dropzone-title">Drag &amp; drop files here</div>
+              <div class="dropzone-sub">or browse files from your device</div>
+              <label class="btn btn-sm btn-light mt-2" style="cursor: pointer;">
+                Browse Files
+                <input
+                  type="file"
+                  class="d-none"
+                  multiple
+                  [accept]="acceptExtensions"
+                  (change)="onFileInputChange(entry.localId, $event)"
+                />
+              </label>
+            </div>
+
+            @if (entry.existingAttachments.length > 0 || entry.queuedFiles.length > 0) {
+              <div class="attachment-list">
+                @for (att of entry.existingAttachments; track att.id) {
+                  <div class="attachment-item">
+                    <div class="attachment-info">
+                      <i class="fa-solid fa-paperclip text-primary"></i>
+                      <div>
+                        <div class="attachment-name">{{ att.original_file_name }}</div>
+                        <div class="attachment-meta">
+                          {{ att.file_extension.toUpperCase() }} • {{ formatSize(att.file_size) }} • Uploaded
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-danger"
+                      (click)="removeExistingAttachment(entry.localId, att)"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                }
+
+                @for (file of entry.queuedFiles; track file.name + '-' + $index; let fIdx = $index) {
+                  <div class="attachment-item">
+                    <div class="attachment-info">
+                      <i class="fa-regular fa-file text-primary"></i>
+                      <div>
+                        <div class="attachment-name">{{ file.name }}</div>
+                        <div class="attachment-meta">
+                          {{ getFileExtension(file.name).toUpperCase() }} • {{ formatSize(file.size) }} • Ready to upload
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-danger"
+                      (click)="removeQueuedFile(entry.localId, fIdx)"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          </section>
+
+          <!-- Delivery Preferences -->
+          <section class="panel form-section">
+            <div class="section-header">
+              <h2>Delivery Preferences</h2>
+              <p>In-application notifications are always delivered to recipients on publish.</p>
+            </div>
+
+            <label class="email-toggle-card">
+              <div>
+                <div class="fw-semibold">Send Email Notification</div>
+                <div class="text-muted small">
+                  Queue individual branded emails via Evolvus Email Service using template NOTICE_BOARD_PUBLISHED.
+                </div>
+              </div>
+              <div class="form-check form-switch m-0">
+                <input
+                  class="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  [name]="'sendEmail-' + entry.localId"
+                  [ngModel]="entry.sendEmail"
+                  (ngModelChange)="updateSendEmail(entry.localId, $event)"
+                  style="width: 44px; height: 22px; cursor: pointer;"
+                />
+              </div>
+            </label>
+          </section>
+        </article>
+      }
+
+      <!-- Form Footer Actions -->
+      <footer class="form-footer">
+        <button type="button" class="btn btn-light" [disabled]="saving()" (click)="cancel()">
+          Cancel
+        </button>
+
+        <div class="d-flex gap-2 flex-wrap">
+          @if (!isEditMode() && entries().length < maxBatchNotices) {
+            <button
+              type="button"
+              class="btn btn-outline-primary"
+              [disabled]="saving()"
+              (click)="addNoticeEntry()"
+            >
+              <i class="fa-solid fa-plus me-1"></i>Add Another Notice
+            </button>
+          }
+          <button type="submit" class="btn btn-light" [disabled]="saving()">
+            @if (saving()) {
+              Saving...
+            } @else if (entries().length > 1) {
+              Save All ({{ entries().length }}) as Drafts
+            } @else {
+              Save as Draft
+            }
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="saving()"
+            (click)="openPublishDialog()"
+          >
+            @if (entries().length > 1) {
+              Publish All ({{ entries().length }}) Notices
+            } @else {
+              Publish Notice
+            }
+          </button>
+        </div>
+      </footer>
+    </form>
+  }
+</div>
+
+<!-- Publish Confirmation Dialog -->
+<app-modal
+  [open]="showPublishConfirm()"
+  [title]="entries().length > 1 ? 'Confirm Publish Multiple Notices' : 'Confirm Publish Notice'"
+  (closed)="closePublishDialog()"
+>
+  <div class="confirm-stack">
+    <p class="text-muted mb-2">
+      Review the notice summary below before publishing. Published notices become visible immediately to selected recipients and cannot be edited afterward.
+    </p>
+
+    <div class="confirm-list">
+      @for (entry of entries(); track entry.localId; let idx = $index) {
+        <div class="confirm-box">
+          @if (entries().length > 1) {
+            <div class="fw-semibold text-primary small">Notice #{{ idx + 1 }}</div>
+          }
+          <div class="confirm-row">
+            <span class="text-muted">Notice Title</span>
+            <span class="fw-semibold text-end">{{ entry.title.trim() }}</span>
+          </div>
+          <div class="confirm-row">
+            <span class="text-muted">Recipients</span>
+            <span class="fw-semibold">{{ entry.recipientCount }} active user(s)</span>
+          </div>
+          <div class="confirm-row">
+            <span class="text-muted">Attachments</span>
+            <span class="fw-semibold">{{ totalAttachmentsFor(entry) }} file(s)</span>
+          </div>
+          <div class="confirm-row">
+            <span class="text-muted">Email Notification</span>
+            <span class="fw-semibold">{{ entry.sendEmail ? 'Enabled' : 'Disabled (In-app only)' }}</span>
+          </div>
+        </div>
+      }
+    </div>
+
+    <div class="form-actions mt-3">
+      <button
+        type="button"
+        class="btn btn-light"
+        [disabled]="saving()"
+        (click)="closePublishDialog()"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="saving()"
+        (click)="confirmPublish()"
+      >
+        {{ saving() ? 'Publishing...' : entries().length > 1 ? 'Confirm & Publish All' : 'Confirm & Publish' }}
+      </button>
+    </div>
+  </div>
+</app-modal>

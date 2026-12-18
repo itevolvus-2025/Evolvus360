@@ -166,10 +166,7 @@ export class LeaveRequestComponent {
     return list.filter((item) => item.status === expectedStatus);
   });
 
-  readonly paginatedRequests = computed(() => {
-    const start = (this.currentPage() - 1) * this.pageSize();
-    return this.filteredRequests().slice(start, start + this.pageSize());
-  });
+  readonly paginatedRequests = computed(() => this.filteredRequests());
 
   // View Details Modal state
   readonly selectedRequest = signal<LeaveApplicationRecord | null>(null);

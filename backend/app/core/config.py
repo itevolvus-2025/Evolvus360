@@ -47,6 +47,14 @@ class Settings(BaseSettings):
     max_onboarding_file_size_bytes: int = Field(
         default=5 * 1024 * 1024, gt=0, le=5 * 1024 * 1024
     )
+    max_notice_file_size_bytes: int = Field(
+        default=10 * 1024 * 1024, gt=0, le=25 * 1024 * 1024
+    )
+    max_notice_attachments: int = Field(default=5, ge=1, le=20)
+    notice_email_max_retries: int = Field(default=5, ge=1, le=20)
+    notice_email_dispatch_poll_seconds: int = Field(default=15, ge=5, le=300)
+    notice_email_worker_enabled: bool = True
+    frontend_notice_base_url: str = "http://localhost:4200/notice-board"
     private_upload_dir: str = "private_uploads"
     pii_encryption_key: SecretStr | None = None
     database_url: str | None = None

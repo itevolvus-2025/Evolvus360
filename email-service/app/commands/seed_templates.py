@@ -312,6 +312,28 @@ LEAVE_REQUEST_REJECTED_HTML = _layout(
     + _note("This is an automated update about your leave request."),
 )
 
+NOTICE_BOARD_PUBLISHED_HTML = _layout(
+    "New Notice – $notice_title",
+    _h1("$notice_title")
+    + _p("Dear $recipient_name,")
+    + _p("A new notice has been published on Evolvus 360.")
+    + '<div style="margin:14px 0 18px;padding:16px 18px;background:#F8FAFC;'
+    'border:1px solid ' + BORDER + ';border-radius:8px;font-size:14px;'
+    'line-height:22px;color:#334155;white-space:pre-line;">$notice_message</div>'
+    + _note(
+        "<strong>Published By:</strong> $published_by<br>"
+        "<strong>Published On:</strong> $published_at<br>"
+        "<strong>Attachments:</strong> $attachment_list"
+    )
+    + _p(
+        "Please log in to Evolvus 360 to view the complete notice and its "
+        "attachments."
+    )
+    + _button("View Notice", "$notice_url")
+    + _fallback_link("$notice_url")
+    + _p("Regards,<br><strong>$company_name</strong>"),
+)
+
 DEFAULT_TEMPLATES = (
     {
         "template_key": "LEAVE_REQUEST_MANAGER",
@@ -494,7 +516,59 @@ DEFAULT_TEMPLATES = (
         "required_variables": ["subject_line", "message_text"],
         "allow_custom_subject": True,
     },
+    {
+        "template_key": "NOTICE_BOARD_PUBLISHED",
+        "name": "Notice board published",
+        "subject": "New Notice – $notice_title",
+        "body_text": (
+            "Dear $recipient_name,\n\n"
+            "A new notice has been published on Evolvus 360.\n\n"
+            "Notice Title: $notice_title\n\n"
+            "$notice_message\n\n"
+            "Published By: $published_by\n"
+            "Published On: $published_at\n"
+            "Attachments: $attachment_list\n\n"
+            "Please log in to Evolvus 360 to view the complete notice and its attachments.\n\n"
+            "View Notice: $notice_url\n\n"
+            "Regards,\n$company_name"
+        ),
+        "body_html": NOTICE_BOARD_PUBLISHED_HTML,
+        "description": "Notification sent when an HR or Admin notice is published.",
+        "required_variables": [
+            "recipient_name",
+            "notice_title",
+            "notice_message",
+            "published_by",
+            "published_at",
+            "company_name",
+            "notice_url",
+            "attachment_list",
+        ],
+        "allow_custom_subject": True,
+    },
 )
+
+
+def seed_missing_defaults() -> int:
+    """Insert any missing built-in email templates without overwriting customized ones."""
+    from sqlalchemy import inspect
+
+    with get_session_factory()() as db:
+        if not inspect(db.connection()).has_table("email_templates"):
+            return 0
+        existing_keys = set(db.scalars(select(EmailTemplate.template_key)).all())
+        inserted = 0
+        try:
+            for data in DEFAULT_TEMPLATES:
+                if data["template_key"] not in existing_keys:
+                    db.add(EmailTemplate(**data))
+                    inserted += 1
+            if inserted:
+                db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+    return inserted
 
 
 def main() -> int:

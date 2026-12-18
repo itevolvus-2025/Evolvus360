@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SERVICES = (
-    ("HRMS", ROOT / "backend", "alembic_version", "d3e4f5a6b7c8"),
+    ("HRMS", ROOT / "backend", "alembic_version", "a9b8c7d6e5f4"),
     ("Email Service", ROOT / "email-service", "email_service_alembic_version", None),
 )
 

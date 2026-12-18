@@ -1,8 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  OnDestroy,
   OnInit,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -21,6 +23,7 @@ import { LogoutModalComponent } from '../../shared/components/logout-modal/logou
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { ButtonComponent } from '../../shared/ui/button/button.component';
 import { SessionManagementService } from '../../features/session-management/data-access/session-management.service';
+import { NoticeBoardService } from '../../features/notice-board/data-access/notice-board.service';
 
 export type SubpageActionType =
   | 'none'
@@ -33,12 +36,16 @@ export type SubpageActionType =
   | 'approval-review'
   | 'leave-apply'
   | 'leave-apply-form'
+  | 'leave-policy'
   | 'employee-attendance-upload'
   | 'my-attendance-correction'
   | 'timesheet-approval'
   | 'project-create'
   | 'project-add'
-  | 'project-edit';
+  | 'project-edit'
+  | 'notice-manage'
+  | 'notice-manage-detail'
+  | 'notice-employee';
 
 interface WorkspaceNavItem {
   label: string;
@@ -75,10 +82,11 @@ interface PageState {
   styleUrl: './main-layout.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class MainLayoutComponent implements OnInit {
+export class MainLayoutComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
   readonly sessionService = inject(SessionManagementService);
+  readonly noticeBoardService = inject(NoticeBoardService);
   private readonly router = inject(Router);
 
   /** Whether the sidebar is collapsed */
@@ -127,6 +135,7 @@ export class MainLayoutComponent implements OnInit {
     { label: 'Employee Timesheet', path: '/timesheets', icon: 'clock', permission: ['employees.view', 'projects.view', 'timesheets.view'] },
     { label: 'Session Management', path: '/session-management', icon: 'session', permission: ['employees.self.view', 'sessions.self.view', 'employees.view'] },
     { label: 'Reports', path: '/reports', icon: 'chart-bars', permission: ['reports.view'] },
+    { label: 'Notice Board', path: '/notice-board', icon: 'notice-board', permission: ['notices.manage', 'notices.project.manage', 'notices.view'] },
   ];
 
   /** Sidebar entries are taken from role-assigned menus; permissions gate routes and API operations. */
@@ -144,6 +153,11 @@ export class MainLayoutComponent implements OnInit {
       const leaveRoute = this.allNavItems.find((item) => item.path === '/leave');
       if (leaveRoute) assignedItems.push(leaveRoute);
     }
+    const hasNoticeBoard = assignedItems.some((item) => item.path === '/notice-board');
+    if (!hasNoticeBoard && this.auth.hasAnyPermission(['notices.manage', 'notices.project.manage', 'notices.view'])) {
+      const noticeRoute = this.allNavItems.find((item) => item.path === '/notice-board');
+      if (noticeRoute) assignedItems.push(noticeRoute);
+    }
     return assignedItems;
   });
 
@@ -156,6 +170,14 @@ export class MainLayoutComponent implements OnInit {
         this.currentUrl.set((event as NavigationEnd).urlAfterRedirects);
         this.redirectIfNoAccess();
       });
+
+    effect(() => {
+      if (this.auth.user()) {
+        this.noticeBoardService.startNotificationPolling(45000);
+      } else {
+        this.noticeBoardService.resetNotifications();
+      }
+    });
   }
 
   ngOnInit(): void {
@@ -163,6 +185,10 @@ export class MainLayoutComponent implements OnInit {
     if (this.auth.isAuthenticated()) {
       this.sessionService.loadState();
     }
+  }
+
+  ngOnDestroy(): void {
+    this.noticeBoardService.stopNotificationPolling();
   }
 
   private redirectIfNoAccess(): void {
@@ -358,7 +384,8 @@ export class MainLayoutComponent implements OnInit {
         isSubpage: false,
         title: 'Leave Management',
         subtitle: 'View, track, and manage employee leave requests in one place.',
-        actionType: 'none',
+        actionType: 'leave-policy',
+        actionLabel: 'Manage Leave Policy',
       };
     }
 
@@ -473,6 +500,70 @@ export class MainLayoutComponent implements OnInit {
       };
     }
 
+    // Notice Board
+    if (url.startsWith('/notice-board')) {
+      if (url === '/notice-board/create') {
+        return {
+          isSubpage: true,
+          parentLabel: 'Notice Board Management',
+          parentPath: '/notice-board',
+          currentLabel: 'Create Notice',
+          subtitle: 'Compose and publish organizational announcements.',
+          actionType: 'none',
+        };
+      }
+      if (url.startsWith('/notice-board/edit/')) {
+        return {
+          isSubpage: true,
+          parentLabel: 'Notice Board Management',
+          parentPath: '/notice-board',
+          currentLabel: 'Edit Draft Notice',
+          subtitle: 'Update draft details and attachments prior to publishing.',
+          actionType: 'none',
+        };
+      }
+      if (url.startsWith('/notice-board/manage/')) {
+        return {
+          isSubpage: true,
+          parentLabel: 'Notice Board Management',
+          parentPath: '/notice-board',
+          currentLabel: 'Notice Delivery Report',
+          subtitle: 'Review notice details, read receipts, and email delivery status.',
+          actionType: 'notice-manage-detail',
+        };
+      }
+      if (url.startsWith('/notice-board/view/')) {
+        return {
+          isSubpage: true,
+          parentLabel: 'Notice Board',
+          parentPath: '/notice-board/my',
+          currentLabel: 'View Notice',
+          subtitle: 'Read full notice content and download attachments.',
+          actionType: 'none',
+        };
+      }
+      if (url === '/notice-board/my') {
+        return {
+          isSubpage: false,
+          title: 'Notice Board',
+          subtitle: 'Official company notices and announcements.',
+          actionType: 'notice-employee',
+        };
+      }
+      const canManageNotices = this.noticeBoardService.canManageNotices();
+      const canManageGlobal = this.noticeBoardService.isGlobalNoticeManager();
+      return {
+        isSubpage: false,
+        title: canManageNotices ? 'Notice Board Management' : 'Notice Board',
+        subtitle: canManageNotices
+          ? canManageGlobal
+            ? 'Create, publish, monitor email deliveries, and deactivate organizational notices.'
+            : 'Create, publish, monitor email deliveries, and deactivate notices for your managed project members.'
+          : 'Official company notices and announcements.',
+        actionType: canManageNotices ? 'notice-manage' : 'notice-employee',
+      };
+    }
+
     // Default Fallback
     return {
       isSubpage: false,
@@ -543,6 +634,31 @@ export class MainLayoutComponent implements OnInit {
     }
     const status = typeof comp.status === 'function' ? comp.status() : comp.status;
     return status === 'Inactive' || status === 'Deactive';
+  });
+
+  readonly canManageLeavePolicy = computed(() => {
+    const comp = this.activeChildComponent();
+    return (
+      this.auth.hasPermission('leave.admin.view') &&
+      !(typeof comp?.isProjectManager === 'function' && comp.isProjectManager())
+    );
+  });
+
+  readonly noticeDetailStatus = computed<string | null>(() => {
+    const comp = this.activeChildComponent();
+    return typeof comp?.notice === 'function' ? comp.notice()?.status ?? null : null;
+  });
+
+  readonly noticeDetailFailedEmailCount = computed<number>(() => {
+    const comp = this.activeChildComponent();
+    return typeof comp?.notice === 'function'
+      ? comp.notice()?.metrics?.email_failed_count ?? 0
+      : 0;
+  });
+
+  readonly noticeDetailRetryingAll = computed<boolean>(() => {
+    const comp = this.activeChildComponent();
+    return typeof comp?.retryingAll === 'function' ? Boolean(comp.retryingAll()) : false;
   });
 
   toggleSidebar(): void {
@@ -624,6 +740,41 @@ export class MainLayoutComponent implements OnInit {
     const comp = this.activeChildComponent();
     if (comp && typeof comp.submitRequest === 'function') {
       comp.submitRequest();
+    }
+  }
+
+  triggerLeavePolicy(): void {
+    const comp = this.activeChildComponent();
+    if (comp && typeof comp.openPolicyForm === 'function') {
+      comp.openPolicyForm();
+    }
+  }
+
+  triggerNoticeDeactivate(): void {
+    const comp = this.activeChildComponent();
+    if (comp && typeof comp.openDeactivate === 'function') {
+      comp.openDeactivate();
+    }
+  }
+
+  triggerNoticeEditDraft(): void {
+    const comp = this.activeChildComponent();
+    if (comp && typeof comp.editDraft === 'function') {
+      comp.editDraft();
+    }
+  }
+
+  triggerNoticePublish(): void {
+    const comp = this.activeChildComponent();
+    if (comp && typeof comp.openPublishModal === 'function') {
+      comp.openPublishModal();
+    }
+  }
+
+  triggerNoticeRetryFailed(): void {
+    const comp = this.activeChildComponent();
+    if (comp && typeof comp.retryAllFailed === 'function') {
+      comp.retryAllFailed();
     }
   }
 

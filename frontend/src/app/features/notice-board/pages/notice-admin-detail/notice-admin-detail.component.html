@@ -1,0 +1,339 @@
+<div class="admin-detail-page">
+  @if (loading() && !notice()) {
+    <section class="panel p-5 text-center text-muted">
+      <div class="spinner-border text-primary spinner-border-sm me-2"></div>
+      Loading notice details...
+    </section>
+  } @else if (notice(); as n) {
+    <!-- Notice Summary Strip (actions live in top navbar) -->
+    <section class="panel notice-bar">
+      <div class="title-row">
+        <h2 class="notice-heading">{{ n.title }}</h2>
+        <span
+          class="status-pill"
+          [class.is-draft]="n.status === 'DRAFT'"
+          [class.is-inactive]="n.status === 'INACTIVE'"
+        >
+          <span class="status-dot"></span>
+          <span>{{ n.status === 'ACTIVE' ? 'Active' : n.status === 'DRAFT' ? 'Draft' : 'Inactive' }}</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- Delivery Metrics -->
+    <section class="metrics-grid" aria-label="Notice delivery metrics">
+      <article class="metric-card">
+        <div class="metric-label">Total Recipients</div>
+        <div class="metric-value">{{ n.metrics.total_recipients }}</div>
+      </article>
+      <article class="metric-card">
+        <div class="metric-label">Read Count</div>
+        <div class="metric-value text-success">{{ n.metrics.read_count }}</div>
+      </article>
+      <article class="metric-card">
+        <div class="metric-label">Unread Count</div>
+        <div class="metric-value">{{ n.metrics.unread_count }}</div>
+      </article>
+      <article class="metric-card">
+        <div class="metric-label">Email Sent</div>
+        <div class="metric-value text-primary">{{ n.metrics.email_sent_count }}</div>
+      </article>
+      <article class="metric-card">
+        <div class="metric-label">Email Pending</div>
+        <div class="metric-value">{{ n.metrics.email_pending_count }}</div>
+      </article>
+      <article class="metric-card">
+        <div class="metric-label">Email Failed</div>
+        <div class="metric-value" [class.text-danger]="n.metrics.email_failed_count > 0">
+          {{ n.metrics.email_failed_count }}
+        </div>
+      </article>
+    </section>
+
+    <!-- Deactivation Audit Banner -->
+    @if (n.status === 'INACTIVE') {
+      <section class="deactivated-banner">
+        <div class="fw-semibold">
+          <i class="fa-solid fa-circle-info me-2"></i>Notice Deactivated
+        </div>
+        <div class="small mt-1">
+          Deactivated by <strong>{{ n.deactivated_by_name || 'Administrator' }}</strong>
+          @if (n.deactivated_at) {
+            on {{ n.deactivated_at | date: 'dd MMM yyyy, hh:mm a' }}
+          }
+          @if (n.deactivation_reason) {
+            — Reason: {{ n.deactivation_reason }}
+          }
+        </div>
+      </section>
+    }
+
+    <!-- Complete Notice Info + Message + Attachments -->
+    <section class="detail-grid">
+      <article class="panel detail-card">
+        <h3 class="card-heading">Notice Content</h3>
+        <div class="notice-body" [innerHTML]="safeMessageHtml()"></div>
+
+        @if (n.attachments.length > 0) {
+          <div class="attachments-block">
+            <h4 class="sub-heading">Attachments ({{ n.attachments.length }})</h4>
+            <div class="attachment-list">
+              @for (att of n.attachments; track att.id) {
+                <div class="attachment-row">
+                  <div class="d-flex align-items-center gap-2 min-w-0">
+                    <i class="fa-solid fa-paperclip text-primary"></i>
+                    <div>
+                      <div class="fw-medium text-break">{{ att.original_file_name }}</div>
+                      <div class="small text-muted">
+                        {{ att.file_extension.toUpperCase() }} • {{ formatSize(att.file_size) }}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="d-flex gap-2">
+                    @if (att.is_previewable) {
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-light"
+                        (click)="openPreview(att)"
+                      >
+                        Preview
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-light"
+                      (click)="downloadAttachment(att)"
+                    >
+                      Download
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </article>
+
+      <aside class="panel meta-card">
+        <h3 class="card-heading">Publication &amp; Criteria</h3>
+        <dl class="meta-list">
+          <div>
+            <dt>Published By</dt>
+            <dd>{{ n.published_by_name || 'Not published yet' }}</dd>
+          </div>
+          <div>
+            <dt>Created Date</dt>
+            <dd>{{ n.created_at | date: 'dd MMM yyyy, hh:mm a' }}</dd>
+          </div>
+          <div>
+            <dt>Published Date</dt>
+            <dd>
+              @if (n.published_at) {
+                {{ n.published_at | date: 'dd MMM yyyy, hh:mm a' }}
+              } @else {
+                —
+              }
+            </dd>
+          </div>
+          <div>
+            <dt>Email Notification</dt>
+            <dd>{{ n.send_email ? 'Enabled' : 'Disabled' }}</dd>
+          </div>
+          <div>
+            <dt>Recipient Criteria</dt>
+            <dd>
+              <div>{{ n.recipient_criteria.label }}</div>
+              @if (n.recipient_criteria.departments?.length) {
+                <div class="criteria-tags">
+                  Departments: {{ n.recipient_criteria.departments!.join(', ') }}
+                </div>
+              }
+              @if (n.recipient_criteria.user_types?.length) {
+                <div class="criteria-tags">
+                  User Types: {{ n.recipient_criteria.user_types!.join(', ') }}
+                </div>
+              }
+              @if (n.recipient_criteria.roles?.length) {
+                <div class="criteria-tags">
+                  Roles: {{ n.recipient_criteria.roles!.join(', ') }}
+                </div>
+              }
+              @if (n.recipient_criteria.users?.length) {
+                <div class="criteria-tags">
+                  Users: {{ n.recipient_criteria.users!.join(', ') }}
+                </div>
+              }
+            </dd>
+          </div>
+        </dl>
+      </aside>
+    </section>
+
+    <!-- Recipient Delivery Report via Shared DataTable & Pagination -->
+    <app-data-table
+      title="Recipient Delivery Report"
+      subtitle="Track individual SMTP acceptance status and read receipts. Email acceptance is not represented as guaranteed inbox placement."
+      [searchable]="true"
+      searchPlaceholder="Search employee name, email, or department..."
+      [searchQuery]="recipientSearch()"
+      (searchQueryChange)="onRecipientSearchChange($event)"
+      [showToolbar]="true"
+      [showPagination]="true"
+      [pageSize]="recipientPageSize()"
+      [currentPage]="recipientPage()"
+      [totalItems]="n.recipient_report.pagination.total"
+      [totalPagesOverride]="n.recipient_report.pagination.total_pages"
+      (pageChange)="onRecipientPageChange($event)"
+      (pageSizeChange)="onRecipientPageSizeChange($event)"
+    >
+      <thead>
+        <tr>
+          <th>Employee Name</th>
+          <th>Email Address</th>
+          <th>Department</th>
+          <th>Email Status</th>
+          <th>Email Sent Date &amp; Time</th>
+          <th>Read Status</th>
+          <th>Read Date &amp; Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of n.recipient_report.items; track row.recipient_id) {
+          <tr>
+            <td class="cell-bold">{{ row.employee_name }}</td>
+            <td>{{ row.email }}</td>
+            <td>{{ row.department }}</td>
+            <td>
+              <span
+                class="status-pill"
+                [class.is-draft]="row.email_status === 'PENDING' || row.email_status === 'PROCESSING'"
+                [class.is-failed]="row.email_status === 'FAILED'"
+                [class.is-inactive]="row.email_status === 'SKIPPED'"
+              >
+                <span class="status-dot"></span>
+                <span>{{ row.email_status }}</span>
+              </span>
+              @if (row.error_message) {
+                <div class="small text-danger mt-1" style="max-width: 240px;">
+                  {{ row.error_message }}
+                </div>
+              }
+            </td>
+            <td>
+              @if (row.sent_at) {
+                {{ row.sent_at | date: 'dd MMM yyyy, hh:mm a' }}
+              } @else {
+                <span class="text-muted">—</span>
+              }
+            </td>
+            <td>
+              <span
+                class="status-pill"
+                [class.is-draft]="!row.is_read"
+              >
+                <span class="status-dot"></span>
+                <span>{{ row.is_read ? 'Read' : 'Unread' }}</span>
+              </span>
+            </td>
+            <td>
+              @if (row.read_at) {
+                {{ row.read_at | date: 'dd MMM yyyy, hh:mm a' }}
+              } @else {
+                <span class="text-muted">—</span>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr class="empty-row">
+            <td colspan="7" class="empty-cell">
+              <p class="mb-1 fw-medium">No recipient records</p>
+              <span class="text-muted small">Recipient delivery logs appear once this notice is published.</span>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </app-data-table>
+
+    <app-attachment-preview-modal
+      [noticeId]="n.id"
+      [attachment]="previewAttachment()"
+      (closed)="previewAttachment.set(null)"
+    />
+  }
+</div>
+
+<!-- Publish Draft Modal -->
+<app-modal
+  [open]="showPublishModal()"
+  title="Confirm Notice Publication"
+  (closed)="showPublishModal.set(false)"
+>
+  @if (notice(); as n) {
+    <div class="modal-stack">
+      <p class="text-muted mb-2">
+        Publish <strong>{{ n.title }}</strong> to {{ estimatedRecipients() }} active recipient(s)?
+      </p>
+      <div class="small text-muted mb-3">
+        Attachments: {{ n.attachments.length }} • Email notification: {{ n.send_email ? 'Enabled' : 'Disabled' }}
+      </div>
+      <div class="form-actions">
+        <button
+          type="button"
+          class="btn btn-light"
+          [disabled]="publishing()"
+          (click)="showPublishModal.set(false)"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="publishing()"
+          (click)="confirmPublishDraft()"
+        >
+          {{ publishing() ? 'Publishing...' : 'Publish Notice' }}
+        </button>
+      </div>
+    </div>
+  }
+</app-modal>
+
+<!-- Deactivate Modal -->
+<app-modal
+  [open]="showDeactivateModal()"
+  title="Deactivate Notice"
+  (closed)="closeDeactivate()"
+>
+  @if (notice(); as n) {
+    <div class="modal-stack">
+      <p class="text-muted mb-2">
+        Provide a reason for deactivating <strong>{{ n.title }}</strong>. Active recipient notifications and attachment access will be revoked immediately.
+      </p>
+      <textarea
+        rows="3"
+        maxlength="1000"
+        class="form-control mb-3"
+        placeholder="Reason for deactivation..."
+        [(ngModel)]="deactivationReason"
+      ></textarea>
+      <div class="form-actions">
+        <button
+          type="button"
+          class="btn btn-light"
+          [disabled]="deactivating()"
+          (click)="closeDeactivate()"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn btn-danger"
+          [disabled]="deactivating()"
+          (click)="confirmDeactivate()"
+        >
+          {{ deactivating() ? 'Deactivating...' : 'Deactivate Notice' }}
+        </button>
+      </div>
+    </div>
+  }
+</app-modal>

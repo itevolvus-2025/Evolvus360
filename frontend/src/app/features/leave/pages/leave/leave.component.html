@@ -1,6 +1,17 @@
 @if (isProjectManager()) {
   <section class="leave-activity-section" aria-label="Project employee approved leaves">
-    <app-data-table title="Project Employee Leaves" subtitle="Approved leave dates for employees on your projects" [searchable]="false" [showToolbar]="false" [showPagination]="false">
+    <app-data-table
+      title="Project Employee Leaves"
+      subtitle="Approved leave dates for employees on your projects"
+      [searchable]="false"
+      [showToolbar]="false"
+      [showPagination]="leaveService.teamLeavesTotal() > 0"
+      [pageSize]="teamLeavePageSize()"
+      [currentPage]="teamLeavePage()"
+      [totalItems]="leaveService.teamLeavesTotal()"
+      (pageChange)="changeTeamLeavePage($event)"
+      (pageSizeChange)="changeTeamLeavePageSize($event)"
+    >
       <div class="balance-table-scroll">
         <table class="balance-table">
           <thead><tr><th>EMPLOYEE</th><th>PROJECT</th><th>LEAVE TYPE</th><th>FROM DATE</th><th>TO DATE</th><th>DAYS</th></tr></thead>
@@ -14,14 +25,9 @@
         </table>
       </div>
     </app-data-table>
-    @if (leaveService.teamLeavesTotal() > 0) {
-      <app-pagination [page]="teamLeavePage()" [pageSize]="teamLeavePageSize()" [total]="leaveService.teamLeavesTotal()"
-        (pageChange)="changeTeamLeavePage($event)" (pageSizeChange)="changeTeamLeavePageSize($event)" />
-    }
   </section>
 } @else {
 <div class="leave-management-page">
-  <header class="leave-management-heading"><h1>Leave Management</h1><button type="button" class="schedule-tab-btn" (click)="openPolicyForm()">Manage Leave Policy</button></header>
   <!-- 1. Top 4 KPI Cards Row -->
   <section class="leave-kpi-row" aria-label="Leave summary metrics">
     @for (card of kpiCards(); track card.key) {

@@ -101,3 +101,30 @@ def test_template_send_is_idempotent_and_records_delivery(monkeypatch):
     assert first.json()["data"]["status"] == "SENT"
     assert second.json()["data"]["idempotent_replay"] is True
     assert len(calls) == 1
+
+
+def test_seed_templates_imports_and_renders_notice_board_template():
+    from app.commands.seed_templates import DEFAULT_TEMPLATES
+    from app.models.email import EmailTemplate
+    from app.services.email_service import _render
+
+    tpl_data = next(
+        item for item in DEFAULT_TEMPLATES if item["template_key"] == "NOTICE_BOARD_PUBLISHED"
+    )
+    tpl = EmailTemplate(**tpl_data)
+    subject, body_text, body_html = _render(
+        tpl,
+        {
+            "recipient_name": "Alice Smith",
+            "notice_title": "Q4 Townhall",
+            "notice_message": "Join us at 4 PM.",
+            "published_by": "HR Admin",
+            "published_at": "16 Dec 2026, 11:00 AM",
+            "company_name": "Evolvus 360",
+            "notice_url": "http://localhost:4200/notice-board/view/123",
+            "attachment_list": "agenda.pdf",
+        },
+    )
+    assert subject == "New Notice – Q4 Townhall"
+    assert "Alice Smith" in (body_text or "")
+    assert "New Notice – Q4 Townhall" in (body_html or "") or "Q4 Townhall" in (body_html or "")

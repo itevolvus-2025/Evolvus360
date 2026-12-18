@@ -535,6 +535,7 @@ export class AuthService implements OnDestroy {
     if (this.hasPermission('sessions.self.view')) return '/session-management';
     if (this.hasPermission('attendance.team.view')) return '/employee-attendance';
     if (this.hasPermission('timesheets.view')) return '/timesheets';
+    if (this.hasPermission('notices.manage') || this.hasPermission('notices.view')) return '/notice-board';
 
     return '/access-denied';
   }

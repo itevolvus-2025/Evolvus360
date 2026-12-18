@@ -3,7 +3,7 @@ import { inject } from '@angular/core';
 import { finalize, throwError, timeout } from 'rxjs';
 import { LoadingService } from '../services/loading.service';
 
-const SILENT_LOADING_PATHS = ['/auth/refresh', '/auth/logout', '/auth/me'];
+const SILENT_LOADING_PATHS = ['/auth/refresh', '/auth/logout', '/auth/me', '/notices/notifications'];
 
 export const loadingInterceptor: HttpInterceptorFn = (request, next) => {
   const loadingService = inject(LoadingService);

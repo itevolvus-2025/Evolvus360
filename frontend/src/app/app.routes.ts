@@ -192,6 +192,18 @@ export const routes: Routes = [
             .then((m) => m.REPORT_ROUTES)
       },
       {
+        path: 'notice-board',
+        canActivate: [roleGuard],
+        data: {
+          permissions: ['notices.view', 'notices.manage', 'notices.project.manage'],
+          allowAssignedMenu: true,
+          menu: 'Notice Board',
+        },
+        loadChildren: () =>
+          import('./features/notice-board/notice-board.routes')
+            .then((m) => m.NOTICE_BOARD_ROUTES)
+      },
+      {
         path: 'administration',
         canActivate: [roleGuard],
         data: { permissions: ['roles.manage'] },

@@ -1,0 +1,119 @@
+<div class="emp-notice-page">
+  <section class="panel toolbar-panel">
+    <div class="filter-pills" role="tablist" aria-label="Filter notices">
+      <button
+        type="button"
+        class="filter-pill"
+        [class.active]="filter() === 'all'"
+        (click)="setFilter('all')"
+      >
+        All Notices
+      </button>
+      <button
+        type="button"
+        class="filter-pill"
+        [class.active]="filter() === 'unread'"
+        (click)="setFilter('unread')"
+      >
+        <span>Unread Notices</span>
+        @if (unreadCount() > 0) {
+          <span class="unread-counter">{{ unreadCount() > 99 ? '99+' : unreadCount() }}</span>
+        }
+      </button>
+      <button
+        type="button"
+        class="filter-pill"
+        [class.active]="filter() === 'read'"
+        (click)="setFilter('read')"
+      >
+        Read Notices
+      </button>
+    </div>
+
+    <div class="toolbar-right">
+      <input
+        type="text"
+        class="form-control search-input"
+        placeholder="Search notices..."
+        [ngModel]="search"
+        (ngModelChange)="onSearchChange($event)"
+      />
+      @if (unreadCount() > 0) {
+        <button type="button" class="btn btn-light" (click)="markAllRead()">
+          <i class="fa-solid fa-check-double me-2"></i>Mark All as Read
+        </button>
+      }
+    </div>
+  </section>
+
+  @if (loading()) {
+    <section class="panel p-5 text-center text-muted">
+      <div class="spinner-border text-primary spinner-border-sm me-2"></div>
+      Loading Notice Board...
+    </section>
+  } @else if (items().length === 0) {
+    <section class="panel p-4">
+      <app-empty-state
+        title="No notices available"
+        message="There are no active notices matching this filter right now."
+        icon="fa-regular fa-bell-slash"
+      />
+    </section>
+  } @else {
+    <div class="notice-list">
+      @for (item of items(); track item.id) {
+        <article class="panel notice-card" [class.notice-card--unread]="!item.is_read">
+          <div class="notice-card-body">
+            <div class="notice-top">
+              <div class="notice-title-wrap">
+                <h2 class="notice-title">{{ item.title }}</h2>
+                @if (!item.is_read) {
+                  <span class="new-badge">Unread</span>
+                }
+              </div>
+
+              @if (item.attachment_count > 0) {
+                <span class="att-badge">
+                  <i class="fa-solid fa-paperclip me-1"></i>
+                  {{ item.attachment_count }} Attachment{{ item.attachment_count === 1 ? '' : 's' }}
+                </span>
+              }
+            </div>
+
+            <p class="notice-preview">{{ item.message_preview }}</p>
+
+            <div class="notice-meta">
+              <span>
+                <i class="fa-regular fa-user me-1"></i>
+                Published by <strong>{{ item.published_by_name }}</strong>
+              </span>
+              @if (item.published_at) {
+                <span>
+                  <i class="fa-regular fa-clock me-1"></i>
+                  {{ item.published_at | date: 'dd MMM yyyy, hh:mm a' }}
+                </span>
+              }
+            </div>
+          </div>
+
+          <div class="notice-card-action">
+            <button type="button" class="btn btn-primary btn-sm" (click)="openNotice(item)">
+              View Notice
+            </button>
+          </div>
+        </article>
+      }
+    </div>
+
+    <section class="panel pagination-panel">
+      <app-pagination
+        [page]="page()"
+        [pageSize]="pageSize()"
+        [total]="total()"
+        [totalPagesOverride]="totalPages()"
+        (pageChange)="onPageChange($event)"
+        (pageSizeChange)="onPageSizeChange($event)"
+      />
+    </section>
+  }
+</div>

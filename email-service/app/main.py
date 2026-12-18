@@ -1,5 +1,6 @@
 """Independent centralized email delivery API."""
 
+from contextlib import asynccontextmanager
 import logging
 import re
 import uuid
@@ -21,12 +22,27 @@ settings = get_settings()
 configure_logging(settings.log_level)
 logger = logging.getLogger(__name__)
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if settings.database_url:
+        try:
+            from app.commands.seed_templates import seed_missing_defaults
+
+            seeded = seed_missing_defaults()
+            if seeded:
+                logger.info("Seeded missing default email templates", extra={"count": seeded})
+        except Exception:
+            logger.exception("Failed seeding missing default email templates on startup")
+    yield
+
+
 app = FastAPI(
     title="Evolvus360 Central Email Service",
     description=(
         "Independent service-to-service email delivery and template management."
     ),
     version="1.0.0",
+    lifespan=lifespan,
 )
 app.router.route_class = ResponseContractRoute
 app.include_router(health_router, prefix="/api/v1")

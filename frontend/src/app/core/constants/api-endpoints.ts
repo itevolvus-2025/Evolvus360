@@ -112,4 +112,32 @@ export const API_ENDPOINTS = {
     employeeForm: `${BASE_URL}/employee/onboarding/form`,
     employeeSubmit: `${BASE_URL}/employee/onboarding/submit`,
   },
+
+  /** Notice Board & Notification endpoints */
+  notices: {
+    access: `${BASE_URL}/notices/access`,
+    list: `${BASE_URL}/notices`,
+    create: `${BASE_URL}/notices`,
+    bulkCreate: `${BASE_URL}/notices/bulk`,
+    bulkPublish: `${BASE_URL}/notices/bulk-publish`,
+    detail: (id: string) => `${BASE_URL}/notices/${id}`,
+    update: (id: string) => `${BASE_URL}/notices/${id}`,
+    publish: (id: string) => `${BASE_URL}/notices/${id}/publish`,
+    deactivate: (id: string) => `${BASE_URL}/notices/${id}/deactivate`,
+    uploadAttachment: (id: string) => `${BASE_URL}/notices/${id}/attachments`,
+    deleteAttachment: (noticeId: string, attachmentId: string) =>
+      `${BASE_URL}/notices/${noticeId}/attachments/${attachmentId}`,
+    downloadAttachment: (noticeId: string, attachmentId: string, preview = false) =>
+      `${BASE_URL}/notices/${noticeId}/attachments/${attachmentId}/download${preview ? '?preview=true' : ''}`,
+    retryEmail: (noticeId: string, emailLogId: string) =>
+      `${BASE_URL}/notices/${noticeId}/emails/${emailLogId}/retry`,
+    retryFailedEmails: (noticeId: string) => `${BASE_URL}/notices/${noticeId}/emails/retry-failed`,
+    previewRecipients: `${BASE_URL}/notices/recipients/preview`,
+    recipientOptionsProjects: `${BASE_URL}/notices/recipient-options/projects`,
+    recipientOptionsUsers: `${BASE_URL}/notices/recipient-options/users`,
+    my: `${BASE_URL}/notices/my`,
+    myDetail: (id: string) => `${BASE_URL}/notices/my/${id}`,
+    notifications: `${BASE_URL}/notices/notifications`,
+    markAllNotificationsRead: `${BASE_URL}/notices/notifications/mark-all-read`,
+  },
 } as const;

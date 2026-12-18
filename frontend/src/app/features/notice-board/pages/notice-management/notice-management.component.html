@@ -1,0 +1,313 @@
+<div class="notice-mgmt-page">
+  <!-- Summary KPI Cards -->
+  <section class="kpi-grid" aria-label="Notice statistics">
+    <article class="kpi-card">
+      <div class="kpi-icon kpi-icon--blue">
+        <i class="fa-regular fa-note-sticky"></i>
+      </div>
+      <div>
+        <div class="kpi-label">Total Notices</div>
+        <div class="kpi-value">{{ summary().total_notices }}</div>
+      </div>
+    </article>
+
+    <article class="kpi-card">
+      <div class="kpi-icon kpi-icon--green">
+        <i class="fa-solid fa-circle-check"></i>
+      </div>
+      <div>
+        <div class="kpi-label">Active Notices</div>
+        <div class="kpi-value">{{ summary().active_notices }}</div>
+      </div>
+    </article>
+
+    <article class="kpi-card">
+      <div class="kpi-icon kpi-icon--slate">
+        <i class="fa-solid fa-circle-pause"></i>
+      </div>
+      <div>
+        <div class="kpi-label">Inactive Notices</div>
+        <div class="kpi-value">{{ summary().inactive_notices }}</div>
+      </div>
+    </article>
+
+    <article class="kpi-card">
+      <div class="kpi-icon kpi-icon--red">
+        <i class="fa-solid fa-envelope-circle-check"></i>
+      </div>
+      <div>
+        <div class="kpi-label">Total Email Failures</div>
+        <div class="kpi-value" [class.text-danger]="summary().total_email_failures > 0">
+          {{ summary().total_email_failures }}
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <!-- Shared DataTable + Pagination -->
+  <app-data-table
+    [searchable]="true"
+    searchPlaceholder="Search by notice title or content..."
+    [searchQuery]="search()"
+    (searchQueryChange)="onSearchChange($event)"
+    [showToolbar]="true"
+    [showPagination]="true"
+    [pageSize]="pageSize()"
+    [currentPage]="page()"
+    [totalItems]="total()"
+    [totalPagesOverride]="totalPages()"
+    caption="Notice Board Management"
+    (pageChange)="onPageChange($event)"
+    (pageSizeChange)="onPageSizeChange($event)"
+  >
+    <div table-actions class="notice-table-filters">
+      <select
+        id="notice-status"
+        class="table-filter-control"
+        aria-label="Filter by status"
+        [(ngModel)]="statusFilter"
+        (ngModelChange)="applyFilters()"
+      >
+        <option value="">All Statuses</option>
+        <option value="DRAFT">Draft</option>
+        <option value="ACTIVE">Active</option>
+        <option value="INACTIVE">Inactive</option>
+      </select>
+
+      @if (search() || statusFilter) {
+        <button type="button" class="btn btn-sm btn-light reset-filter-btn" (click)="clearFilters()">
+          Reset
+        </button>
+      }
+    </div>
+
+    <thead>
+      <tr>
+        <th style="width: 72px;">Sr. No.</th>
+        <th>Title</th>
+        <th>Published Date &amp; Time</th>
+        <th>Recipients</th>
+        <th>Attachments</th>
+        <th>Email Sent</th>
+        <th>Status</th>
+        <th style="text-align: right;">Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      @if (loading()) {
+        <tr class="empty-row">
+          <td colspan="8" class="loading-cell">
+            <div class="spinner-border text-primary spinner-border-sm me-2" role="status"></div>
+            <span>Loading notices...</span>
+          </td>
+        </tr>
+      } @else {
+        @for (item of items(); track item.id; let idx = $index) {
+          <tr>
+            <td class="cell-bold">{{ serialNumber(idx) }}</td>
+            <td>
+              <button type="button" class="title-link" (click)="viewNotice(item)">
+                {{ item.title }}
+              </button>
+            </td>
+            <td>
+              @if (item.published_at) {
+                {{ item.published_at | date: 'dd MMM yyyy, hh:mm a' }}
+              } @else {
+                <span class="text-muted">Not published yet</span>
+              }
+            </td>
+            <td>{{ item.recipient_summary }}</td>
+            <td>
+              @if (item.attachment_count > 0) {
+                <span class="attachment-chip" [title]="item.attachment_names.join(', ')">
+                  <i class="fa-solid fa-paperclip me-1"></i>
+                  {{ formatAttachmentSummary(item) }}
+                </span>
+              } @else {
+                <span class="text-muted">None</span>
+              }
+            </td>
+            <td>
+              @if (!item.send_email) {
+                <span class="text-muted">Email disabled</span>
+              } @else if (item.status === 'DRAFT') {
+                <span class="text-muted">Pending publish</span>
+              } @else {
+                <span class="fw-medium">
+                  {{ item.email_sent_count }} / {{ item.total_recipients }}
+                </span>
+                @if (item.email_failed_count > 0) {
+                  <span class="failed-chip ms-1">{{ item.email_failed_count }} failed</span>
+                }
+              }
+            </td>
+            <td>
+              <span
+                class="status-pill"
+                [class.is-draft]="item.status === 'DRAFT'"
+                [class.is-inactive]="item.status === 'INACTIVE'"
+              >
+                <span class="status-dot"></span>
+                <span>{{ item.status === 'ACTIVE' ? 'Active' : item.status === 'DRAFT' ? 'Draft' : 'Inactive' }}</span>
+              </span>
+            </td>
+            <td style="text-align: right;">
+              <div class="row-actions">
+                <button
+                  type="button"
+                  class="action-icon-btn"
+                  title="View Notice"
+                  aria-label="View Notice"
+                  (click)="viewNotice(item)"
+                >
+                  <app-icon name="eye" [size]="18" color="#2563EB" />
+                </button>
+                @if (item.status === 'DRAFT') {
+                  <button
+                    type="button"
+                    class="action-icon-btn"
+                    title="Edit Draft"
+                    aria-label="Edit Draft"
+                    (click)="editDraft(item)"
+                  >
+                    <app-icon name="edit" [size]="18" color="#2563EB" />
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-primary"
+                    title="Publish Notice"
+                    (click)="openPublishConfirm(item)"
+                  >
+                    Publish
+                  </button>
+                }
+                @if (item.status === 'ACTIVE') {
+                  <button
+                    type="button"
+                    class="action-icon-btn action-icon-btn--danger"
+                    title="Deactivate Notice"
+                    aria-label="Deactivate Notice"
+                    (click)="openDeactivateModal(item)"
+                  >
+                    <app-icon name="ban" [size]="18" color="#DC2626" />
+                  </button>
+                }
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          <tr class="empty-row">
+            <td colspan="8" class="empty-cell">
+              <p class="mb-1 fw-medium">No notices found</p>
+              <span class="text-muted small">Create a new notice or adjust your search and filter criteria.</span>
+            </td>
+          </tr>
+        }
+      }
+    </tbody>
+  </app-data-table>
+</div>
+
+<!-- Publish Confirmation Modal -->
+<app-modal
+  [open]="publishTarget() !== null"
+  title="Confirm Notice Publication"
+  (closed)="closePublishConfirm()"
+>
+  @if (publishTarget(); as target) {
+    <div class="modal-body-stack">
+      <p class="text-muted mb-2">
+        Once published, notice content becomes read-only and active recipients will immediately receive in-app notifications.
+      </p>
+
+      <div class="confirm-summary">
+        <div class="confirm-row">
+          <span class="confirm-label">Notice Title</span>
+          <span class="confirm-val">{{ target.title }}</span>
+        </div>
+        <div class="confirm-row">
+          <span class="confirm-label">Estimated Recipients</span>
+          <span class="confirm-val">
+            {{ publishRecipientPreview() !== null ? publishRecipientPreview() : target.recipient_summary }}
+          </span>
+        </div>
+        <div class="confirm-row">
+          <span class="confirm-label">Attachments</span>
+          <span class="confirm-val">{{ target.attachment_count }}</span>
+        </div>
+        <div class="confirm-row">
+          <span class="confirm-label">Email Notification</span>
+          <span class="confirm-val">{{ target.send_email ? 'Enabled' : 'Disabled' }}</span>
+        </div>
+      </div>
+
+      <div class="form-actions mt-3">
+        <button
+          type="button"
+          class="btn btn-light"
+          [disabled]="publishing()"
+          (click)="closePublishConfirm()"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="publishing()"
+          (click)="confirmPublish()"
+        >
+          {{ publishing() ? 'Publishing...' : 'Publish Notice' }}
+        </button>
+      </div>
+    </div>
+  }
+</app-modal>
+
+<!-- Deactivate Confirmation Modal -->
+<app-modal
+  [open]="deactivateTarget() !== null"
+  title="Deactivate Notice"
+  (closed)="closeDeactivateModal()"
+>
+  @if (deactivateTarget(); as target) {
+    <div class="modal-body-stack">
+      <p class="text-muted mb-2">
+        Deactivating <strong>{{ target.title }}</strong> removes it from employee Notice Boards, clears pending notifications, blocks recipient attachment downloads, and cancels unsent queued emails.
+      </p>
+
+      <div class="mb-3">
+        <label class="form-label fw-medium" for="deactivate-reason">
+          Deactivation Reason <span class="text-danger">*</span>
+        </label>
+        <textarea
+          id="deactivate-reason"
+          rows="3"
+          maxlength="1000"
+          class="form-control"
+          placeholder="Explain why this notice is being deactivated..."
+          [(ngModel)]="deactivationReason"
+        ></textarea>
+      </div>
+
+      <div class="form-actions">
+        <button
+          type="button"
+          class="btn btn-light"
+          [disabled]="deactivating()"
+          (click)="closeDeactivateModal()"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn btn-danger"
+          [disabled]="deactivating()"
+          (click)="confirmDeactivate()"
+        >
+          {{ deactivating() ? 'Deactivating...' : 'Deactivate Notice' }}
+        </button>
+      </div>
+    </div>
+  }
+</app-modal>

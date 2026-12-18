@@ -82,6 +82,7 @@
       [pageSize]="pageSize()"
       [currentPage]="currentPage()"
       [totalItems]="leaveService.myRequestsPagination().total"
+      [totalPagesOverride]="leaveService.myRequestsPagination().total_pages || 1"
       itemLabel="leave requests"
       (pageChange)="onPageChange($event)"
       (pageSizeChange)="onPageSizeChange($event)"

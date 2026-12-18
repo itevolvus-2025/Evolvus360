@@ -446,6 +446,30 @@
       "is_deleted": false
     },
     {
+      "permission_code": "notices.manage",
+      "permission_name": "Manage notices",
+      "module_name": "notices",
+      "description": "Create, publish, view delivery reports, retry emails, and deactivate notices",
+      "is_active": true,
+      "is_deleted": false
+    },
+    {
+      "permission_code": "notices.project.manage",
+      "permission_name": "Manage project notices",
+      "module_name": "notices",
+      "description": "Create, publish, monitor deliveries, and deactivate notices scoped to managed project members",
+      "is_active": true,
+      "is_deleted": false
+    },
+    {
+      "permission_code": "notices.view",
+      "permission_name": "View notices",
+      "module_name": "notices",
+      "description": "View assigned active notices and notifications",
+      "is_active": true,
+      "is_deleted": false
+    },
+    {
       "permission_code": "permissions.manage",
       "permission_name": "Manage permissions",
       "module_name": "permissions",
@@ -834,7 +858,21 @@
     {
       "role_code": "VENDOR",
       "permission_code": "employees.view"
-    }
+    },
+    {"role_code": "SUPER_ADMIN", "permission_code": "notices.manage"},
+    {"role_code": "SUPER_ADMIN", "permission_code": "notices.view"},
+    {"role_code": "ADMIN", "permission_code": "notices.manage"},
+    {"role_code": "ADMIN", "permission_code": "notices.view"},
+    {"role_code": "HR", "permission_code": "notices.manage"},
+    {"role_code": "HR", "permission_code": "notices.view"},
+    {"role_code": "MANAGER", "permission_code": "notices.project.manage"},
+    {"role_code": "MANAGER", "permission_code": "notices.view"},
+    {"role_code": "EMPLOYEE", "permission_code": "notices.view"},
+    {"role_code": "FINANNCE", "permission_code": "notices.view"},
+    {"role_code": "IT", "permission_code": "notices.view"},
+    {"role_code": "TESTING", "permission_code": "notices.view"},
+    {"role_code": "VENDOR", "permission_code": "notices.view"},
+    {"role_code": "CONSULTANT", "permission_code": "notices.view"}
   ],
   "menus": [
     {
@@ -896,6 +934,11 @@
       "menu_name": "Reports",
       "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
       "seq_no": 12
+    },
+    {
+      "menu_name": "Notice Board",
+      "menu_icon_svg": "<svg viewBox=\"0 0 20 20\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"10\" cy=\"10\" r=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>",
+      "seq_no": 13
     }
   ],
   "role_menus": [
@@ -1081,6 +1124,16 @@
     {
       "role_code": "VENDOR",
       "menu_name": "Leave Request"
-    }
+    },
+    {"role_code": "SUPER_ADMIN", "menu_name": "Notice Board"},
+    {"role_code": "ADMIN", "menu_name": "Notice Board"},
+    {"role_code": "HR", "menu_name": "Notice Board"},
+    {"role_code": "MANAGER", "menu_name": "Notice Board"},
+    {"role_code": "EMPLOYEE", "menu_name": "Notice Board"},
+    {"role_code": "FINANNCE", "menu_name": "Notice Board"},
+    {"role_code": "IT", "menu_name": "Notice Board"},
+    {"role_code": "TESTING", "menu_name": "Notice Board"},
+    {"role_code": "VENDOR", "menu_name": "Notice Board"},
+    {"role_code": "CONSULTANT", "menu_name": "Notice Board"}
   ]
 }

@@ -183,9 +183,66 @@
           </a>
         }
 
+        <!-- Main Page: Notice Board Management -->
+        @if (actionType() === 'notice-manage' && noticeBoardService.canManageNotices()) {
+          <div class="topbar-subpage-actions">
+            @if (auth.hasPermission('notices.view')) {
+              <a routerLink="/notice-board/my" class="btn-topbar-cancel">My Notices</a>
+            }
+            <a routerLink="/notice-board/create" class="btn btn-primary create-action-btn">
+              <app-icon name="plus" [size]="14" color="#FFFFFF" />
+              <span>Create Notice</span>
+            </a>
+          </div>
+        }
+
+        <!-- Main Page: Employee Notice Board -->
+        @if (actionType() === 'notice-employee' && noticeBoardService.canManageNotices()) {
+          <a routerLink="/notice-board" class="btn btn-primary create-action-btn">
+            <span>Manage Notices</span>
+          </a>
+        }
+
+        <!-- Subpage: Notice Delivery Report -->
+        @if (actionType() === 'notice-manage-detail' && auth.hasAnyPermission(['notices.manage', 'notices.project.manage'])) {
+          <div class="topbar-subpage-actions">
+            @if (noticeDetailStatus() === 'DRAFT') {
+              <button type="button" class="btn-topbar-cancel" (click)="triggerNoticeEditDraft()">
+                Edit Draft
+              </button>
+              <button type="button" class="btn-topbar-save" (click)="triggerNoticePublish()">
+                Publish Notice
+              </button>
+            }
+            @if (noticeDetailStatus() === 'ACTIVE') {
+              @if (noticeDetailFailedEmailCount() > 0) {
+                <button
+                  type="button"
+                  class="btn-topbar-cancel"
+                  [disabled]="noticeDetailRetryingAll()"
+                  (click)="triggerNoticeRetryFailed()"
+                >
+                  {{ noticeDetailRetryingAll() ? 'Retrying...' : 'Retry Failed Emails' }}
+                </button>
+              }
+              <button type="button" class="btn-topbar-delete" (click)="triggerNoticeDeactivate()">
+                <app-icon name="ban" [size]="14" color="#DC2626" />
+                <span>Deactivate Notice</span>
+              </button>
+            }
+          </div>
+        }
+
         <!-- Main Page: Apply Leave -->
         @if (actionType() === 'leave-apply') {
           <app-button variant="primary" (click)="triggerLeaveApply()">
+            <span>{{ actionLabel() }}</span>
+          </app-button>
+        }
+
+        <!-- Main Page: Manage Leave Policy -->
+        @if (actionType() === 'leave-policy' && canManageLeavePolicy()) {
+          <app-button variant="primary" (click)="triggerLeavePolicy()">
             <span>{{ actionLabel() }}</span>
           </app-button>
         }
