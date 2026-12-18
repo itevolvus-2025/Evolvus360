@@ -185,8 +185,24 @@ export class NoticeBoardService implements OnDestroy {
     id: string,
     recipientPage = 1,
     recipientPageSize = 20,
-    recipientSearch = ''
+    recipientSearch = '',
+    silent = false
   ): Observable<NoticeAdminDetail> {
+    if (silent) {
+      let params = new HttpParams()
+        .set('recipient_page', String(recipientPage))
+        .set('recipient_page_size', String(recipientPageSize));
+      if (recipientSearch.trim()) {
+        params = params.set('recipient_search', recipientSearch.trim());
+      }
+      return this.http
+        .get<ApiResponse<NoticeAdminDetail>>(API_ENDPOINTS.notices.detail(id), {
+          headers: new HttpHeaders({ 'X-Skip-Loading': 'true' }),
+          params,
+        })
+        .pipe(map((res) => res.data));
+    }
+
     const query: Record<string, string | number> = {
       recipient_page: recipientPage,
       recipient_page_size: recipientPageSize,

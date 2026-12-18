@@ -780,9 +780,10 @@ def publish_notices_bulk(
     results: list[dict] = []
     all_queued_ids: list[UUID] = []
     for notice_id in deduped_ids:
-        detail, queued_ids = publish_notice(db, actor, notice_id)
+        detail, queued_ids = publish_notice(db, actor, notice_id, commit=False)
         results.append(detail)
         all_queued_ids.extend(queued_ids)
+    db.commit()
     return results, all_queued_ids
 
 
@@ -1040,7 +1041,7 @@ def _build_notice_email_variables(
 
 
 def publish_notice(
-    db: Session, actor: User, notice_id: UUID
+    db: Session, actor: User, notice_id: UUID, *, commit: bool = True
 ) -> tuple[dict, list[UUID]]:
     """Publish a draft notice transactionally, create recipients/logs, and queue outbox emails."""
     notice = _get_notice_or_404(db, notice_id, lock=True)
@@ -1160,18 +1161,61 @@ def publish_notice(
             email_log.last_attempt_at = now
             email_log.error_message = f"Failed to queue email: {type(exc).__name__}"
 
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
     return get_notice_admin_detail(db, notice.id, actor=actor), queued_email_log_ids
+
+
+def _prepare_email_log_for_retry(
+    db: Session, notice: Notice, actor: User, email_log: NoticeEmailLog
+) -> None:
+    outbox = db.scalar(
+        select(EmailDispatchOutbox).where(
+            EmailDispatchOutbox.entity_type == "NOTICE_EMAIL",
+            EmailDispatchOutbox.entity_id == email_log.id,
+        )
+    )
+    if outbox is not None and not outbox.encrypted_payload:
+        recipient_rec = db.get(NoticeRecipient, email_log.notice_recipient_id)
+        user = db.get(User, recipient_rec.user_id) if recipient_rec else None
+        publisher = db.get(User, notice.published_by) if notice.published_by else actor
+        attachment_names = list(
+            db.scalars(
+                select(NoticeAttachment.original_file_name)
+                .where(NoticeAttachment.notice_id == notice.id)
+                .order_by(NoticeAttachment.created_at)
+            ).all()
+        )
+        if user is not None:
+            variables = _build_notice_email_variables(
+                notice=notice,
+                recipient=user,
+                publisher_name=_user_display_name(publisher),
+                attachment_names=attachment_names,
+            )
+            outbox.encrypted_payload = _encrypt_variables(variables)
+    email_log.email_status = "PENDING"
+    email_log.error_message = None
+    if outbox is not None:
+        outbox.status = "PENDING"
+        outbox.last_error = None
 
 
 def dispatch_notice_email_log(
     email_log_id: UUID, db_session: Session | None = None
 ) -> bool:
-    """Deliver a single queued notice email log safely with idempotency and deactivation checks."""
+    """Deliver a single queued notice email log safely with separate claim/finalize transactions."""
     owns_session = db_session is None
-    db = db_session if db_session is not None else SessionLocal()
+    recipient_email = ""
+    idempotency_key = ""
+    encrypted_payload = ""
+    variables: dict | None = None
+
+    claim_db = db_session if db_session is not None else SessionLocal()
     try:
-        email_log = db.scalar(
+        email_log = claim_db.scalar(
             select(NoticeEmailLog)
             .options(
                 joinedload(NoticeEmailLog.recipient).joinedload(
@@ -1190,7 +1234,7 @@ def dispatch_notice_email_log(
 
         recipient = email_log.recipient
         notice = recipient.notice if recipient else None
-        outbox = db.scalar(
+        outbox = claim_db.scalar(
             select(EmailDispatchOutbox).where(
                 EmailDispatchOutbox.entity_type == "NOTICE_EMAIL",
                 EmailDispatchOutbox.entity_id == email_log.id,
@@ -1201,8 +1245,8 @@ def dispatch_notice_email_log(
             email_log.email_status = "SKIPPED"
             email_log.error_message = "Notice deactivated before dispatch"
             if outbox is not None and outbox.status != "DISPATCHED":
-                db.delete(outbox)
-            db.commit()
+                claim_db.delete(outbox)
+            claim_db.commit()
             return False
 
         now = datetime.now(UTC)
@@ -1219,100 +1263,116 @@ def dispatch_notice_email_log(
             if outbox
             else f"notice-{notice.id}-recipient-{recipient.user_id}"
         )
+        encrypted_payload = outbox.encrypted_payload if outbox and outbox.encrypted_payload else ""
+        if not encrypted_payload:
+            user = claim_db.get(User, recipient.user_id)
+            publisher = claim_db.get(User, notice.published_by) if notice.published_by else None
+            attachment_names = list(
+                claim_db.scalars(
+                    select(NoticeAttachment.original_file_name)
+                    .where(NoticeAttachment.notice_id == notice.id)
+                    .order_by(NoticeAttachment.created_at)
+                ).all()
+            )
+            variables = _build_notice_email_variables(
+                notice=notice,
+                recipient=user,  # type: ignore[arg-type]
+                publisher_name=_user_display_name(publisher),
+                attachment_names=attachment_names,
+            )
 
         email_log.email_status = "PROCESSING"
         email_log.last_attempt_at = now
-        db.commit()
+        claim_db.commit()
+    finally:
+        if owns_session:
+            claim_db.close()
 
+    delivered = False
+    provider_message_id: str | None = None
+    failure_message: str | None = None
+    try:
+        if variables is None:
+            variables = _decrypt_variables(encrypted_payload)
         try:
-            if outbox and outbox.encrypted_payload:
-                variables = _decrypt_variables(outbox.encrypted_payload)
-            else:
-                user = db.get(User, recipient.user_id)
-                publisher = db.get(User, notice.published_by) if notice.published_by else None
-                attachment_names = list(
-                    db.scalars(
-                        select(NoticeAttachment.original_file_name)
-                        .where(NoticeAttachment.notice_id == notice.id)
-                        .order_by(NoticeAttachment.created_at)
-                    ).all()
-                )
-                variables = _build_notice_email_variables(
-                    notice=notice,
-                    recipient=user,  # type: ignore[arg-type]
-                    publisher_name=_user_display_name(publisher),
-                    attachment_names=attachment_names,
-                )
+            result = email_client.send_email_detailed(
+                template_key=NOTICE_TEMPLATE_KEY,
+                recipient=recipient_email,
+                variables=variables,
+                idempotency_key=idempotency_key,
+            )
+        except email_client.EmailTemplateNotFoundError:
+            fallback_subject = f"New Notice – {variables['notice_title']}"[:255]
+            fallback_body = (
+                f"Dear {variables['recipient_name']},\n\n"
+                "A new notice has been published on Evolvus 360.\n\n"
+                f"Notice Title: {variables['notice_title']}\n\n"
+                f"{variables['notice_message']}\n\n"
+                f"Published By: {variables['published_by']}\n"
+                f"Published On: {variables['published_at']}\n"
+                f"Attachments: {variables['attachment_list']}\n\n"
+                "Please log in to Evolvus 360 to view the complete notice and its attachments.\n\n"
+                f"View Notice: {variables['notice_url']}\n\n"
+                f"Regards,\n{variables['company_name']}"
+            )
+            result = email_client.send_email_detailed(
+                template_key=None,
+                recipient=recipient_email,
+                idempotency_key=idempotency_key,
+                subject=fallback_subject,
+                body=fallback_body,
+            )
+        delivered = bool(result["delivered"])
+        if delivered:
+            provider_message_id = result.get("provider_message_id")
+        else:
+            failure_message = (result.get("error_code") or "Email delivery failed")[:500]
+    except Exception as exc:
+        failure_message = (str(exc) or type(exc).__name__)[:500]
+        logger.warning(
+            "Notice email delivery failed",
+            extra={
+                "notice_email_log_id": str(email_log_id),
+                "exception_type": type(exc).__name__,
+            },
+        )
 
-            try:
-                result = email_client.send_email_detailed(
-                    template_key=NOTICE_TEMPLATE_KEY,
-                    recipient=recipient_email,
-                    variables=variables,
-                    idempotency_key=idempotency_key,
-                )
-            except email_client.EmailTemplateNotFoundError:
-                fallback_subject = f"New Notice – {variables['notice_title']}"[:255]
-                fallback_body = (
-                    f"Dear {variables['recipient_name']},\n\n"
-                    "A new notice has been published on Evolvus 360.\n\n"
-                    f"Notice Title: {variables['notice_title']}\n\n"
-                    f"{variables['notice_message']}\n\n"
-                    f"Published By: {variables['published_by']}\n"
-                    f"Published On: {variables['published_at']}\n"
-                    f"Attachments: {variables['attachment_list']}\n\n"
-                    "Please log in to Evolvus 360 to view the complete notice and its attachments.\n\n"
-                    f"View Notice: {variables['notice_url']}\n\n"
-                    f"Regards,\n{variables['company_name']}"
-                )
-                result = email_client.send_email_detailed(
-                    template_key=None,
-                    recipient=recipient_email,
-                    idempotency_key=idempotency_key,
-                    subject=fallback_subject,
-                    body=fallback_body,
-                )
-            delivered = bool(result["delivered"])
-            if delivered:
-                email_log.email_status = "SENT"
-                email_log.sent_at = datetime.now(UTC)
-                email_log.provider_message_id = result.get("provider_message_id")
-                email_log.error_message = None
-                if outbox is not None:
-                    outbox.status = "DISPATCHED"
-                    outbox.dispatched_at = datetime.now(UTC)
-                    outbox.last_error = None
-                    outbox.encrypted_payload = ""
-            else:
-                email_log.email_status = "FAILED"
-                email_log.retry_count += 1
-                email_log.error_message = (
-                    result.get("error_code") or "Email delivery failed"
-                )[:500]
-                if outbox is not None:
-                    outbox.status = "FAILED"
-                    outbox.retry_count += 1
-                    outbox.last_error = (email_log.error_message or "Failed")[:120]
-        except Exception as exc:
+    finish_db = db_session if db_session is not None else SessionLocal()
+    try:
+        email_log = finish_db.scalar(
+            select(NoticeEmailLog).where(NoticeEmailLog.id == email_log_id)
+        )
+        if email_log is None:
+            return False
+        outbox = finish_db.scalar(
+            select(EmailDispatchOutbox).where(
+                EmailDispatchOutbox.entity_type == "NOTICE_EMAIL",
+                EmailDispatchOutbox.entity_id == email_log.id,
+            )
+        )
+        if delivered:
+            email_log.email_status = "SENT"
+            email_log.sent_at = datetime.now(UTC)
+            email_log.provider_message_id = provider_message_id
+            email_log.error_message = None
+            if outbox is not None:
+                outbox.status = "DISPATCHED"
+                outbox.dispatched_at = datetime.now(UTC)
+                outbox.last_error = None
+                outbox.encrypted_payload = ""
+        else:
             email_log.email_status = "FAILED"
             email_log.retry_count += 1
-            email_log.error_message = str(exc)[:500] or type(exc).__name__
+            email_log.error_message = failure_message or "Email delivery failed"
             if outbox is not None:
                 outbox.status = "FAILED"
                 outbox.retry_count += 1
-                outbox.last_error = (str(exc) or type(exc).__name__)[:120]
-            logger.warning(
-                "Notice email delivery failed",
-                extra={
-                    "notice_email_log_id": str(email_log.id),
-                    "exception_type": type(exc).__name__,
-                },
-            )
-        db.commit()
+                outbox.last_error = (email_log.error_message or "Failed")[:120]
+        finish_db.commit()
         return email_log.email_status == "SENT"
     finally:
         if owns_session:
-            db.close()
+            finish_db.close()
 
 
 def dispatch_notice_emails_batch(email_log_ids: list[UUID]) -> None:
@@ -1420,36 +1480,7 @@ def retry_notice_email(
             f"Maximum retry limit ({max_retries}) reached for this recipient.",
         )
 
-    outbox = db.scalar(
-        select(EmailDispatchOutbox).where(
-            EmailDispatchOutbox.entity_type == "NOTICE_EMAIL",
-            EmailDispatchOutbox.entity_id == email_log.id,
-        )
-    )
-    if outbox is not None and not outbox.encrypted_payload:
-        recipient_rec = db.get(NoticeRecipient, email_log.notice_recipient_id)
-        user = db.get(User, recipient_rec.user_id) if recipient_rec else None
-        publisher = db.get(User, notice.published_by) if notice.published_by else actor
-        attachment_names = list(
-            db.scalars(
-                select(NoticeAttachment.original_file_name)
-                .where(NoticeAttachment.notice_id == notice.id)
-                .order_by(NoticeAttachment.created_at)
-            ).all()
-        )
-        if user is not None:
-            variables = _build_notice_email_variables(
-                notice=notice,
-                recipient=user,
-                publisher_name=_user_display_name(publisher),
-                attachment_names=attachment_names,
-            )
-            outbox.encrypted_payload = _encrypt_variables(variables)
-    email_log.email_status = "PENDING"
-    email_log.error_message = None
-    if outbox is not None:
-        outbox.status = "PENDING"
-        outbox.last_error = None
+    _prepare_email_log_for_retry(db, notice, actor, email_log)
     db.commit()
 
     dispatch_notice_email_log(email_log.id)
@@ -1475,9 +1506,9 @@ def retry_all_failed_emails(db: Session, actor: User, notice_id: UUID) -> dict:
             "Emails can only be retried for active notices.",
         )
     max_retries = get_settings().notice_email_max_retries
-    failed_ids = list(
+    failed_logs = list(
         db.scalars(
-            select(NoticeEmailLog.id)
+            select(NoticeEmailLog)
             .join(
                 NoticeRecipient,
                 NoticeEmailLog.notice_recipient_id == NoticeRecipient.id,
@@ -1489,12 +1520,16 @@ def retry_all_failed_emails(db: Session, actor: User, notice_id: UUID) -> dict:
             )
         ).all()
     )
-    retried = 0
+    failed_ids = [log.id for log in failed_logs]
+    for email_log in failed_logs:
+        _prepare_email_log_for_retry(db, notice, actor, email_log)
+    if failed_ids:
+        db.commit()
+
+    retried = len(failed_ids)
     sent = 0
     for log_id in failed_ids:
-        retried += 1
-        res = retry_notice_email(db, actor, notice.id, log_id)
-        if res["email_status"] == "SENT":
+        if dispatch_notice_email_log(log_id):
             sent += 1
     return {"retried": retried, "sent": sent, "failed": retried - sent}
 

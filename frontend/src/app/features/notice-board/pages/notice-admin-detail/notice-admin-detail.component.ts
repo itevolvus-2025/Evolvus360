@@ -2,6 +2,7 @@ import { CommonModule, DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  OnDestroy,
   OnInit,
   computed,
   inject,
@@ -37,12 +38,15 @@ import { NoticeBoardService } from '../../data-access/notice-board.service';
   styleUrl: './notice-admin-detail.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class NoticeAdminDetailComponent implements OnInit {
+export class NoticeAdminDetailComponent implements OnInit, OnDestroy {
   private readonly noticeService = inject(NoticeBoardService);
   private readonly toast = inject(NotificationService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly sanitizer = inject(DomSanitizer);
+
+  private pendingPollTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingPollAttempts = 0;
 
   readonly loading = signal<boolean>(true);
   readonly notice = signal<NoticeAdminDetail | null>(null);
@@ -74,24 +78,56 @@ export class NoticeAdminDetailComponent implements OnInit {
     this.loadDetail();
   }
 
-  loadDetail(): void {
+  ngOnDestroy(): void {
+    this.clearPendingPoll();
+  }
+
+  private clearPendingPoll(): void {
+    if (this.pendingPollTimer !== null) {
+      clearTimeout(this.pendingPollTimer);
+      this.pendingPollTimer = null;
+    }
+  }
+
+  private schedulePendingPollIfNeeded(detail: NoticeAdminDetail): void {
+    this.clearPendingPoll();
+    if (
+      detail.status === 'ACTIVE' &&
+      detail.send_email &&
+      (detail.metrics?.email_pending_count ?? 0) > 0 &&
+      this.pendingPollAttempts < 12
+    ) {
+      this.pendingPollTimer = setTimeout(() => {
+        this.pendingPollAttempts++;
+        this.loadDetail(true);
+      }, 5000);
+    } else {
+      this.pendingPollAttempts = 0;
+    }
+  }
+
+  loadDetail(silent = false): void {
     const id = this.route.snapshot.paramMap.get('id');
     if (!id) {
       void this.router.navigate(['/notice-board']);
       return;
     }
-    this.loading.set(true);
+    if (!silent) {
+      this.loading.set(true);
+    }
     this.noticeService
       .getNoticeAdminDetail(
         id,
         this.recipientPage(),
         this.recipientPageSize(),
-        this.recipientSearch()
+        this.recipientSearch(),
+        silent
       )
       .subscribe({
         next: (detail) => {
           this.notice.set(detail);
           this.loading.set(false);
+          this.schedulePendingPollIfNeeded(detail);
           if (detail.status === 'DRAFT' && detail.recipient_filters) {
             this.noticeService.previewRecipients(detail.recipient_filters).subscribe({
               next: (preview) => this.estimatedRecipients.set(preview.total_recipients),
@@ -101,8 +137,10 @@ export class NoticeAdminDetailComponent implements OnInit {
         },
         error: (err) => {
           this.loading.set(false);
-          this.toast.error(err?.message || 'Unable to load notice details.');
-          void this.router.navigate(['/notice-board']);
+          if (!silent) {
+            this.toast.error(err?.message || 'Unable to load notice details.');
+            void this.router.navigate(['/notice-board']);
+          }
         },
       });
   }
@@ -243,6 +281,7 @@ export class NoticeAdminDetailComponent implements OnInit {
         this.publishing.set(false);
         this.showPublishModal.set(false);
         this.notice.set(updated);
+        this.schedulePendingPollIfNeeded(updated);
         this.toast.success('Notice published successfully.');
       },
       error: (err) => {

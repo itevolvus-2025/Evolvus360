@@ -19,6 +19,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import get_settings
 from app.database.base import Base
+from app.database.session import RequestSession
 from app.main import app
 from app.models.hrms import (
     Department,
@@ -718,6 +719,101 @@ def test_project_manager_scoped_notices_and_permissions(
         deactivated = notice_service.deactivate_notice(db, pm_co_user, UUID(pm_notice["id"]), "Done")
         assert deactivated["status"] == "INACTIVE"
     finally:
+        get_settings.cache_clear()
+
+
+def test_request_session_single_commit_for_dispatch_bulk_publish_and_retry_all(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PII_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    get_settings.cache_clear()
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(
+        engine,
+        tables=[
+            UserType.__table__,
+            User.__table__,
+            Role.__table__,
+            Permission.__table__,
+            UserRole.__table__,
+            RolePermission.__table__,
+            Department.__table__,
+            Entity.__table__,
+            EmployeeEmploymentDetails.__table__,
+            EmailDispatchOutbox.__table__,
+            Notice.__table__,
+            NoticeRecipient.__table__,
+            NoticeAttachment.__table__,
+            NoticeEmailLog.__table__,
+        ],
+    )
+    try:
+        with Session(engine, expire_on_commit=False) as setup_db:
+            admin = _make_user(setup_db, "hr@example.com", "HR", "Admin")
+            _grant_global_notice_manage(setup_db, admin)
+            u1 = _make_user(setup_db, "u1@example.com", "User", "One")
+            u2 = _make_user(setup_db, "u2@example.com", "User", "Two")
+            setup_db.commit()
+
+        # Bulk publish two notices inside one RequestSession (single commit allowed)
+        with RequestSession(engine, expire_on_commit=False) as req_db:
+            drafts = notice_service.create_notices_bulk(
+                req_db,
+                admin,
+                BulkNoticeCreate(
+                    notices=[
+                        NoticeCreate(
+                            title="Batch One",
+                            message="<p>First body</p>",
+                            recipients=RecipientSelection(user_ids=[u1.id, u2.id]),
+                            send_email=True,
+                        ),
+                        NoticeCreate(
+                            title="Batch Two",
+                            message="<p>Second body</p>",
+                            recipients=RecipientSelection(user_ids=[u1.id]),
+                            send_email=False,
+                        ),
+                    ]
+                ),
+            )
+        with RequestSession(engine, expire_on_commit=False) as pub_db:
+            published, queued_ids = notice_service.publish_notices_bulk(
+                pub_db, admin, [UUID(d["id"]) for d in drafts]
+            )
+            assert len(published) == 2
+            assert len(queued_ids) == 2
+
+        # dispatch_notice_email_log using RequestSession factory must not raise InvalidRequestError
+        monkeypatch.setattr(
+            notice_service,
+            "SessionLocal",
+            lambda: RequestSession(engine, expire_on_commit=False),
+        )
+        should_fail = True
+
+        def fake_send(**kwargs):
+            if should_fail:
+                return {"delivered": False, "error_code": "TempFail", "provider_message_id": None}
+            return {"delivered": True, "error_code": None, "provider_message_id": "<ok>"}
+
+        monkeypatch.setattr(notice_service.email_client, "send_email_detailed", fake_send)
+        for qid in queued_ids:
+            assert notice_service.dispatch_notice_email_log(qid) is False
+
+        # retry_all_failed_emails inside a single RequestSession for multiple failed recipients
+        should_fail = False
+        with RequestSession(engine, expire_on_commit=False) as retry_db:
+            res = notice_service.retry_all_failed_emails(
+                retry_db, admin, UUID(drafts[0]["id"])
+            )
+            assert res == {"retried": 2, "sent": 2, "failed": 0}
+    finally:
+        engine.dispose()
         get_settings.cache_clear()
 
 
